@@ -23,6 +23,8 @@ main() {
   fi
   code=$(git rev-parse HEAD)
   image=$(docker compose ps -q game | xargs -r docker inspect -f '{{.Image}}')
+  # Docker forgets an image without a name as soon as the new one is built, even while it runs.
+  if [ -n "$image" ]; then docker tag "$image" race-n-chase:before-update || image=; fi
   deploy/backup.sh before-update
   git merge --ff-only "$target"
   # The old version goes on running while this builds. --pull also brings security fixes for what the game runs on.
@@ -31,7 +33,7 @@ main() {
     [ -n "$image" ] || fail 'The game does not start. The messages above say why.'
     say 'The new version does not work, so the old one comes back'
     git reset --quiet --keep "$code"
-    docker tag "$image" race-n-chase
+    docker tag race-n-chase:before-update race-n-chase
     docker compose up -d --wait
     fail 'The old version runs again. The messages above say what went wrong.'
   fi
