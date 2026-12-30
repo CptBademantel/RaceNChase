@@ -97,7 +97,10 @@ Start-Docker
 Say 'Building and starting the game. The first time takes a few minutes.'
 # Docker reports its progress on the error output, which must not stop the script.
 $ErrorActionPreference = 'Continue'
-docker compose up -d --build --wait
+$version = $null
+if (Get-Command git -ErrorAction SilentlyContinue) { $version = git describe --tags --always 2>$null }
+docker compose build --build-arg "VERSION=$version"
+if ($LASTEXITCODE -eq 0) { docker compose up -d --wait }
 if ($LASTEXITCODE -ne 0) { Stop-Setup 'The game did not start. The message above says why.' }
 
 $port = (@(docker compose port game 3000)[0] -split ':')[-1]

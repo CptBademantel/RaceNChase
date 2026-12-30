@@ -137,7 +137,7 @@ set_firewall
 write_settings
 check_ports
 say 'Building and starting the game. The first time takes a few minutes.'
-docker compose up -d --build --wait || fail 'The game did not start. The messages above say why.'
+{ build_game && docker compose up -d --wait; } || fail 'The game did not start. The messages above say why.'
 save_every_night
 deploy/backup.sh
 wait_for_https

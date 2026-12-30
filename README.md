@@ -51,7 +51,8 @@ If the provider has a firewall of its own, open the ports 80 and 443 there too.
 
 | To do this | Run this in `/opt/race-n-chase` |
 | --- | --- |
-| Update to the newest version | `deploy/update.sh` |
+| Let GitHub install every new release, see [Releases](docs/releases.md) | `deploy/allow-releases.sh` |
+| Update to the newest version, released or not | `deploy/update.sh` |
 | Save the database now | `deploy/backup.sh` |
 | Put a backup back | `deploy/restore.sh FILE` |
 | Get a new admin link | `docker compose exec game node server/admin.ts` |
@@ -97,6 +98,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 | [Watching](docs/watching.md) | Who can watch a race |
 | [Colors and scores](docs/colors.md) | Car colors and wins |
 | [Tracks](docs/tracks.md) | The built-in tracks and the editor |
+| [Releases](docs/releases.md) | Version numbers, and how a release gets on the server |
 | [Themes](docs/themes.md) | Looks, and how to add one |
 
 ## Code
@@ -122,4 +124,4 @@ On an invite-only server only the messages in `loginMessages` in `server/live/ac
 
 `npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
 
-GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`.
+GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`. Only a new release changes the server, see [Releases](docs/releases.md).
