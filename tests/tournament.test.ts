@@ -330,6 +330,23 @@ describe('devices in a tournament', () => {
     ana.send({ type: 'open', code });
     expect((await ana.next('error')).message).toContain('no race');
   });
+  it('can watch without disturbing the players or running their clocks', async () => {
+    const [ana, eve] = [await Device.connect(app.port, 1), await Device.connect(app.port, 2)];
+    ana.send(create);
+    const { code } = (await ana.next('tournament')).tournament;
+    ana.send({ type: 'addAi', level: 'easy' });
+    ana.send({ type: 'start' });
+    // Until it is her turn, since the AI car may start first.
+    const { race } = await ana.next('race', (m) => m.race.clock!.running);
+    ana.seen.length = 0;
+    eve.send({ type: 'open', code });
+    await eve.next('tournament');
+    eve.send({ type: 'open', code: race.code });
+    expect((await eve.next('race')).race).toMatchObject({ watchers: 1, clock: { running: true } });
+    expect(await ana.any()).toEqual({ type: 'watchers', code: race.code, watchers: 1 });
+    ana.socket.close();
+    expect((await eve.next('race', (m) => !m.race.clock!.running)).race.watchers).toBe(1);
+  });
   it('cannot send nonsense', () => {
     expect(parseMessage(JSON.stringify(create))).toEqual(create);
     for (const bad of [{ format: 'league' }, { trackIds: 'x' }, { trackIds: Array(11).fill('x') }, { rated: 1 }, { player: 3 }]) expect(parseMessage(JSON.stringify({ ...create, ...bad }))).toBeNull();

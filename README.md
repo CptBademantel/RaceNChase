@@ -47,7 +47,7 @@ These settings are for running it without Docker:
 | `DATABASE_URL` | none, required | The PostgreSQL database for all data |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-Nobody needs an account: anyone who can reach the server can create, join and watch races. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -106,6 +106,12 @@ The times are in `shared/rules/time.ts`.
 
 The rules are in `shared/rules/tournament.ts`, and `server/tournaments.ts` runs them.
 
+## Watching
+
+Races that somebody is playing right now are listed on the start page under "Watch live". Opening the link or code of a running race works too. The host can choose "Only the players" in the lobby, which hides the race from everyone else once it starts.
+
+Players see how many are watching. Spectators never see planned moves, and they have no effect on turns, clocks or the pause when all players have left.
+
 ## Colors and scores
 
 Everyone picks a color for their cars in the lobby. The bar above the board lists the cars in running order, with lap, speed, turns, how much of the race is done, and wins. Wins add up over rematches, and a draw counts for everyone in it.
@@ -120,7 +126,9 @@ The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a
 
 ## Themes
 
-Each browser picks its own theme under "Settings" in the header bar. To add one, copy a block in `client/themes.css`, give it a new name, and add that name to the list in `client/theme.ts`. Other settings go into the list in `client/header.ts`.
+Each browser picks its own theme under "Settings" in the header bar, where every theme shows a small preview. There are twelve, each with its own moving background. The backgrounds stand still when the system asks for reduced motion.
+
+To add a theme, copy a block in `client/themes.css` and give it a new name, add a scene with that name to `client/scenes.css`, and add the name to the list in `client/theme.ts`. The pictures in the scenes are in `client/scenes/`. The tests check that the colors are readable and that scenes only move in ways that are cheap to draw. Other settings go into the list in `client/header.ts`.
 
 ## Code
 
@@ -129,3 +137,5 @@ Each browser picks its own theme under "Settings" in the header bar. To add one,
 - `client/` draws the page.
 
 `npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
+
+GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`.

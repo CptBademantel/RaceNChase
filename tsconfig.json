@@ -28,6 +28,7 @@
     "server",
     "client",
     "tests",
+    ".github/*.ts",
     "vite.config.ts"
   ]
 }
