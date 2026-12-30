@@ -13,7 +13,7 @@ import { IMPORT_TABLES, ImportTable } from './store/imports.ts';
 
 // So that the rest of the server finds every saved thing here.
 export type * from './store/tracks.ts';
-export type * from './store/races.ts';
+export * from './store/races.ts';
 export type * from './store/tournaments.ts';
 export type * from './store/accounts.ts';
 export type * from './store/invites.ts';

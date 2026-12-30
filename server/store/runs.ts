@@ -43,6 +43,10 @@ export class RunTable {
     );
   }
 
+  async deleteOf(owner: string): Promise<void> {
+    await this.#query('DELETE FROM runs WHERE owner = $1', [owner]);
+  }
+
   /** Hands the best runs of a device to a new account, under its name. */
   async move(from: string, to: string, name: string): Promise<void> {
     await this.#query('UPDATE runs SET owner = $2, name = $3 WHERE owner = $1', [from, to, name]);
