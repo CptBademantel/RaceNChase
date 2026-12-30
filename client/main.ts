@@ -320,7 +320,7 @@ function showEditor(): void {
 
 let aiLevel: AiLevel = 'medium';
 
-const WATCH_NAMES: Record<WatchMode, string> = { everyone: 'Everyone on this server', nobody: 'Only the players' };
+const WATCH_NAMES: Record<WatchMode, string> = { everyone: 'Everyone on this server', friends: 'Friends of the players', nobody: 'Only the players' };
 
 /** Kept while the lobby redraws, so an update from the server does not wipe a half-typed name. */
 let joinForm: { code: string; room: number; name: string | undefined; element: HTMLElement } | null = null;

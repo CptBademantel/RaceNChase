@@ -195,13 +195,13 @@ export class AccountMenu {
   }
 
   #friendRow(friend: FriendView): HTMLElement {
-    const { name, race } = friend;
+    const { name, race, watch } = friend;
     return el('div', { className: 'person' },
       el('div', { className: friend.online ? 'online' : '' },
         el('strong', { textContent: name }), ' ',
         el('span', { className: 'hint', textContent: friendStatus(friend) }),
         el('div', { className: 'hint', textContent: RATED_MODES.map((m) => `${timeName(m)} ${ratingText(friend.ratings[m])}`).join(', ') })),
-      race !== null && button('Go to race', () => this.#open(race)),
+      race !== null && button(watch ? 'Watch' : 'Go to race', () => this.#open(race)),
       sureButton('Remove', 'Really remove?', () => this.#send({ type: 'removeFriend', name })));
   }
 }

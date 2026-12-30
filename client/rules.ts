@@ -72,7 +72,8 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
     title: 'Watching',
     rules: [
       'Running races are listed on the start page under "Watch live". A race code or link works too.',
-      'The host can limit a race to its players before the start. Otherwise everyone can watch.',
+      'Your friends list has a button to watch a friend who is racing.',
+      'Before the start the host can limit a race to its players, or to them and their friends. Otherwise everyone can watch.',
       'Players see how many are watching. Planned moves stay hidden from spectators.',
     ],
   },

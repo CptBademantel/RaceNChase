@@ -186,7 +186,70 @@ describe('a race for its players only', () => {
     await ben.race((r) => r.moves.length === 1);
   });
   it('is checked at the door', () => {
-    expect(parseMessage('{"type":"setWatch","watch":"friends"}')).toBeNull();
+    expect(parseMessage('{"type":"setWatch","watch":"strangers"}')).toBeNull();
     expect(parseMessage('{"type":"setWatch","watch":"nobody"}')).toEqual({ type: 'setWatch', watch: 'nobody' });
+  });
+});
+
+describe('friends', () => {
+  const PIN = '482915';
+  /** Ana and Eve have accounts and are friends. Ben plays against Ana and Fay is a stranger, both without an account. */
+  async function friends(watch: 'everyone' | 'friends' | 'nobody') {
+    const { ana, ben, code } = await lobby();
+    const eve = await device(3);
+    const fay = await device(4);
+    ana.send({ type: 'register', name: 'Ana', pin: PIN });
+    eve.send({ type: 'register', name: 'Eve', pin: PIN });
+    await ana.last('me', (m) => m.me !== null);
+    await eve.last('me', (m) => m.me !== null);
+    ana.send({ type: 'addFriend', name: 'Eve' });
+    await eve.last('me', (m) => m.me!.asking.length === 1);
+    eve.send({ type: 'addFriend', name: 'Ana' });
+    await eve.last('me', (m) => m.me!.friends[0]?.race === code);
+    ana.send({ type: 'setWatch', watch });
+    await ben.race((r) => r.watch === watch);
+    ana.send({ type: 'start' });
+    await ben.race((r) => r.status === 'racing');
+    return { ana, ben, eve, fay, code };
+  }
+
+  it('can watch each other from the friends list, unless the race is for its players only', async () => {
+    const { eve, code } = await friends('everyone');
+    expect((await eve.last('me', (m) => m.me!.friends[0]!.watch)).me!.friends).toMatchObject([{ name: 'Ana', race: code }]);
+    await app.close();
+    await database.clear();
+    app = await startApp({ port: 0, host: '127.0.0.1', database, pageDir: '.', aiPause: 0 });
+    const secret = await friends('nobody');
+    await secret.eve.last('me', (m) => m.me!.friends[0]!.race === null);
+    secret.eve.send({ type: 'open', code: secret.code });
+    expect((await secret.eve.last('error')).message).toBe('Only the players can see this race.');
+  });
+
+  it('can be the only ones who may watch, for as long as they are friends', async () => {
+    const { ana, ben, eve, fay, code } = await friends('friends');
+    await eve.list((r) => r[0]?.live === true);
+    expect(await fay.list((r) => r.length === 0)).toEqual([]);
+    fay.send({ type: 'open', code });
+    expect((await fay.last('error')).message).toBe('Only the players and their friends can see this race.');
+    eve.send({ type: 'open', code });
+    await eve.race((r) => r.status === 'racing');
+    await ben.last('watchers', (m) => m.watchers === 1);
+    const races = ben.count('race');
+    ana.send({ type: 'removeFriend', name: 'Eve' });
+    await eve.last('closed');
+    await eve.list((r) => r.length === 0);
+    await ben.last('watchers', (m) => m.watchers === 0);
+    expect(ben.count('race')).toBe(races);
+    ana.send({ type: 'move', turn: 0, accel: { x: 0, y: 0 } });
+    await ben.race((r) => r.moves.length === 1);
+    expect((await eve.race()).moves).toEqual([]);
+  });
+
+  it('lose sight of the race when they log out', async () => {
+    const { ben, eve, code } = await friends('friends');
+    eve.send({ type: 'open', code });
+    await ben.last('watchers', (m) => m.watchers === 1);
+    eve.send({ type: 'logout' });
+    await eve.last('closed');
   });
 });
