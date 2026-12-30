@@ -10,17 +10,30 @@ export const MAX_NOTE_LENGTH = 40;
 
 export type Ratings = Readonly<Record<RatedMode, Rating>>;
 
+/** How loud something is, from 0 to 100. Muting it keeps the volume for later. */
+export interface Level {
+  readonly volume: number;
+  readonly on: boolean;
+}
+
+export interface Sound {
+  readonly effects: Level;
+  readonly music: Level;
+}
+
 /** What an account brings along to every device. Null for what it has never chosen. */
 export interface Settings {
   readonly theme: string | null;
   /** The kinds of zones it last wanted to race with. */
   readonly zones: readonly ZoneKind[] | null;
+  readonly sound: Sound | null;
 }
 
 /** New settings. What is left out stays as it is. */
 export interface NewSettings {
   theme?: string;
   zones?: readonly ZoneKind[];
+  sound?: Sound;
 }
 
 /** Everything about the account that a device is logged in to. */
