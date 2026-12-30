@@ -98,24 +98,27 @@ export function startRace(config: RaceConfig): RaceState {
   };
 }
 
-/** The destinations of a car as things stand now: nine, or fewer on oil and gravel. Without a player, of the car whose turn it is. */
+/**
+ * Every way to go on for a car: nine, or fewer on oil and gravel. This is the one place that knows what a wall
+ * and other cars do to a move. The AI brings its own way to look for walls, since it has already measured them.
+ */
+export function waysOn(track: Track, pos: Point, vel: Point, others: readonly Point[], hitsWall: (to: Point, vel: Point) => boolean): MoveOption[] {
+  const options = steer(track, pos, vel).map(({ accel, vel: next }): MoveOption => {
+    const to = { x: pos.x + next.x, y: pos.y + next.y };
+    return { accel, to, kind: hitsWall(to, next) ? 'crash' : others.some((o) => isOnSegment(o, pos, to)) ? 'blocked' : 'safe' };
+  });
+  // Fully boxed in by other cars: the car runs into them, so the race cannot get stuck.
+  return options.every((o) => o.kind === 'blocked') ? options.map((o) => ({ ...o, kind: 'crash' })) : options;
+}
+
+/** The destinations of a car as things stand now. Without a player, of the car whose turn it is. */
 export function moveOptions(state: RaceState, player = state.current): MoveOption[] {
   if (isOver(state)) return [];
   const { track } = state.config;
-  const car = state.cars[player]!;
+  const { pos, vel } = state.cars[player]!;
   // A car that has finished has left the track and blocks nobody.
-  const others = state.cars.filter((c, i) => i !== player && c.finishedPast === null);
-
-  const options = steer(track, car.pos, car.vel).map(({ accel, vel }): MoveOption => {
-    const to = { x: car.pos.x + vel.x, y: car.pos.y + vel.y };
-    let kind: OptionKind = 'safe';
-    if (leavesTrackAt(car.pos, to, track.outer, track.inner) !== null) kind = 'crash';
-    else if (others.some((o) => isOnSegment(o.pos, car.pos, to))) kind = 'blocked';
-    return { accel, to, kind };
-  });
-
-  // Fully boxed in by other cars: the car runs into them, so the race cannot get stuck.
-  return options.every((o) => o.kind === 'blocked') ? options.map((o) => ({ ...o, kind: 'crash' })) : options;
+  const others = state.cars.filter((c, i) => i !== player && c.finishedPast === null).map((c) => c.pos);
+  return waysOn(track, pos, vel, others, (to) => leavesTrackAt(pos, to, track.outer, track.inner) !== null);
 }
 
 /** Whether a car that is not up now will get another turn, as far as anyone can tell. */
