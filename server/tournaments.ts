@@ -8,7 +8,8 @@ import {
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
 import type { Races } from './races.ts';
-import { aiName, levelsOf, type AiAhead } from './races/ai.ts';
+import { aiName } from './races/ai-names.ts';
+import { levelsOf, type AiAhead } from './races/ai.ts';
 import { openInvite, withDeclined, withInvite } from './races/invites.ts';
 import { seatsFor } from './races/seats.ts';
 import { placesOf } from './races/state.ts';
@@ -73,7 +74,7 @@ export class Tournaments {
   async addAi(token: string, code: string, level: AiLevel): Promise<TournamentRecord> {
     const t = await this.#lobby(code);
     this.#requireHost(t, token);
-    return this.#add(t, { name: aiName(level, t.entrants), owner: null, ai: level });
+    return this.#add(t, { name: aiName(t.entrants), owner: null, ai: level });
   }
 
   /** Asks a friend into the lobby. The caller makes sure that they are friends. */
