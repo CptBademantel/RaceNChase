@@ -102,8 +102,10 @@ describe('deleting an account', () => {
     await ben.until(() => expect(ben.last('tournament')?.tournament.entrants).toHaveLength(2));
     ben.send({ type: 'start' });
     await cy.until(() => expect(cy.last('race')?.race.tournament?.code).toBe(cup));
+    // Who starts in front is drawn by lot.
+    const seat = cy.last('race')!.race.seats.findIndex((s) => s.name === 'Cy');
     ben.send({ type: 'deleteAccount', pin: PIN });
-    await cy.until(() => expect(cy.last('race')?.race).toMatchObject({ status: 'over', walkover: [1] }));
+    await cy.until(() => expect(cy.last('race')?.race).toMatchObject({ status: 'over', walkover: [seat] }));
     cy.send({ type: 'open', code: cup });
     await cy.until(() => expect(cy.last('tournament')?.tournament).toMatchObject({ status: 'over', entrants: [{ name: 'Deleted player', left: true }, { name: 'Cy' }] }));
   });
