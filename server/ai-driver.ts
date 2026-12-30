@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import type { Accel } from '../shared/rules/race.ts';
 import type { AiAnswer, AiTask } from './ai-worker.ts';
-import type { AiTurn, Races } from './races.ts';
+import type { AiAhead, AiTurn, Races } from './races.ts';
 import type { RaceRecord } from './store.ts';
 
 /** Runs work when everything before it is done, so nothing else touches the races meanwhile. */
@@ -36,12 +36,17 @@ export class AiDriver {
     if (!turn || !position) {
       this.#thinking.delete(race.code);
       // Starting in the lobby hides how long a big track takes.
-      for (const ahead of this.#races.aiAhead(race)) this.#send({ id: null, ...ahead });
+      this.prepare(this.#races.aiAhead(race));
       return;
     }
     if (this.#thinking.get(race.code) === position) return;
     this.#thinking.set(race.code, position);
     void this.#play(race.code, turn, position);
+  }
+
+  /** Gets ready for races that may come up soon. Costs next to nothing when that has already been done. */
+  prepare(races: readonly AiAhead[]): void {
+    for (const ahead of races) this.#send({ id: null, moves: [], ...ahead });
   }
 
   async close(): Promise<void> {
@@ -51,7 +56,7 @@ export class AiDriver {
 
   async #play(code: string, turn: AiTurn, position: string): Promise<void> {
     try {
-      const [accel] = await Promise.all([this.#ask(turn), wait(this.#pause)]);
+      const [accel] = await Promise.all([this.#ask(turn), wait(turn.withPeople ? this.#pause : 0)]);
       await this.#inTurn(async () => {
         // An undo or a rematch in the meantime makes this answer worthless.
         if (this.#closed || this.#thinking.get(code) !== position) return;

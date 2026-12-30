@@ -39,13 +39,14 @@ function next(): void {
   const task = tasks.shift();
   busy = task !== undefined;
   if (!task) return;
-  isAheadNext = !isAhead;
+  if (isAhead) isAheadNext = false;
   const time = moves.length === 0 ? SLICE : Math.max(SLICE, lastMove);
   if (!prepare(task.config, task.level, time)) tasks.push(task);
   else if (task.id !== null) {
     const start = performance.now();
     parentPort!.postMessage({ id: task.id, accel: chooseMove(replay(task.config, task.moves), task.level) } satisfies AiAnswer);
     lastMove = performance.now() - start;
+    isAheadNext = true;
   }
   setImmediate(next);
 }

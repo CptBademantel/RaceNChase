@@ -102,16 +102,18 @@ export class Accounts {
       const account = await inside.addAccount(name, nameKey(name), hash);
       await inside.logIn(deviceKey(device), account.id);
       await inside.moveSeats(device, ownerKey(account.id));
+      await inside.moveTournaments(device, ownerKey(account.id));
       await inside.moveTracks(device, ownerKey(account.id));
       return account;
     });
   }
 
-  /** `code` is the race on the screen, if any. Logging in must not cost anyone the car they are driving there. */
-  async logIn(device: string, name: string, pin: string, code: string | null): Promise<AccountRecord> {
+  /** `code` is the race on the screen and `tournament` the tournament there, if any. Logging in must not cost anyone the car they are driving there. */
+  async logIn(device: string, name: string, pin: string, code: string | null, tournament: string | null = null): Promise<AccountRecord> {
     const account = await this.#byName(name);
     await this.#checkPin(account, pin);
-    if (code !== null) await this.#store.moveSeats(device, ownerKey(account.id), code);
+    if (tournament !== null) await this.#store.moveTournaments(device, ownerKey(account.id), tournament);
+    else if (code !== null) await this.#store.moveSeats(device, ownerKey(account.id), code);
     await this.#store.logIn(deviceKey(device), account.id);
     return account;
   }
