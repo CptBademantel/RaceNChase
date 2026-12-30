@@ -115,7 +115,8 @@ export function serveLive(
 
   // Vite uses the same port for its own live reload during development, so only take our path.
   http.on('upgrade', (request, socket, head) => {
-    const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+    // Not with new URL, which throws on an address like "//". Out here that would end the whole server.
+    const [path] = (request.url ?? '/').split('?');
     if (path !== '/ws') {
       if (!development || request.headers['sec-websocket-protocol'] === undefined) socket.destroy();
       return;
