@@ -14,43 +14,48 @@ const DRAWN_POSITION = 1000;
 export class Tracks {
   readonly #store: Store;
 
-  constructor(store: Store) {
+  private constructor(store: Store) {
     this.#store = store;
-    builtInTracks.forEach((track, i) => store.saveTrack({ track, owner: null }, i));
   }
 
-  get(id: string): Track {
-    return this.#find(id).track;
+  /** Also brings the built-in tracks up to date. */
+  static async open(store: Store): Promise<Tracks> {
+    for (const [i, track] of builtInTracks.entries()) await store.saveTrack({ track, owner: null }, i);
+    return new Tracks(store);
   }
 
-  list(token: string): TrackView[] {
-    return this.#store.tracks().map(({ track, owner }) => ({ track, yours: owner === token }));
+  async get(id: string): Promise<Track> {
+    return (await this.#find(id)).track;
+  }
+
+  async list(token: string): Promise<TrackView[]> {
+    return (await this.#store.tracks()).map(({ track, owner }) => ({ track, yours: owner === token }));
   }
 
   /** Saves a drawing, after the same checks that the editor runs. Races keep the track they started with. */
-  save(token: string, id: string | null, draft: TrackDraft): Track {
-    if (id !== null) this.#requireOwner(id, token);
-    else if (this.#store.tracks().filter((t) => t.owner !== null).length >= MAX_DRAWN_TRACKS) {
+  async save(token: string, id: string | null, draft: TrackDraft): Promise<Track> {
+    if (id !== null) await this.#requireOwner(id, token);
+    else if ((await this.#store.tracks()).filter((t) => t.owner !== null).length >= MAX_DRAWN_TRACKS) {
       throw new UserError('The server is full of tracks. Delete one of yours first.');
     }
     const result = finishDraft(draft, id ?? randomUUID());
     if ('problem' in result) throw new UserError(result.problem);
-    this.#store.saveTrack({ track: result.track, owner: token }, DRAWN_POSITION);
+    await this.#store.saveTrack({ track: result.track, owner: token }, DRAWN_POSITION);
     return result.track;
   }
 
-  delete(token: string, id: string): void {
-    this.#requireOwner(id, token);
-    this.#store.deleteTrack(id);
+  async delete(token: string, id: string): Promise<void> {
+    await this.#requireOwner(id, token);
+    await this.#store.deleteTrack(id);
   }
 
-  #find(id: string): TrackRecord {
-    const found = this.#store.tracks().find((t) => t.track.id === id);
+  async #find(id: string): Promise<TrackRecord> {
+    const found = await this.#store.track(id);
     if (!found) throw new UserError('That track does not exist.');
     return found;
   }
 
-  #requireOwner(id: string, token: string): void {
-    if (this.#find(id).owner !== token) throw new UserError('Only the device that drew a track can change it.');
+  async #requireOwner(id: string, token: string): Promise<void> {
+    if ((await this.#find(id)).owner !== token) throw new UserError('Only the device or account that drew a track can change it.');
   }
 }

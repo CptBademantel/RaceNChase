@@ -1,4 +1,5 @@
 import { crashPenalty } from '../shared/rules/race.ts';
+import { SETTLED_AFTER, START_RATING } from '../shared/rules/rating.ts';
 import { steerIn } from '../shared/rules/steering.ts';
 import type { Zone } from '../shared/rules/track.ts';
 import { TIME_LIMITS, TIME_MODES } from '../shared/rules/time.ts';
@@ -63,6 +64,15 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
       'The clock never fills above its starting time.',
       'When your time runs out, your car keeps its speed for that turn, even into a wall. If another car or gravel rules that out, it takes the slowest safe move.',
       'AI cars have no clock, and moves cannot be undone.',
+    ],
+  },
+  {
+    title: 'Ratings',
+    rules: [
+      `Everyone with an account has one rating for each time mode. It starts at ${START_RATING}, and works like the Elo rating in chess: beating someone stronger gains more than beating someone weaker.`,
+      'With three or four cars you win against everyone who ends up behind you and lose against everyone ahead. Cars that have not finished are ranked by how far they got.',
+      'A race is rated when it has a time limit, the host has chosen "Rated", and every car belongs to an account on its own device. Races with guests or AI cars never count.',
+      `The rating moves twice as fast in your first ${SETTLED_AFTER} rated races. Until then it has a question mark.`,
     ],
   },
   {

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startApp } from './app.ts';
+import { connect } from './database.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const development = process.argv.includes('--dev');
@@ -19,8 +20,18 @@ if (!development && !existsSync(join(pageDir, 'index.html'))) {
   process.exit(1);
 }
 
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('Set DATABASE_URL to a PostgreSQL database, for example postgres://race:race@localhost:5432/race.');
+  process.exit(1);
+}
+const database = await connect(databaseUrl).catch((error: NodeJS.ErrnoException) => {
+  console.error(`The database cannot be reached: ${error.message || error.code}`);
+  process.exit(1);
+});
+
 try {
-  const app = await startApp({ port, host, dataDir, ...(development ? {} : { pageDir }) });
+  const app = await startApp({ port, host, database, dataDir, ...(development ? {} : { pageDir }) });
   console.log(`Race n Chase is running.\n  On this machine:  http://localhost:${app.port}`);
   // Inside a container these would be the container's own addresses, which nobody else can open.
   if (host === '0.0.0.0' && !existsSync('/.dockerenv')) {
@@ -28,9 +39,8 @@ try {
       if (net?.family === 'IPv4' && !net.internal) console.log(`  On your network:  http://${net.address}:${app.port}`);
     }
   }
-  console.log(`  Saved data:       ${dataDir}`);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.once(signal, () => void app.close().then(() => process.exit(0)));
+    process.once(signal, () => void app.close().then(database.close).then(() => process.exit(0)));
   }
 } catch (error) {
   const code = (error as NodeJS.ErrnoException).code;

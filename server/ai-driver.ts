@@ -5,12 +5,16 @@ import type { AiAnswer, AiTask } from './ai-worker.ts';
 import type { AiTurn, Races } from './races.ts';
 import type { RaceRecord } from './store.ts';
 
+/** Runs work when everything before it is done, so nothing else touches the races meanwhile. */
+export type InTurn = (work: () => Promise<void>) => Promise<void>;
+
 /** Plays the AI cars: whenever one of them is up, works out its move and makes it. */
 export class AiDriver {
   readonly #races: Races;
   /** The pause before an AI move, in milliseconds, so people can follow what happens. */
   readonly #pause: number;
-  readonly #onMove: (race: RaceRecord) => void;
+  readonly #onMove: (race: RaceRecord) => Promise<void>;
+  readonly #inTurn: InTurn;
   /** The position being thought about in each race. */
   readonly #thinking = new Map<string, string>();
   readonly #answers = new Map<number, { resolve: (accel: Accel) => void; reject: (error: Error) => void }>();
@@ -18,10 +22,11 @@ export class AiDriver {
   #nextId = 0;
   #closed = false;
 
-  constructor(races: Races, pause: number, onMove: (race: RaceRecord) => void) {
+  constructor(races: Races, pause: number, onMove: (race: RaceRecord) => Promise<void>, inTurn: InTurn) {
     this.#races = races;
     this.#pause = pause;
     this.#onMove = onMove;
+    this.#inTurn = inTurn;
   }
 
   /** Call after every change to a race. Makes the move when an AI car is up, and otherwise gets ready for it. */
@@ -47,10 +52,12 @@ export class AiDriver {
   async #play(code: string, turn: AiTurn, position: string): Promise<void> {
     try {
       const [accel] = await Promise.all([this.#ask(turn), wait(this.#pause)]);
-      // An undo or a rematch in the meantime makes this answer worthless.
-      if (this.#closed || this.#thinking.get(code) !== position) return;
-      this.#thinking.delete(code);
-      this.#onMove(this.#races.playAi(code, turn.moves.length, accel));
+      await this.#inTurn(async () => {
+        // An undo or a rematch in the meantime makes this answer worthless.
+        if (this.#closed || this.#thinking.get(code) !== position) return;
+        this.#thinking.delete(code);
+        await this.#onMove(await this.#races.playAi(code, turn.moves.length, accel));
+      });
     } catch (error) {
       if (this.#closed) return;
       // Opening the race again gives the AI another try.
