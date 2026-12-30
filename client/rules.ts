@@ -1,8 +1,11 @@
 import { crashPenalty } from '../shared/rules/race.ts';
+import { steerIn } from '../shared/rules/steering.ts';
+import type { Zone } from '../shared/rules/track.ts';
 import { TIME_LIMITS, TIME_MODES } from '../shared/rules/time.ts';
 import { gridPath, penStyle } from './board.ts';
 import { timeName } from './clock.ts';
 import { el, svg } from './dom.ts';
+import { drawZones } from './zones.ts';
 
 const EXAMPLE_SPEED = 5;
 
@@ -26,6 +29,18 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
     ],
   },
   {
+    title: 'Oil, gravel and turbo',
+    picture: zonePicture,
+    rules: [
+      'A zone only counts when your move ends in it, edge included. Then it changes your next move. You can drive through a zone without any effect.',
+      'Oil: you slide. Your next move is exactly the same as your last one.',
+      'Gravel: you have to brake. Every move must be at least one square slower than the last, until you crawl at speed 1.',
+      'Turbo: your nine points move one square along the arrows, so you can gain two squares of speed that way.',
+      'If a slide ends in a wall or another car, you crash. After a crash you can set off in any direction, even from oil.',
+      'You choose which zones are on the track when you create a race.',
+    ],
+  },
+  {
     title: 'Other cars',
     rules: [
       'You cannot land on a point where another car is, or pass exactly through it. Everywhere else you can pass.',
@@ -46,7 +61,7 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
     picture: timeTable,
     rules: [
       'The clock never fills above its starting time.',
-      'When your time runs out, your car keeps its speed for that turn, even into a wall. If another car blocks that, it takes the slowest safe move.',
+      'When your time runs out, your car keeps its speed for that turn, even into a wall. If another car or gravel rules that out, it takes the slowest safe move.',
       'AI cars have no clock, and moves cannot be undone.',
     ],
   },
@@ -56,6 +71,14 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
       'While you wait, you can pick your next move. It is made as soon as your turn comes, and nobody else sees it. Pick it again to cancel.',
       'If another car is in the way by then, the plan is dropped and you choose as usual.',
       'This only works when you are the only player on your device.',
+    ],
+  },
+  {
+    title: 'Watching',
+    rules: [
+      'Running races are listed on the start page under "Watch live". A race code or link works too.',
+      'The host can limit a race to its players before the start. Otherwise everyone can watch.',
+      'Players see how many are watching. Planned moves stay hidden from spectators.',
     ],
   },
 ];
@@ -70,6 +93,29 @@ function movePicture(): SVGSVGElement {
     ...points,
     svg('circle', { cx: 1, cy: 3, r: 0.16, class: 'car-body' }),
     svg('circle', { cx: 4, cy: 2, r: 0.4, class: 'car-body' }));
+  picture.setAttribute('style', penStyle('blue'));
+  return picture;
+}
+
+/** The same move onto each kind of zone, with the points it can go to next. */
+function zonePicture(): SVGSVGElement {
+  const zones: readonly { readonly zone: Zone; readonly speed: number }[] = [
+    { zone: { kind: 'oil', area: [{ x: 4, y: 1 }, { x: 6, y: 1 }, { x: 6, y: 3 }, { x: 4, y: 3 }] }, speed: 3 },
+    { zone: { kind: 'gravel', area: [{ x: 4, y: 5 }, { x: 6, y: 5 }, { x: 6, y: 7 }, { x: 4, y: 7 }] }, speed: 3 },
+    { zone: { kind: 'turbo', area: [{ x: 4, y: 9 }, { x: 6, y: 9 }, { x: 6, y: 11 }, { x: 4, y: 11 }], push: { x: 1, y: 0 } }, speed: 3 },
+  ];
+  const picture = svg('svg', { viewBox: '-0.5 -0.5 12 13', class: 'move-picture', role: 'img', 'aria-label': 'The same move of three squares onto oil, gravel and a turbo. After oil there is one next point, after gravel three slower ones, and after a turbo nine that lie one square further.' },
+    drawZones(zones.map(({ zone }) => zone)),
+    svg('path', { d: gridPath(11, 12), class: 'grid' }),
+    ...zones.flatMap(({ zone, speed }, i) => {
+      const y = 2 + i * 4;
+      return [
+        svg('line', { x1: 2, y1: y, x2: 2 + speed, y2: y, class: 'trail' }),
+        ...steerIn(zone, { x: speed, y: 0 }).map(({ vel }) => svg('circle', { cx: 2 + speed + vel.x, cy: y + vel.y, r: 0.26, class: 'dot' })),
+        svg('circle', { cx: 2, cy: y, r: 0.16, class: 'car-body' }),
+        svg('circle', { cx: 2 + speed, cy: y, r: 0.4, class: 'car-body' }),
+      ];
+    }));
   picture.setAttribute('style', penStyle('blue'));
   return picture;
 }

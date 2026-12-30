@@ -1,6 +1,6 @@
 /*
  * One block per theme. A new theme sets every value listed here and is added
- * to the list in theme.ts. The first block also applies when a browser
+ * to the list in theme.ts. Its moving background goes into scenes.css. The first block also applies when a browser
  * remembers a theme that no longer exists.
  */
 :root,
@@ -13,7 +13,10 @@
   --muted: #a3a9c9;
   --panel: #12152a;
   --rule: #2b3054;
+  --title-font: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
   --title-glow: 0 0 0.12em #b79cff, 0 0 0.55em #7a45ff;
+  --radius: 10px;
+  --radius-small: 6px;
 
   /* Controls */
   --control: #1a1e39;
@@ -65,7 +68,10 @@
   --muted: #55616f;
   --panel: #ffffff;
   --rule: #c6d2db;
+  --title-font: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
   --title-glow: none;
+  --radius: 10px;
+  --radius-small: 6px;
 
   /* Controls */
   --control: #ffffff;
@@ -104,6 +110,556 @@
   --car-purple: #7c3aed;
   --car-teal: #0e7490;
   --car-pink: #be185d;
+  --car-gray: #4b5563;
+  --on-car: #ffffff;
+}
+
+[data-theme='cyberpunk'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #060a0d;
+  --text: #ecf6f5;
+  --muted: #9db1b5;
+  --panel: #0f161a;
+  --rule: #263940;
+  --title-font: 'Cascadia Mono', Consolas, Menlo, 'Roboto Mono', 'DejaVu Sans Mono', monospace;
+  --title-glow: 0.07em 0 0 #ff2a50cc, -0.07em 0 0 #00a5bbcc;
+  --radius: 0px;
+  --radius-small: 0px;
+
+  /* Controls */
+  --control: #162127;
+  --control-border: #567881;
+  --primary: #fcee0a;
+  --primary-hover: #fff76b;
+  --primary-glow: 4px 4px 0 #ff2a5099;
+  --on-primary: #0a0c0e;
+  --link: #35e7ff;
+  --highlight: #fcee0a;
+  --danger: #ff6f80;
+  --danger-soft: #35121a;
+  --notice: #fcee0a;
+  --on-notice: #0a0c0e;
+  --progress: #263940;
+  --card-glow: 8px;
+
+  /* Board */
+  --off-track: #070b0e;
+  --track: #131b20;
+  --grid: #2c464f;
+  --wall: #fcee0a;
+  --wall-glow: none;
+  --arrow: #6f929b;
+  --line-gap: #131b20;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #35e7ff;
+  --trail-glow: 0.2px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #4f9dff;
+  --car-red: #ff4155;
+  --car-green: #4dff7c;
+  --car-orange: #ff9430;
+  --car-purple: #b27aff;
+  --car-teal: #14e6f0;
+  --car-pink: #ff6fd2;
+  --car-gray: #d3dde0;
+  --on-car: #060a0d;
+}
+
+[data-theme='steampunk'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #1a110a;
+  --text: #f8ead0;
+  --muted: #cdb18c;
+  --panel: #2a1c11;
+  --rule: #573c24;
+  --title-font: Rockwell, 'Rockwell Nova', 'Roboto Slab', 'DejaVu Serif', Georgia, serif;
+  --title-glow: 0 0.05em 0 #7a4c18, 0 0 0.5em #d98e3a80;
+  --radius: 4px;
+  --radius-small: 3px;
+
+  /* Controls */
+  --control: #3a2818;
+  --control-border: #a07a48;
+  --primary: #a3581b;
+  --primary-hover: #8f4b14;
+  --primary-glow: inset 0 1px 0 #f0b56a99, 0 2px 0 #55290a;
+  --on-primary: #fff8ea;
+  --link: #f0bd6c;
+  --highlight: #ffd95a;
+  --danger: #ff9a86;
+  --danger-soft: #46190f;
+  --notice: #f8ead0;
+  --on-notice: #2a1c11;
+  --progress: #573c24;
+  --card-glow: 8px;
+
+  /* Board */
+  --off-track: #1c120b;
+  --track: #302216;
+  --grid: #5b4229;
+  --wall: #e8cb8e;
+  --wall-glow: drop-shadow(0 0 0.3px #c07a28);
+  --arrow: #a98a62;
+  --line-gap: #302216;
+  --line-mark: #fff8ea;
+  --cross: #fff8ea;
+  --tool: #3fe0cf;
+  --trail-glow: 0.2px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #62b0ff;
+  --car-red: #ff5a4f;
+  --car-green: #62e07c;
+  --car-orange: #ff9a24;
+  --car-purple: #c08bff;
+  --car-teal: #3fe0cf;
+  --car-pink: #ff86d2;
+  --car-gray: #dcdcd8;
+  --on-car: #1a110a;
+}
+
+[data-theme='platformer'] {
+  color-scheme: light;
+
+  /* Page */
+  --background: #8fd3ff;
+  --text: #1b2140;
+  --muted: #434b6b;
+  --panel: #fffbee;
+  --rule: #e0d3b0;
+  --title-font: 'Arial Black', 'Segoe UI Black', 'Roboto Black', system-ui, sans-serif;
+  --title-glow: 0.07em 0.07em 0 #ffc21a;
+  --radius: 4px;
+  --radius-small: 4px;
+
+  /* Controls */
+  --control: #ffffff;
+  --control-border: #8a7a58;
+  --primary: #cc3a14;
+  --primary-hover: #b53110;
+  --primary-glow: 0 4px 0 #7a1f08;
+  --on-primary: #ffffff;
+  --link: #17449f;
+  --highlight: #ffc21a;
+  --danger: #a8121a;
+  --danger-soft: #fdebe6;
+  --notice: #1b2140;
+  --on-notice: #ffffff;
+  --progress: #ece2c6;
+  --card-glow: 0px;
+
+  /* Board */
+  --off-track: #b5e2ff;
+  --track: #fff8e3;
+  --grid: #d6c18a;
+  --wall: #5a3216;
+  --wall-glow: none;
+  --arrow: #a08c60;
+  --line-gap: #fff8e3;
+  --line-mark: #1b2140;
+  --cross: #1b2140;
+  --tool: #1a4fc4;
+  --trail-glow: 0px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #1a56e0;
+  --car-red: #d4202a;
+  --car-green: #12803a;
+  --car-orange: #b85000;
+  --car-purple: #7d35e8;
+  --car-teal: #0b7488;
+  --car-pink: #c4186e;
+  --car-gray: #4b5563;
+  --on-car: #ffffff;
+}
+
+[data-theme='synthwave'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #1c0b3a;
+  --text: #fff0fa;
+  --muted: #cbaedd;
+  --panel: #24104a;
+  --rule: #4d2a80;
+  --title-font: 'Arial Black', 'Segoe UI Black', 'Roboto Black', system-ui, sans-serif;
+  --title-glow: 0 0.06em 0 #ff4f9a, 0 0 0.6em #ff7a4a99;
+  --radius: 10px;
+  --radius-small: 6px;
+
+  /* Controls */
+  --control: #32185f;
+  --control-border: #8a62bd;
+  --primary: #cf1c7e;
+  --primary-hover: #b8166e;
+  --primary-glow: 0 0 14px #ff4f9a80;
+  --on-primary: #ffffff;
+  --link: #ffb08a;
+  --highlight: #ffe14d;
+  --danger: #ff8f9c;
+  --danger-soft: #4a1234;
+  --notice: #fff0fa;
+  --on-notice: #24104a;
+  --progress: #4d2a80;
+  --card-glow: 12px;
+
+  /* Board */
+  --off-track: #1a0a36;
+  --track: #1d0f3d;
+  --grid: #47307c;
+  --wall: #ffdcae;
+  --wall-glow: drop-shadow(0 0 0.25px #ff5a8a) drop-shadow(0 0 0.7px #ff3d8a);
+  --arrow: #9478c4;
+  --line-gap: #1d0f3d;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #1fe8e0;
+  --trail-glow: 0.4px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #58a9ff;
+  --car-red: #ff5263;
+  --car-green: #4dff86;
+  --car-orange: #ffa02e;
+  --car-purple: #b985ff;
+  --car-teal: #1fe8e0;
+  --car-pink: #ff74d6;
+  --car-gray: #d3dbe8;
+  --on-car: #14082a;
+}
+
+[data-theme='arcade'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #050508;
+  --text: #f6f6f6;
+  --muted: #acacc0;
+  --panel: #111118;
+  --rule: #36364a;
+  --title-font: 'Courier New', 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+  --title-glow: 0.08em 0.08em 0 #e01b3c;
+  --radius: 0px;
+  --radius-small: 0px;
+
+  /* Controls */
+  --control: #1c1c28;
+  --control-border: #77779a;
+  --primary: #d8143a;
+  --primary-hover: #bd0f30;
+  --primary-glow: 0 0 0 2px #050508, 0 0 0 4px #f6f6f6;
+  --on-primary: #ffffff;
+  --link: #7fd4ff;
+  --highlight: #ffd400;
+  --danger: #ff7a8a;
+  --danger-soft: #3a0f18;
+  --notice: #f6f6f6;
+  --on-notice: #111118;
+  --progress: #36364a;
+  --card-glow: 0px;
+
+  /* Board */
+  --off-track: #000000;
+  --track: #17171f;
+  --grid: #38384c;
+  --wall: #f6f6f6;
+  --wall-glow: none;
+  --arrow: #8484a4;
+  --line-gap: #17171f;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #1fe8e0;
+  --trail-glow: 0px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #58a9ff;
+  --car-red: #ff5263;
+  --car-green: #4dff86;
+  --car-orange: #ffa02e;
+  --car-purple: #b985ff;
+  --car-teal: #1fe8e0;
+  --car-pink: #ff74d6;
+  --car-gray: #d3dbe8;
+  --on-car: #000000;
+}
+
+[data-theme='blueprint'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #134381;
+  --text: #f1f7ff;
+  --muted: #bcd4f2;
+  --panel: #0e356b;
+  --rule: #3a69a8;
+  --title-font: 'Cascadia Mono', Consolas, Menlo, 'Roboto Mono', 'DejaVu Sans Mono', monospace;
+  --title-glow: none;
+  --radius: 0px;
+  --radius-small: 2px;
+
+  /* Controls */
+  --control: #16427e;
+  --control-border: #7fa9dd;
+  --primary: #f1f7ff;
+  --primary-hover: #ffffff;
+  --primary-glow: 0 0 0 transparent;
+  --on-primary: #0e356b;
+  --link: #a9d2ff;
+  --highlight: #ffe066;
+  --danger: #ffb0b0;
+  --danger-soft: #4a2550;
+  --notice: #f1f7ff;
+  --on-notice: #0e356b;
+  --progress: #3a69a8;
+  --card-glow: 0px;
+
+  /* Board */
+  --off-track: #123f7a;
+  --track: #0b2d5e;
+  --grid: #2f5f9e;
+  --wall: #ffffff;
+  --wall-glow: none;
+  --arrow: #8fb4e2;
+  --line-gap: #0b2d5e;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #45ead8;
+  --trail-glow: 0px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #86c0ff;
+  --car-red: #ff8a8a;
+  --car-green: #6df09a;
+  --car-orange: #ffb04a;
+  --car-purple: #cda6ff;
+  --car-teal: #45ead8;
+  --car-pink: #ff9ae0;
+  --car-gray: #e2e8f0;
+  --on-car: #0a2550;
+}
+
+[data-theme='space'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #05070f;
+  --text: #edf2fb;
+  --muted: #a0aec6;
+  --panel: #10151f;
+  --rule: #2a3446;
+  --title-font: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
+  --title-glow: 0 0 0.5em #5aa0ff99;
+  --radius: 14px;
+  --radius-small: 8px;
+
+  /* Controls */
+  --control: #1a2130;
+  --control-border: #5f7193;
+  --primary: #2a66d0;
+  --primary-hover: #2158b8;
+  --primary-glow: 0 0 12px #2a66d080;
+  --on-primary: #ffffff;
+  --link: #9cc6ff;
+  --highlight: #ffc95a;
+  --danger: #ff8d90;
+  --danger-soft: #381720;
+  --notice: #edf2fb;
+  --on-notice: #10151f;
+  --progress: #2a3446;
+  --card-glow: 10px;
+
+  /* Board */
+  --off-track: #05070f;
+  --track: #1b2230;
+  --grid: #364259;
+  --wall: #a9c8ee;
+  --wall-glow: drop-shadow(0 0 0.4px #3d7edb);
+  --arrow: #7f90b0;
+  --line-gap: #1b2230;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #1fe8e0;
+  --trail-glow: 0.35px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #58a9ff;
+  --car-red: #ff5263;
+  --car-green: #4dff86;
+  --car-orange: #ffa02e;
+  --car-purple: #b985ff;
+  --car-teal: #1fe8e0;
+  --car-pink: #ff74d6;
+  --car-gray: #d3dbe8;
+  --on-car: #05070f;
+}
+
+[data-theme='rally'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #203a2a;
+  --text: #f5f3e4;
+  --muted: #bcc9ae;
+  --panel: #18281d;
+  --rule: #3a5140;
+  --title-font: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
+  --title-glow: 0.05em 0.05em 0 #a8430f;
+  --radius: 6px;
+  --radius-small: 4px;
+
+  /* Controls */
+  --control: #243a2a;
+  --control-border: #789478;
+  --primary: #b0480f;
+  --primary-hover: #c25418;
+  --primary-glow: 0 2px 0 #5c2405;
+  --on-primary: #ffffff;
+  --link: #f2c078;
+  --highlight: #ffdc4a;
+  --danger: #ff9c88;
+  --danger-soft: #45201a;
+  --notice: #f5f3e4;
+  --on-notice: #18281d;
+  --progress: #3a5140;
+  --card-glow: 6px;
+
+  /* Board */
+  --off-track: #1b3324;
+  --track: #35281b;
+  --grid: #5b4731;
+  --wall: #f0e4c4;
+  --wall-glow: none;
+  --arrow: #a48e6c;
+  --line-gap: #35281b;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #1fe8e0;
+  --trail-glow: 0.2px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #58a9ff;
+  --car-red: #ff5263;
+  --car-green: #4dff86;
+  --car-orange: #ffa02e;
+  --car-purple: #b985ff;
+  --car-teal: #1fe8e0;
+  --car-pink: #ff74d6;
+  --car-gray: #d3dbe8;
+  --on-car: #14110a;
+}
+
+[data-theme='tokyo'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #0e1026;
+  --text: #fbf0ee;
+  --muted: #b9b0cc;
+  --panel: #171833;
+  --rule: #37355e;
+  --title-font: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif;
+  --title-glow: 0 0 0.5em #ff4a3dcc;
+  --radius: 8px;
+  --radius-small: 6px;
+
+  /* Controls */
+  --control: #212247;
+  --control-border: #736fa6;
+  --primary: #cf2a34;
+  --primary-hover: #b5212b;
+  --primary-glow: 0 0 14px #ff4a3d70;
+  --on-primary: #ffffff;
+  --link: #ffb3a0;
+  --highlight: #ffd76a;
+  --danger: #ff929a;
+  --danger-soft: #3f1528;
+  --notice: #fbf0ee;
+  --on-notice: #171833;
+  --progress: #37355e;
+  --card-glow: 10px;
+
+  /* Board */
+  --off-track: #0d0f24;
+  --track: #1a1b38;
+  --grid: #383a68;
+  --wall: #ffc4cf;
+  --wall-glow: drop-shadow(0 0 0.25px #ff4a5d) drop-shadow(0 0 0.6px #d92b4a);
+  --arrow: #8583b4;
+  --line-gap: #1a1b38;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #1fe8e0;
+  --trail-glow: 0.4px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #58a9ff;
+  --car-red: #ff5263;
+  --car-green: #4dff86;
+  --car-orange: #ffa02e;
+  --car-purple: #b985ff;
+  --car-teal: #1fe8e0;
+  --car-pink: #ff74d6;
+  --car-gray: #d3dbe8;
+  --on-car: #0c0d20;
+}
+
+[data-theme='winter'] {
+  color-scheme: light;
+
+  /* Page */
+  --background: #b4d6ea;
+  --text: #12283a;
+  --muted: #3e5669;
+  --panel: #fafdff;
+  --rule: #c3d8e6;
+  --title-font: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
+  --title-glow: 0 0 0.4em #7cc4ee;
+  --radius: 14px;
+  --radius-small: 8px;
+
+  /* Controls */
+  --control: #ffffff;
+  --control-border: #7793a8;
+  --primary: #1c6596;
+  --primary-hover: #154f77;
+  --primary-glow: 0 0 0 transparent;
+  --on-primary: #ffffff;
+  --link: #175d8e;
+  --highlight: #f5b81c;
+  --danger: #a3121a;
+  --danger-soft: #fdeef0;
+  --notice: #12283a;
+  --on-notice: #fafdff;
+  --progress: #d8e7f1;
+  --card-glow: 0px;
+
+  /* Board */
+  --off-track: #c9e3f2;
+  --track: #e6f5fe;
+  --grid: #a9d0e8;
+  --wall: #1f4a68;
+  --wall-glow: drop-shadow(0 0 0.3px #ffffff);
+  --arrow: #7a9cb4;
+  --line-gap: #e6f5fe;
+  --line-mark: #12283a;
+  --cross: #12283a;
+  --tool: #1a56e0;
+  --trail-glow: 0px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #1a56e0;
+  --car-red: #d0202a;
+  --car-green: #0f7a37;
+  --car-orange: #ac4a00;
+  --car-purple: #7630e0;
+  --car-teal: #0a6e82;
+  --car-pink: #b8156a;
   --car-gray: #4b5563;
   --on-car: #ffffff;
 }

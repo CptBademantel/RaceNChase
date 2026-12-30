@@ -355,7 +355,7 @@ export class Editor {
     this.#layer.replaceChildren(
       ...(d.outerClosed ? [svg('path', { d: path(d.outer) + (d.innerClosed ? path(d.inner) : ''), class: 'surface', 'fill-rule': 'evenodd' })] : []),
       drawZones(d.zones, draft ? { 'clip-path': 'url(#drawn-track)' } : {}),
-      svg('clipPath', { id: 'drawn-track' }, svg('path', { d: path(d.outer) + path(d.inner), 'clip-rule': 'evenodd' })),
+      svg('clipPath', { id: 'drawn-track' }, svg('path', { d: draft ? path(d.outer) + path(d.inner) : '', 'clip-rule': 'evenodd' })),
       svg('path', { d: gridPath(d.width, d.height), class: 'grid' }),
       ...(draft ? [arrowAt(draft.line, draft.forward), svg('line', { ...line, class: 'line-base' }), svg('line', { ...line, class: 'line-dash' })] : []),
       outline(d.outer, d.outerClosed),
