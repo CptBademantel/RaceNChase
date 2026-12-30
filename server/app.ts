@@ -2,6 +2,7 @@ import { createReadStream, statSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream';
 import { Accounts } from './accounts.ts';
 import type { Database } from './database.ts';
 import { importSqlite } from './import-sqlite.ts';
@@ -38,7 +39,8 @@ function serveFiles(folder: string): RequestListener {
       'cache-control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
     if (request.method === 'HEAD') return void response.end();
-    createReadStream(file).on('error', () => response.destroy()).pipe(response);
+    // Unlike pipe, this also closes the file when the visitor hangs up in the middle of it.
+    pipeline(createReadStream(file), response, () => {});
   };
 }
 
