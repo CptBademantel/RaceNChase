@@ -1,5 +1,6 @@
 import { el } from './dom.ts';
 import { rulesWindow } from './rules.ts';
+import { chooseTheme } from './settings.ts';
 import { themeSetting } from './theme.ts';
 
 /** Filled in by Vite, see vite.config.ts. */
@@ -7,7 +8,7 @@ declare const __VERSION__: string;
 
 /** Everything in the settings menu, from top to bottom. A wide one is a group of controls below its name. A new setting only needs a line here. */
 const SETTINGS: readonly { readonly label: string; readonly control: () => HTMLElement; readonly wide?: true }[] = [
-  { label: 'Theme', control: themeSetting, wide: true },
+  { label: 'Theme', control: () => themeSetting(chooseTheme), wide: true },
 ];
 
 /** The bar on top of every page: the way home on the left, the account, the rules and settings on the right. */

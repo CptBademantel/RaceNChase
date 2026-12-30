@@ -37,6 +37,7 @@ export function accountScreens(live: Live): AccountScreens {
     };
     return {
       name: account.name,
+      settings: account.settings,
       ratings: own!,
       friends: friends.map((f, i) => ({ name: f.name, online: online.has(ownerKey(f.id)), ...raceOf(ownerKey(f.id)), ratings: others[i]! })),
       asked: asked.map((a) => a.name),
@@ -174,10 +175,16 @@ export function loginMessages(live: Live): Handlers<Exclude<LoginRequest['type']
   };
 }
 
-export const accountMessages = (live: Live): Handlers<'logout' | 'changePin'> => ({
+export const accountMessages = (live: Live): Handlers<'logout' | 'changePin' | 'saveSettings'> => ({
   logout: async (_, { device }) => {
     await live.accounts.logOut(device);
     return live.identify();
+  },
+  saveSettings: async (m, by) => {
+    await live.store.accounts.saveSettings(requireAccount(by), m);
+    live.send(by.client, { type: 'settingsSaved' });
+    // The other devices of the account take them over right away.
+    live.refreshMe();
   },
   changePin: async (m, by) => {
     await live.accounts.changePin(by.device, requireAccount(by), m.old, m.pin);

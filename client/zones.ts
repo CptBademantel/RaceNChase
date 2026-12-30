@@ -72,4 +72,7 @@ export function savedZoneKinds(): readonly ZoneKind[] {
   return ZONE_KINDS;
 }
 
+/** Whether somebody has chosen zones in this browser. */
+export const hasStoredZoneKinds = (): boolean => localStorage.getItem(KEY) !== null;
+
 export const saveZoneKinds = (kinds: readonly ZoneKind[]): void => localStorage.setItem(KEY, JSON.stringify(kinds));

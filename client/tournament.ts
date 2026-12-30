@@ -8,7 +8,8 @@ import { withZones, type Track } from '../shared/rules/track.ts';
 import { drawTrack, penStyle } from './board.ts';
 import { countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { el, plural, sureButton } from './dom.ts';
-import { savedZoneKinds, saveZoneKinds, zoneChoices, zonesText } from './zones.ts';
+import { chooseZones } from './settings.ts';
+import { savedZoneKinds, zoneChoices, zonesText } from './zones.ts';
 
 const FORMATS: readonly { readonly format: TournamentFormat; readonly name: string; readonly detail: string }[] = [
   { format: 'championship', name: 'Championship', detail: 'Everyone races in every round and collects points' },
@@ -111,7 +112,7 @@ export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }
       el('legend', { textContent: 'Zones on the tracks' }),
       zoneChoices(zones, (kinds) => {
         zones = kinds;
-        saveZoneKinds(kinds);
+        chooseZones(kinds);
         tracks.forEach(({ track }) => choices.querySelector(`[data-track="${track.id}"] .thumb`)!.replaceWith(thumbOf(track)));
       }),
       el('p', { className: 'hint', textContent: 'They count in every race of the tournament. Switch off the ones you do not want.' })),

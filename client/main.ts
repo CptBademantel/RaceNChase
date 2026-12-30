@@ -18,6 +18,7 @@ import { followAddress, goHome, setPages } from './navigation.ts';
 import { receiveChat } from './race/chat.ts';
 import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
+import { restoreSettings, settingsSaved } from './settings.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
 
 // Starts the page and passes each message from the server on to the part that it is about.
@@ -29,6 +30,7 @@ function receive(message: ServerMessage): void {
   // Must not get in the way of a move that is on its way to the server.
   if (message.type === 'watchers') return updateWatchers(message.code, message.watchers);
   if (message.type === 'chat' || message.type === 'said') return receiveChat(message);
+  if (message.type === 'settingsSaved') return settingsSaved();
   // News about friends does not answer a click.
   if (message.type !== 'me' && message.type !== 'bestRuns') state.waiting = false;
   switch (message.type) {
@@ -36,17 +38,20 @@ function receive(message: ServerMessage): void {
       state.locked = true;
       state.tracks = [];
       account.update(null);
+      restoreSettings(null, true);
       return showGate();
     case 'welcome':
       state.locked = false;
       state.tracks = message.tracks;
       account.update(message.me);
+      restoreSettings(message.me, true);
       return followAddress();
     case 'link':
       return account.showLink(message);
     case 'me': {
       const before = account.me?.name;
       account.update(message.me);
+      restoreSettings(message.me, false);
       if (linkInAddress() && message.me) followAddress();
       else if (state.race?.status === 'lobby') showLobby(state.race);
       else if (state.tournament?.status === 'lobby') showTournament(state.tournament);
