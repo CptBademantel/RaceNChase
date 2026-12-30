@@ -6,7 +6,7 @@ import type { Track } from './rules/track.ts';
 
 export const MAX_NAME_LENGTH = 16;
 
-export const AI_LEVELS = ['easy', 'medium', 'hard'] as const;
+export const AI_LEVELS = ['easy', 'medium', 'hard', 'perfect'] as const;
 export type AiLevel = (typeof AI_LEVELS)[number];
 
 /** The colors a car can have, in the order they are handed out. */
