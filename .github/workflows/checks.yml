@@ -27,8 +27,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      - name: Check setup.sh
-        run: shellcheck setup.sh
+      - name: Check the shell scripts
+        run: shellcheck -x -P deploy setup.sh deploy/setup.sh deploy/update.sh deploy/backup.sh deploy/restore.sh
       - name: Check setup.ps1
         shell: pwsh
         run: |
@@ -41,6 +41,13 @@ jobs:
       - run: ./setup.sh
       - name: Open the page and the live connection
         run: node .github/smoke.ts http://localhost:3000
+      - name: Run it as on a server, save the database and put it back
+        run: |
+          printf 'COMPOSE_FILE=compose.yaml:compose.server.yaml\nDOMAIN=localhost\n' > .env
+          docker compose up -d --wait
+          curl -fsSk --retry 5 --retry-all-errors -o /dev/null https://localhost
+          sudo deploy/backup.sh test
+          sudo sh -c 'deploy/restore.sh /var/backups/race-n-chase/test-*.dump'
       - name: Show the logs
         if: failure()
         run: docker compose logs

@@ -6,6 +6,7 @@ import { Races } from '../server/races.ts';
 import { Store } from '../server/store.ts';
 import { Tracks } from '../server/tracks.ts';
 import type { ClientMessage, MeView, RaceView, ServerMessage } from '../shared/protocol.ts';
+import { ZONE_KINDS } from '../shared/rules/track.ts';
 import { firstLoop } from '../shared/tracks/index.ts';
 import { TestDatabase } from './database.ts';
 import { solve } from './solver.ts';
@@ -123,7 +124,7 @@ describe('ratings', () => {
     }
   };
   const lobby = async (time: 'none' | 'blitz', rated = true, names = ['anything']): Promise<string> =>
-    (await races.create(ana, 'first-loop', 1, time, names, rated)).code;
+    (await races.create(ana, 'first-loop', 1, time, ZONE_KINDS, names, rated)).code;
 
   it('change once at the end of a race, for its time mode only, and again after a rematch', async () => {
     const code = await lobby('blitz');
@@ -204,7 +205,7 @@ describe('over the network', () => {
     await ben.me((me) => expect(me?.name).toBe('Ben'));
     ana.send({ type: 'addFriend', name: 'Ben' });
     await ben.me((me) => expect(me?.asking).toEqual(['Ana']));
-    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'bullet', rated: true, names: ['Ana'] });
+    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'bullet', rated: true, names: ['Ana'] });
     ana.send({ type: 'invite', name: 'Ben' });
     await vi.waitFor(() => expect(ana.errors).toEqual(['You can only invite friends.']));
     ben.send({ type: 'addFriend', name: 'Ana' });
@@ -247,7 +248,7 @@ describe('over the network', () => {
     ana.send({ type: 'addFriend', name: 'Ben' });
     await ben.me((me) => expect(me?.asking).toHaveLength(1));
     ben.send({ type: 'addFriend', name: 'Ana' });
-    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Ana'] });
+    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'none', names: ['Ana'] });
     await ana.me((me) => expect(me?.friends).toHaveLength(1));
     ana.send({ type: 'invite', name: 'Ben' });
     let code = '';
@@ -258,11 +259,11 @@ describe('over the network', () => {
   });
   it('gives a new account what its device did as a guest, but an existing one only the car on screen', async () => {
     const guest = await connect(1);
-    guest.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Guest'] });
+    guest.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'none', names: ['Guest'] });
     let first = '';
     await guest.race((r) => (first = r!.code));
     guest.send({ type: 'close' });
-    guest.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Guest'] });
+    guest.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'none', names: ['Guest'] });
     let code = '';
     await guest.race((r) => {
       expect(r!.code).not.toBe(first);
@@ -274,7 +275,7 @@ describe('over the network', () => {
     await guest.race((r) => expect(r).toMatchObject({ code, youHost: true }));
 
     const other = await connect(2);
-    for (let i = 0; i < 2; i++) other.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Guest'] });
+    for (let i = 0; i < 2; i++) other.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'none', names: ['Guest'] });
     other.send({ type: 'login', name: 'Ana', pin: PIN });
     await other.me((me) => expect(me?.name).toBe('Ana'));
     await other.race((r) => expect(r?.youHost).toBe(true));

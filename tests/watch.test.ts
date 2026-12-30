@@ -42,7 +42,7 @@ async function device(id: number) {
 async function lobby(time: TimeMode = 'none') {
   const ana = await device(1);
   const ben = await device(2);
-  ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time, names: ['Ana'] });
+  ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time, zones: [], names: ['Ana'] });
   const { code } = await ana.race();
   ben.send({ type: 'join', code, names: ['Ben'] });
   await ana.race((r) => r.seats.length === 2);
@@ -142,7 +142,7 @@ describe('watching with an account', () => {
     for (const [watch, name] of [['everyone', 'Ana'], ['nobody', 'Cy']] as const) {
       const ana = await device(watch === 'everyone' ? 1 : 3);
       ana.send({ type: 'register', name, pin });
-      ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: [name, 'Ben'] });
+      ana.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'none', names: [name, 'Ben'] });
       ana.send({ type: 'setWatch', watch });
       ana.send({ type: 'start' });
       await ana.race((r) => r.status === 'racing');

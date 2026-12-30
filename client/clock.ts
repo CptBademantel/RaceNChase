@@ -16,10 +16,10 @@ export function timeDetail(mode: TimeMode): string {
 
 /** The time modes to choose from, as a row of cards. */
 export function timeChoices(modes: readonly TimeMode[], chosen: TimeMode, onChoose: (mode: TimeMode) => void): HTMLElement {
-  return el('div', { className: 'time-choices' }, ...modes.map((mode) => {
+  return el('div', { className: 'choices' }, ...modes.map((mode) => {
     const input = el('input', { type: 'radio', name: 'time', value: mode, checked: mode === chosen });
     input.onchange = () => onChoose(mode);
-    return el('label', { className: 'time-choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
+    return el('label', { className: 'choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
   }));
 }
 

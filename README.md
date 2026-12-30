@@ -28,6 +28,38 @@ docker compose exec -T database pg_dump -U race race > backup.sql
 docker compose exec -T database psql -U race race < backup.sql
 ```
 
+### On a server on the internet
+
+There the game is invite-only. Without logging in, visitors see a login page and nothing else. `deploy/setup.sh` sets up a server with Ubuntu or Debian: Docker, https with a certificate that renews itself, a firewall, and a backup every night. One core and 2 GB of memory are enough.
+
+1. Get a domain or subdomain and add an A record with the address of the server.
+2. Log in to the server as root and make a key that can only read this repository:
+   ```
+   apt update && apt install -y git
+   ssh-keygen -t ed25519 -N "" -f ~/.ssh/race-n-chase
+   cat ~/.ssh/race-n-chase.pub
+   ```
+3. Add the line it prints as a deploy key in the settings of the repository on GitHub, without write access.
+4. Get the code and set everything up, with your own domain at the end:
+   ```
+   git clone -c core.sshCommand="ssh -i ~/.ssh/race-n-chase" git@github.com:CptBademantel/RaceNChase.git /opt/race-n-chase
+   /opt/race-n-chase/deploy/setup.sh play.example.com
+   ```
+5. Open the link that it prints at the end to create the admin account.
+
+If the provider has a firewall of its own, open the ports 80 and 443 there too.
+
+| To do this | Run this in `/opt/race-n-chase` |
+| --- | --- |
+| Update to the newest version | `deploy/update.sh` |
+| Save the database now | `deploy/backup.sh` |
+| Put a backup back | `deploy/restore.sh FILE` |
+| Get a new admin link | `docker compose exec game node server/admin.ts` |
+| Make an account an admin | `docker compose exec game node server/admin.ts "Name"` |
+| See what the game reports | `docker compose logs game` |
+
+An update saves the database first, and the old version comes back if the new one does not start. Backups are in `/var/backups/race-n-chase`, the newest 14 of each kind. They are on the same machine, so copy one elsewhere now and then.
+
 ### Without Docker
 
 You need [Node.js](https://nodejs.org) 22.18 or newer and a PostgreSQL database:
@@ -45,9 +77,12 @@ These settings are for running it without Docker:
 | `PORT` | `3000` | Port for the page and the live connection |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` to allow only this machine. |
 | `DATABASE_URL` | none, required | The PostgreSQL database for all data |
+| `INVITE_ONLY` | `no` | With `yes`, nobody gets in without an account, and a new account needs an invite |
+| `BEHIND_PROXY` | `no` | With `yes`, takes the address of a visitor from `X-Forwarded-For`, to limit wrong PINs per address. Only for a server that cannot be reached except through your proxy. |
+| `PUBLIC_URL` | `http://localhost:3000` | Address for the link that `server/admin.ts` prints |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-Nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. With Docker, put `INVITE_ONLY=yes` in `.env`. Open the game to the internet only with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -55,10 +90,25 @@ Players find these under "Rules" in the header bar. That text is in `client/rule
 
 - Each turn a car repeats its last move, changed by -1, 0 or +1 across and down.
 - A move that crosses a wall is a crash. Touching a wall is fine. The car goes back to where it was, stops, and misses half its crash speed in turns, rounded up.
+- Oil, gravel and turbo zones change the next move of a car whose move ended in them. See [Zones](#zones).
 - A car cannot land on or pass exactly through a point that another car is on.
 - AI opponents play by the same rules. Easy and medium keep to a top speed of 3 and 4, and hard takes the quickest route it can find. Perfect knows the fewest turns to the finish from every point at every speed, and looks several moves ahead to block other cars and avoid being blocked.
 - Crossing the line backwards takes a lap away.
 - When a car finishes, the round is played out. The car farthest past the line wins.
+
+## Zones
+
+A zone counts when a move ends in it, edge included. Driving through one has no effect. Where zones overlap, the one on top counts.
+
+| Zone | The next move |
+| --- | --- |
+| Oil | Is the same as the last one. A car that stands still can set off as usual. |
+| Gravel | Has to be at least one square slower, down to speed 1. |
+| Turbo | Is pushed one square along the arrows, on top of the usual change by -1, 0 or +1. |
+
+Oil and gravel only take choices away, so they never make a lap quicker. A slide into another car is a crash, just like being boxed in.
+
+Each kind can be switched off when you create a race. All built-in tracks have all three. The rules are in `shared/rules/steering.ts`, and the server, the browser and the AI all use them from there.
 
 ## Time
 
@@ -72,7 +122,7 @@ Pick a time mode when you create a race:
 | Bullet | 10 seconds | 2 seconds |
 
 - The clock never fills above its starting time, so a mode feels the same on short and long tracks.
-- When your time runs out, your car keeps its speed for that turn, even into a wall. If another car blocks that, it takes the slowest safe move instead.
+- When your time runs out, your car keeps its speed for that turn, even into a wall. If another car or gravel rules that out, it takes the slowest safe move instead.
 - AI cars have no clock. People who share a screen each have their own.
 - A disconnected player's clock keeps running while somebody else in the race is there. It pauses when all players have left the race page or everyone has run out of time for three rounds in a row.
 - Moves cannot be taken back in a race against the clock.
@@ -83,10 +133,11 @@ The times are in `shared/rules/time.ts`.
 
 ## Accounts, friends and ratings
 
-"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
+"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional, except on an invite-only server. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
 
-- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to an hour. The server checks at most 30 PINs a minute in total. Devices that are already logged in are not affected.
-- **A forgotten PIN** can only be replaced by the person who runs the server. This prints a new one: `docker compose exec game node server/reset-pin.ts "Name"`
+- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to a day. A device that was logged in to the account before has a count of its own, so strangers cannot lock its owner out. An address can send 20 wrong PINs an hour if the server knows addresses, and the server checks at most 30 PINs a minute from new devices.
+- **Admins** find "Invites and players" in the account window. They make and cancel invite links, which work once within 7 days, and block accounts.
+- **A forgotten PIN** is replaced with a link from an admin, "New PIN" next to the name. It also helps somebody who is locked out. The person who runs the server can also print a new PIN: `docker compose exec game node server/reset-pin.ts "Name"`
 - **Friends** are added by name and have to accept. They see each other's ratings and whether they are online or in a race, and can invite each other from the lobby.
 - **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
 - **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
@@ -98,6 +149,7 @@ The times are in `shared/rules/time.ts`.
 - **Championship:** everyone races in every round, one round per track. A race gives 5, 3, 2 and 1 points by place. With more than four players a round is split into several races, drawn so that everyone meets as many others as possible. The most points win, then the most races won. Players who are still level share the place.
 - **Knockout:** duels, and the winner goes on. The draw is random, and players without an opponent get a free pass in the first round. After a draw the car that started second goes on.
 - Every player needs their own device, because the races of a round run at the same time.
+- The host picks which [zones](#zones) are on the tracks. They are the same in every race.
 - There is always a time limit. The clocks run while any player of the tournament is there, and rest when all have gone, so it can go on another day.
 - The host starts each round. While the host is away, any other player can.
 - A race starts when all its players are there, or after 3 minutes without the missing ones. Whoever runs out of time three turns in a row is out of that race, and the car rolls on by itself. When one car is left, it wins.
@@ -120,9 +172,9 @@ Everyone picks a color for their cars in the lobby. The bar above the board list
 
 Twelve tracks come with the game. Big Oval, First Loop and Twin Hairpins are made up. Martinsville and Daytona Oval are NASCAR ovals, and Monaco, Monza, Silverstone, Bathurst, Le Mans, Spa-Francorchamps and the Nürburgring Nordschleife are road circuits. They follow the shape of the real ones loosely, not to scale. A lap of the Nordschleife takes about 90 turns, three times as many as Big Oval.
 
-"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. Saved tracks are on the server, so everyone can race on them, but only the account or browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
+"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. After that you can add oil, gravel and turbo zones, which may reach over the walls. Click a zone to change it, remove it or turn its arrows. Saved tracks are on the server, so everyone can race on them, but only the account or browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
 
-The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, and tracks no car can get around.
+The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, tracks no car can get around, and zones that could trap a car.
 
 ## Themes
 

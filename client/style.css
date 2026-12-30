@@ -122,15 +122,16 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .track-choice :checked + .thumb { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--primary-glow); }
 .track-choice :focus-visible + .thumb { outline: 3px solid var(--highlight); outline-offset: 1px; }
 .track-choice :checked ~ span { font-weight: 600; }
-.thumb .grid, .thumb .arrow { display: none; }
+.thumb .grid, .thumb .arrow, .thumb .zone-mark { display: none; }
 .thumb .wall { stroke-width: 0.7; }
 
-.time-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
-.time-choice { position: relative; display: grid; cursor: pointer; }
-.time-choice input { position: absolute; opacity: 0; }
-.time-choice > span { display: grid; align-content: start; border: 1px solid var(--control-border); border-radius: var(--radius-small); padding: 0.5rem 0.7rem; }
-.time-choice :checked + span { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--primary-glow); }
-.time-choice :focus-visible + span { outline: 3px solid var(--highlight); outline-offset: 1px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
+.choice { position: relative; display: grid; cursor: pointer; }
+.choice input { position: absolute; opacity: 0; }
+.choice [type='checkbox'] { opacity: 1; top: 0.65rem; right: 0.65rem; margin: 0; width: 1.05rem; height: 1.05rem; accent-color: var(--primary); cursor: pointer; }
+.choice > span { display: grid; align-content: start; border: 1px solid var(--control-border); border-radius: var(--radius-small); padding: 0.5rem 0.7rem; }
+.choice :checked + span { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--primary-glow); }
+.choice :focus-visible + span { outline: 3px solid var(--highlight); outline-offset: 1px; }
 
 .track-choices + button, .track-choices + .hint { margin-top: 0.75rem; }
 .track-actions { display: flex; justify-content: center; flex-wrap: wrap; font-size: 0.875rem; }
@@ -232,6 +233,19 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 
 .board { display: block; width: 100%; background: var(--off-track); border-radius: var(--radius-small); user-select: none; touch-action: manipulation; }
 .surface { fill: var(--track); }
+/* Zones mix their colors from those of the theme. The outline is part of the zone, so points on its edge lie visibly inside. */
+.zone { stroke-width: 0.5; stroke-linejoin: round; }
+.zone.oil, .on-oil .dot { fill: color-mix(in srgb, var(--car-purple) 32%, var(--track)); }
+.zone.oil { stroke: color-mix(in srgb, var(--car-purple) 32%, var(--track)); }
+.zone.gravel, .on-gravel .dot { fill: color-mix(in srgb, var(--car-orange) 28%, var(--track)); }
+.zone.gravel { stroke: color-mix(in srgb, var(--car-orange) 28%, var(--track)); }
+.zone.turbo, .on-turbo .dot { fill: color-mix(in srgb, var(--car-teal) 24%, var(--track)); }
+.zone.turbo { stroke: color-mix(in srgb, var(--car-teal) 24%, var(--track)); }
+.zone-mark { fill: none; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; }
+.zone-mark.oil { stroke: color-mix(in srgb, var(--car-purple) 65%, var(--track)); }
+.zone-mark.gravel { stroke-width: 0.26; stroke: color-mix(in srgb, var(--car-orange) 65%, var(--track)); }
+.zone-mark.turbo { stroke-width: 0.22; stroke: color-mix(in srgb, var(--car-teal) 75%, var(--track)); }
+.zone-chosen { fill: none; stroke: var(--highlight); stroke-width: 0.2; stroke-dasharray: 0.5 0.3; }
 .grid { stroke: var(--grid); stroke-width: 0.04; fill: none; }
 /* Inside the board one pixel is one square of the grid, so glows are given in fractions. */
 .wall { fill: none; stroke: var(--wall); stroke-width: 0.2; stroke-linejoin: round; filter: var(--wall-glow); }

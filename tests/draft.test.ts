@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { acrossLine, finishDraft, startsOn, wallProblem, type TrackDraft } from '../shared/rules/draft.ts';
 import type { Point } from '../shared/rules/geometry.ts';
+import { withZones } from '../shared/rules/track.ts';
 import { builtInTracks } from '../shared/tracks/index.ts';
 
 const p = (x: number, y: number): Point => ({ x, y });
@@ -23,7 +24,7 @@ describe('a drawn track', () => {
     expect(result).toMatchObject({ track: { id: 'x', name: 'Ring', starts: points([10, 2], [10, 3], [10, 4], [10, 5]) } });
   });
   it('accepts every built-in track', () => {
-    for (const track of builtInTracks) expect(finishDraft(track, track.id)).toHaveProperty('track');
+    for (const track of builtInTracks) expect(finishDraft(withZones(track, []), track.id)).toHaveProperty('track');
   });
   it('can be raced either way, from either end of the line, and on a diagonal line', () => {
     expect(problem({ forward: p(-1, 0) })).toBeNull();

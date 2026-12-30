@@ -1,8 +1,10 @@
 import type { CarColor } from '../shared/protocol.ts';
 import type { Point, Polygon } from '../shared/rules/geometry.ts';
 import { isOver, moveOptions, type Accel, type MoveOption, type RaceState } from '../shared/rules/race.ts';
+import { steer, zoneAt } from '../shared/rules/steering.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { el, svg } from './dom.ts';
+import { drawZones, ZONE_EFFECTS, ZONE_NAMES } from './zones.ts';
 
 /** Gives an element and everything in it the pen of a car. The theme decides what each color looks like. */
 export const penStyle = (color: CarColor): string => `--pen:var(--car-${color})`;
@@ -27,7 +29,7 @@ export function arrowAt([s, e]: Track['line'], forward: Point): SVGElement {
 let clips = 0;
 
 /** The paper, track and start line, which stay the same for the whole race. */
-export function drawTrack(track: Pick<Track, 'width' | 'height' | 'outer' | 'inner' | 'line' | 'forward'>): SVGSVGElement {
+export function drawTrack(track: Pick<Track, 'width' | 'height' | 'outer' | 'inner' | 'line' | 'forward' | 'zones'>): SVGSVGElement {
   const { width, height, outer, inner, forward } = track;
   const [s, e] = track.line;
   const surface = path(outer) + path(inner);
@@ -39,6 +41,7 @@ export function drawTrack(track: Pick<Track, 'width' | 'height' | 'outer' | 'inn
     { viewBox: `0 0 ${width} ${height}`, class: 'board' },
     svg('clipPath', { id: clip }, svg('path', { d: surface, 'clip-rule': 'evenodd' })),
     svg('path', { d: surface, class: 'surface', 'fill-rule': 'evenodd' }),
+    drawZones(track.zones ?? [], { 'clip-path': `url(#${clip})` }),
     svg('path', { d: gridPath(width, height), class: 'grid', 'clip-path': `url(#${clip})` }),
     arrowAt(track.line, forward),
     svg('line', { ...line, class: 'line-base' }),
@@ -74,6 +77,18 @@ interface Box {
 const contains = (outer: Box, inner: Box): boolean =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 
+/** The box around some points, with some space on every side. */
+function around(points: readonly Point[], space: number): Box {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const x = Math.min(...xs) - space;
+  const y = Math.min(...ys) - space;
+  return { x, y, width: Math.max(...xs) + space - x, height: Math.max(...ys) + space - y };
+}
+
+/** Where a car can be after its next move, walls and other cars aside. */
+const reachOf = (track: Track, pos: Point, vel: Point): Point[] => steer(track, pos, vel).map((s) => ({ x: pos.x + s.vel.x, y: pos.y + s.vel.y }));
+
 /** Where the fingers or the mouse hold the board: the point between them and how far they are apart. */
 interface Grip extends Point {
   readonly spread: number;
@@ -94,6 +109,7 @@ export interface BoardMoves {
 /** Redraws trails, cars and the nine destinations on top of the track. */
 export class Board {
   readonly element: SVGSVGElement;
+  readonly #track: Track;
   readonly #layer = svg('g');
   readonly #preview = svg('g', { class: 'preview' });
   /** The whole track in small, with a dot per car. Pressing it zooms the board out and back in. */
@@ -116,6 +132,7 @@ export class Board {
   #hadTurn = false;
 
   constructor(track: Track) {
+    this.#track = track;
     this.element = drawTrack(track);
     this.element.append(this.#layer);
     // Otherwise the board would change its height with every zoom.
@@ -264,12 +281,7 @@ export class Board {
   render(state: RaceState, { colors, mover, planned, onPick, follow }: BoardMoves): void {
     const before = this.#focus;
     const followed = follow === null ? null : state.cars[follow]!;
-    if (followed) {
-      const { pos, vel } = followed;
-      const x = Math.min(pos.x, pos.x + vel.x - 1) - 0.8;
-      const y = Math.min(pos.y, pos.y + vel.y - 1) - 0.8;
-      this.#focus = { x, y, width: Math.max(pos.x, pos.x + vel.x + 1) + 0.8 - x, height: Math.max(pos.y, pos.y + vel.y + 1) + 0.8 - y };
-    } else this.#focus = null;
+    this.#focus = followed && around([followed.pos, ...reachOf(this.#track, followed.pos, followed.vel)], 0.8);
     this.#dots.replaceChildren(...state.cars.map((car, i) => svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 1.3, class: 'car-body', style: penStyle(colors[i]!) })));
     // While the others move the player can go on looking around, but a new turn never starts with the points out of sight.
     const moved = JSON.stringify(this.#focus) !== JSON.stringify(before);
@@ -323,11 +335,13 @@ export class Board {
 
   #option(option: MoveOption, from: Point, color: CarColor, onPick: (accel: Accel) => void, later: boolean, chosen: boolean): SVGElement {
     const { to, kind, accel } = option;
-    const group = svg('g', { transform: `translate(${to.x} ${to.y})`, class: `option ${kind}${later ? ' later' : ''}${chosen ? ' chosen' : ''}`, style: penStyle(color), 'data-accel': `${accel.x},${accel.y}` });
+    const zone = kind === 'crash' ? null : zoneAt(this.#track, to);
+    const group = svg('g', { transform: `translate(${to.x} ${to.y})`, class: `option ${kind}${zone ? ` on-${zone.kind}` : ''}${later ? ' later' : ''}${chosen ? ' chosen' : ''}`, style: penStyle(color), 'data-accel': `${accel.x},${accel.y}` });
     const title = svg('title');
     title.textContent = chosen
       ? 'Your planned move. Pick it again to cancel.'
-      : { safe: later ? 'Plan to move here' : 'Move here', crash: 'This hits a wall', blocked: later ? 'Another car is in the way right now' : 'Another car is in the way' }[kind];
+      : { safe: later ? 'Plan to move here' : 'Move here', crash: 'This hits a wall', blocked: later ? 'Another car is in the way right now' : 'Another car is in the way' }[kind]
+        + (zone && kind === 'safe' ? `. ${ZONE_NAMES[zone.kind]} ${ZONE_EFFECTS[zone.kind]}` : '');
     group.append(title, svg('rect', { x: -0.5, y: -0.5, width: 1, height: 1, class: 'target' }));
     if (kind === 'safe') group.append(svg('circle', { r: 0.3, class: 'dot' }));
     if (kind === 'crash') group.append(svg('path', { d: 'M-.24 -.24.24 .24M.24 -.24-.24 .24', class: 'cross' }));
@@ -344,9 +358,7 @@ export class Board {
       );
       // Where the car can go the turn after, which is what decides whether it can still brake in time.
       if (kind !== 'crash') {
-        this.#preview.append(
-          svg('rect', { x: to.x + vel.x - 1.3, y: to.y + vel.y - 1.3, width: 2.6, height: 2.6, rx: 0.3, class: 'reach' }),
-        );
+        this.#preview.append(svg('rect', { ...around(reachOf(this.#track, to, vel), 0.3), rx: 0.3, class: 'reach' }));
       }
     });
     group.addEventListener('pointerleave', () => this.#preview.replaceChildren());

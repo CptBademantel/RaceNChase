@@ -1,5 +1,6 @@
 import { leavesTrackAt, samePoint, type Point } from '../shared/rules/geometry.ts';
-import { ACCELS, crashPenalty, speedOf, type Accel } from '../shared/rules/race.ts';
+import { crashPenalty, speedOf, type Accel } from '../shared/rules/race.ts';
+import { steer } from '../shared/rules/steering.ts';
 import { lineCrossing, type Track } from '../shared/rules/track.ts';
 
 interface Node {
@@ -37,8 +38,7 @@ export function solve(track: Track, start: Point, laps: number, allowCrashes = f
       const key = ((point(node.pos) * 128 + node.vel.x + 64) * 128 + node.vel.y + 64) * 16 + node.laps;
       if (seen.has(key)) continue;
       seen.add(key);
-      for (const accel of ACCELS) {
-        const vel = { x: node.vel.x + accel.x, y: node.vel.y + accel.y };
+      for (const { accel, vel } of steer(track, node.pos, node.vel)) {
         const pos = { x: node.pos.x + vel.x, y: node.pos.y + vel.y };
         const crash = crashes(node.pos, pos);
         if (crash && !allowCrashes) continue;

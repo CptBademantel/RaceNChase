@@ -137,18 +137,18 @@ describe('a server for invited people', () => {
 
   it('shows a stranger nothing, whatever they send', async () => {
     const felix = await admin();
-    felix.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Felix'] });
+    felix.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', zones: [], names: ['Felix'] });
     await felix.until(() => expect(felix.last('race')).toBeDefined());
     const { code } = felix.last('race')!.race;
-    felix.send({ type: 'createTournament', name: 'Cup', format: 'knockout', trackIds: ['first-loop'], laps: 1, time: 'blitz', rated: false, player: 'Felix' });
+    felix.send({ type: 'createTournament', name: 'Cup', format: 'knockout', trackIds: ['first-loop'], laps: 1, time: 'blitz', zones: [], rated: false, player: 'Felix' });
     await felix.until(() => expect(felix.last('tournament')).toBeDefined());
     const cup = felix.last('tournament')!.tournament.code;
 
     const stranger = await connect(2);
     const messages: ClientMessage[] = [
       { type: 'open', code }, { type: 'open', code: cup }, { type: 'join', code, names: ['X'] }, { type: 'join', code: cup, names: ['X'] }, { type: 'close' },
-      { type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['X'] },
-      { type: 'createTournament', name: 'X', format: 'knockout', trackIds: ['first-loop'], laps: 1, time: 'blitz', rated: false, player: 'X' },
+      { type: 'create', trackId: 'first-loop', laps: 1, time: 'none', zones: [], names: ['X'] },
+      { type: 'createTournament', name: 'X', format: 'knockout', trackIds: ['first-loop'], laps: 1, time: 'blitz', zones: [], rated: false, player: 'X' },
       { type: 'deleteTrack', id: 'first-loop' }, { type: 'addFriend', name: 'Felix' }, { type: 'logout' }, { type: 'changePin', old: PIN, pin: PIN },
       { type: 'makeLink', note: '' }, { type: 'makePinLink', name: 'Felix' }, { type: 'cancelLink', id: 1 }, { type: 'block', name: 'Felix', blocked: true },
       { type: 'start' }, { type: 'move', turn: 0, accel: { x: 0, y: 0 } }, { type: 'leave' }, { type: 'invite', name: 'Felix' },
@@ -166,7 +166,7 @@ describe('a server for invited people', () => {
 
   it('lets an admin invite somebody, who opens a race, and block them in the middle of it', async () => {
     const felix = await admin();
-    felix.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Felix'] });
+    felix.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', zones: [], names: ['Felix'] });
     felix.send({ type: 'makeLink', note: 'Ana' });
     await felix.until(() => expect(felix.last('link')).toMatchObject({ kind: 'account', note: 'Ana' }));
     await felix.until(() => expect(felix.last('me')?.me?.admin?.links).toMatchObject([{ note: 'Ana' }]));

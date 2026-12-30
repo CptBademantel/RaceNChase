@@ -4,6 +4,7 @@ import type { Point } from '../shared/rules/geometry.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import { TIME_MODES } from '../shared/rules/time.ts';
 import { MAX_ROUNDS, TOURNAMENT_FORMATS } from '../shared/rules/tournament.ts';
+import { ZONE_KINDS, type Zone, type ZoneKind } from '../shared/rules/track.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
@@ -21,6 +22,25 @@ function toPoints(v: unknown): Point[] | null {
   return points.length === v.length ? points : null;
 }
 
+const isZoneKinds = (v: unknown): v is ZoneKind[] => Array.isArray(v) && v.length <= ZONE_KINDS.length && v.every((k) => ZONE_KINDS.includes(k));
+
+function toZone(v: unknown): Zone | null {
+  if (!isObject(v)) return null;
+  const area = toPoints(v.area);
+  const push = toPoint(v.push);
+  if (!area) return null;
+  if (v.kind === 'turbo') return push && { kind: v.kind, area, push };
+  return v.kind === 'oil' || v.kind === 'gravel' ? { kind: v.kind, area } : null;
+}
+
+/** Drawings without zones may leave them out. */
+function toZones(v: unknown): Zone[] | null {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > TRACK_LIMITS.zones) return null;
+  const zones = v.map(toZone).filter((z) => z !== null);
+  return zones.length === v.length ? zones : null;
+}
+
 /** Checks only the form. Whether the drawing makes a track is up to the draft rules. */
 function toDraft(v: unknown): TrackDraft | null {
   if (!isObject(v) || typeof v.name !== 'string' || typeof v.width !== 'number' || typeof v.height !== 'number') return null;
@@ -28,8 +48,9 @@ function toDraft(v: unknown): TrackDraft | null {
   const inner = toPoints(v.inner);
   const [from, to, ...rest] = toPoints(v.line) ?? [];
   const forward = toPoint(v.forward);
-  if (!outer || !inner || !from || !to || rest.length > 0 || !forward) return null;
-  return { name: v.name, width: v.width, height: v.height, outer, inner, line: [from, to], forward };
+  const zones = toZones(v.zones);
+  if (!zones || !outer || !inner || !from || !to || rest.length > 0 || !forward) return null;
+  return { name: v.name, width: v.width, height: v.height, outer, inner, line: [from, to], forward, zones };
 }
 
 /** Checks a message from a browser. Returns null for anything that is not exactly what the game sends. */
@@ -46,15 +67,15 @@ export function parseMessage(text: string): ClientMessage | null {
       return typeof m.token === 'string' && /^[0-9a-f]{32}$/.test(m.token) ? { type: 'hello', token: m.token } : null;
     case 'create': {
       const time = TIME_MODES.find((t) => t === m.time);
-      return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isNames(m.names)
-        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, rated: m.rated === true, names: m.names }
+      return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && isNames(m.names)
+        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, rated: m.rated === true, names: m.names }
         : null;
     }
     case 'createTournament': {
       const time = TIME_MODES.find((t) => t === m.time);
       const format = TOURNAMENT_FORMATS.find((f) => f === m.format);
-      return typeof m.name === 'string' && format && isTrackIds(m.trackIds) && typeof m.laps === 'number' && time && typeof m.rated === 'boolean' && typeof m.player === 'string'
-        ? { type: 'createTournament', name: m.name, format, trackIds: m.trackIds, laps: m.laps, time, rated: m.rated, player: m.player }
+      return typeof m.name === 'string' && format && isTrackIds(m.trackIds) && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && typeof m.rated === 'boolean' && typeof m.player === 'string'
+        ? { type: 'createTournament', name: m.name, format, trackIds: m.trackIds, laps: m.laps, time, zones: m.zones, rated: m.rated, player: m.player }
         : null;
     }
     case 'removeEntrant':

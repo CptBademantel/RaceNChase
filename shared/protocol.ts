@@ -3,7 +3,7 @@ import type { TrackDraft } from './rules/draft.ts';
 import type { RatedMode, Rating } from './rules/rating.ts';
 import type { TimeMode } from './rules/time.ts';
 import type { Heat, TournamentFormat } from './rules/tournament.ts';
-import type { Track } from './rules/track.ts';
+import type { Track, ZoneKind } from './rules/track.ts';
 
 /** Messages between the browser and the server. Both sides use these types. */
 
@@ -134,6 +134,8 @@ export interface TournamentView {
   readonly format: TournamentFormat;
   readonly status: TournamentStatus;
   readonly trackNames: readonly string[];
+  /** The kinds of zones on its tracks. */
+  readonly zones: readonly ZoneKind[];
   readonly laps: number;
   readonly time: TimeMode;
   /** Whether races between accounts count for their ratings. */
@@ -214,11 +216,12 @@ export type LinkKind = 'account' | 'pin';
 
 export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
-  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly rated?: boolean; readonly names: readonly string[] }
+  /** `zones` are the kinds to race with. The others are left off the track. */
+  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly rated?: boolean; readonly names: readonly string[] }
   /** Starts a tournament with the player at this device in it. */
   | {
     readonly type: 'createTournament'; readonly name: string; readonly format: TournamentFormat; readonly trackIds: readonly string[];
-    readonly laps: number; readonly time: TimeMode; readonly rated: boolean; readonly player: string;
+    readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly rated: boolean; readonly player: string;
   }
   /** Opens a race or a tournament. `join`, `leave`, `addAi`, `invite` and `start` also work for both. */
   | { readonly type: 'open'; readonly code: string }
