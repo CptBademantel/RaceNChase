@@ -11,4 +11,6 @@ body:has(.home) .invites { display: none; }
 @media (max-width: 820px) {
   .home { grid-template-rows: none; }
   .home > form { grid-area: auto; }
+  /* The buttons stay together below the text. */
+  .friend-news > :first-child { flex-basis: 100%; }
 }
