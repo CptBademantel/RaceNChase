@@ -1,6 +1,6 @@
 import { ZONE_KINDS, type Zone, type ZoneKind } from '../shared/rules/track.ts';
 import { path } from './board.ts';
-import { svg } from './dom.ts';
+import { el, svg } from './dom.ts';
 
 export const ZONE_NAMES: Readonly<Record<ZoneKind, string>> = { oil: 'Oil', gravel: 'Gravel', turbo: 'Turbo' };
 
@@ -36,6 +36,24 @@ export function drawZones(zones: readonly Zone[], attributes: Record<string, str
       svg('path', { d, fill: `url(#${id})` }));
   }
   return group;
+}
+
+/** The kinds in words, for the facts about a race. */
+export const zonesText = (kinds: readonly ZoneKind[]): string =>
+  kinds.length === 0 ? 'No zones' : `Zones: ${kinds.map((k) => ZONE_NAMES[k].toLowerCase()).join(', ')}`;
+
+/** The kinds of zones to switch on and off, as a row of cards. */
+export function zoneChoices(chosen: readonly ZoneKind[], onChoose: (kinds: readonly ZoneKind[]) => void): HTMLElement {
+  return el('div', { className: 'choices' }, ...ZONE_KINDS.map((kind) => {
+    const input = el('input', { type: 'checkbox', name: 'zones', value: kind, checked: chosen.includes(kind) });
+    input.onchange = () => {
+      chosen = ZONE_KINDS.filter((k) => (k === kind ? input.checked : chosen.includes(k)));
+      onChoose(chosen);
+    };
+    return el('label', { className: 'choice' }, input, el('span', {},
+      el('b', { textContent: ZONE_NAMES[kind] }),
+      el('span', { className: 'hint', textContent: ZONE_EFFECTS[kind] })));
+  }));
 }
 
 const KEY = 'race-n-chase-zones';

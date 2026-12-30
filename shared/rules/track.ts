@@ -66,6 +66,9 @@ export function lineCrossing(track: Track, a: Point, b: Point): -1 | 0 | 1 {
   return after >= 0 ? 1 : -1;
 }
 
+/** The kinds of zones that are on any of these tracks. */
+export const zoneKindsOf = (tracks: readonly Track[]): readonly ZoneKind[] => ZONE_KINDS.filter((k) => tracks.some((t) => t.zones?.some((z) => z.kind === k)));
+
 /** The track with only these kinds of zones left on it. */
 export function withZones({ zones = [], ...track }: Track, kinds: readonly ZoneKind[]): Track {
   const left = zones.filter((z) => kinds.includes(z.kind));

@@ -3,10 +3,12 @@ import { TRACK_LIMITS, type TrackDraft } from '../shared/rules/draft.ts';
 import type { Point } from '../shared/rules/geometry.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import { TIME_MODES } from '../shared/rules/time.ts';
+import { MAX_ROUNDS, TOURNAMENT_FORMATS } from '../shared/rules/tournament.ts';
 import { ZONE_KINDS, type Zone, type ZoneKind } from '../shared/rules/track.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
+const isTrackIds = (v: unknown): v is string[] => Array.isArray(v) && v.length <= MAX_ROUNDS && v.every((id) => typeof id === 'string');
 const isStep = (v: unknown): v is -1 | 0 | 1 => v === -1 || v === 0 || v === 1;
 
 const toAccel = (v: unknown): Accel | null => (isObject(v) && isStep(v.x) && isStep(v.y) ? { x: v.x, y: v.y } : null);
@@ -85,6 +87,15 @@ export function parseMessage(text: string): ClientMessage | null {
         ? { type: 'solo', trackId: m.trackId, laps: m.laps, time, zones: m.zones, name: m.name, against }
         : null;
     }
+    case 'createTournament': {
+      const time = TIME_MODES.find((t) => t === m.time);
+      const format = TOURNAMENT_FORMATS.find((f) => f === m.format);
+      return typeof m.name === 'string' && format && isTrackIds(m.trackIds) && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && typeof m.rated === 'boolean' && typeof m.player === 'string'
+        ? { type: 'createTournament', name: m.name, format, trackIds: m.trackIds, laps: m.laps, time, zones: m.zones, rated: m.rated, player: m.player }
+        : null;
+    }
+    case 'removeEntrant':
+      return typeof m.entrant === 'number' ? { type: 'removeEntrant', entrant: m.entrant } : null;
     case 'open':
       return typeof m.code === 'string' ? { type: 'open', code: m.code } : null;
     case 'join':

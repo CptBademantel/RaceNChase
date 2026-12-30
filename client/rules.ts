@@ -4,6 +4,7 @@ import { steerIn } from '../shared/rules/steering.ts';
 import type { Zone } from '../shared/rules/track.ts';
 import { TIME_LIMITS, TIME_MODES } from '../shared/rules/time.ts';
 import { gridPath, penStyle } from './board.ts';
+import { MAX_ENTRANTS, MISSED_TURNS_ALLOWED, POINTS, WAIT_MINUTES } from '../shared/rules/tournament.ts';
 import { timeName } from './clock.ts';
 import { el, svg } from './dom.ts';
 import { drawZones } from './zones.ts';
@@ -82,6 +83,17 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
       'With three or four cars you win against everyone who ends up behind you and lose against everyone ahead. Cars that have not finished are ranked by how far they got.',
       'A race is rated when it has a time limit, the host has chosen "Rated", and every car belongs to an account on its own device. Races with guests or AI cars never count.',
       `The rating moves twice as fast in your first ${SETTLED_AFTER} rated races. Until then it has a question mark.`,
+    ],
+  },
+  {
+    title: 'Tournaments',
+    rules: [
+      `Up to ${MAX_ENTRANTS} players take part, each on their own device. The host can fill up with AI cars.`,
+      `In a championship everyone races in every round. The places in a race earn ${POINTS.join(', ')} points. With more than four players, each round is split into several races, drawn so that you meet as many others as possible.`,
+      'The most points win, then the most races won. Players who are still level share the place. From the second round on, the best placed car in a race starts last.',
+      'In a knockout two cars race, and the winner goes on. The draw is random. If the players do not fill the bracket, some get a free pass in the first round. After a draw the car that started second goes on.',
+      `A race starts when all its players are there, or after ${WAIT_MINUTES} minutes without those who are missing. They get no points, and lose a duel.`,
+      `If you run out of time ${MISSED_TURNS_ALLOWED} turns in a row, you are out of that race and your car rolls on by itself. In a championship you can still race in the next round.`,
     ],
   },
   {
