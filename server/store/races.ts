@@ -4,6 +4,7 @@ import type { Rating } from '../../shared/rules/rating.ts';
 import type { Run } from '../../shared/rules/run.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
 import type { Track } from '../../shared/rules/track.ts';
+import { RULES_VERSION } from '../../shared/rules/version.ts';
 import type { Query } from '../database.ts';
 
 export interface Seat {
@@ -47,6 +48,8 @@ export interface RaceRecord {
   readonly laps: number;
   readonly seats: readonly Seat[];
   readonly moves: readonly Accel[];
+  /** The version of the rules it is driven with. Missing in races from before these were counted, which are of version 1. */
+  readonly rules?: number;
   /** How many rematches came before this race. */
   readonly rematches?: number;
   /** Missing in races saved before there were time limits. */
@@ -86,6 +89,9 @@ export const RACE_TABLES = [
   'CREATE INDEX IF NOT EXISTS races_by_time ON races (updated_at)',
 ];
 
+/** Races driven with other rules would come out differently now, so nothing below finds them. A lobby has not been driven yet. */
+const SAME_RULES = `(status = 'lobby' OR coalesce((data->>'rules')::integer, 1) = ${RULES_VERSION})`;
+
 /** Every race, from its lobby to its result. */
 export class RaceTable {
   readonly #query: Query;
@@ -102,13 +108,18 @@ export class RaceTable {
   }
 
   async find(code: string): Promise<RaceRecord | null> {
-    const [row] = await this.#query('SELECT data FROM races WHERE code = $1', [code]);
+    const [row] = await this.#query(`SELECT data FROM races WHERE code = $1 AND ${SAME_RULES}`, [code]);
     return row ? (row.data as RaceRecord) : null;
+  }
+
+  /** Whether there is such a race, but driven with other rules. */
+  async hasOtherRules(code: string): Promise<boolean> {
+    return (await this.#query(`SELECT 1 FROM races WHERE code = $1 AND NOT ${SAME_RULES}`, [code])).length > 0;
   }
 
   /** Leaves out the races of tournaments, which are listed there, and finished races of one car, which would push everything else off the list. */
   async recent(limit: number): Promise<RaceRecord[]> {
-    return (await this.#query("SELECT data FROM races WHERE data->'tournament' IS NULL AND (status <> 'over' OR data->'solo' IS NULL) ORDER BY updated_at DESC LIMIT $1", [limit])).map((row) => row.data as RaceRecord);
+    return (await this.#query(`SELECT data FROM races WHERE data->'tournament' IS NULL AND (status <> 'over' OR data->'solo' IS NULL) AND ${SAME_RULES} ORDER BY updated_at DESC LIMIT $1`, [limit])).map((row) => row.data as RaceRecord);
   }
 
   async delete(code: string): Promise<void> {

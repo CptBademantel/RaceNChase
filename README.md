@@ -123,6 +123,10 @@ Each feature has its own files, so that two people can work on different feature
 
 On an invite-only server only the messages in `loginMessages` in `server/live/accounts.ts` work without a login. Everything else is refused before it reaches its feature.
 
+A saved race is only a list of choices, so changed driving rules would change old races too. Raise `RULES_VERSION` in `shared/rules/version.ts` with such a change, and a test reminds you. Races and best runs from before are then no longer shown, and tournaments that are running cannot go on.
+
+A new table goes into its feature's file in `server/store/`. A change to a table that players already use goes to the end of the list in `server/store/steps.ts`.
+
 `npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
 
 GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`. Only a new release changes the server, see [Releases](docs/releases.md).
