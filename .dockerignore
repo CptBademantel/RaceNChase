@@ -10,3 +10,8 @@ setup.*
 deploy
 docs
 compose*.yaml
+# Copies of the database, in any folder.
+**/*.dump
+**/*.dump.*
+**/*.sql
+**/*.sql.*

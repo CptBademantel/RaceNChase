@@ -38,7 +38,16 @@ jobs:
           exit $errors.Count
       # Docker is already on this machine, so this builds the image, starts
       # everything in compose.yaml and waits until it is healthy.
+      # Copies of the database that somebody left in the folder must not get into Git or an image.
+      - run: touch backup.sql server/daily.dump server/backup.sql.gz && [ -z "$(git status --porcelain)" ]
       - run: ./setup.sh
+      - name: Look for the copies in the image and the step before it
+        run: |
+          docker build --quiet --target build --tag build-step .
+          for image in build-step race-n-chase; do
+            found=$(docker run --rm "$image" find /app -path /app/node_modules -prune -o \( -name '*.sql*' -o -name '*.dump' \) -print)
+            [ -z "$found" ] || { echo "::error::$image holds $found"; exit 1; }
+          done
       - name: Open the page and the live connection
         run: node .github/smoke.ts http://localhost:3000
       - name: Run it as on a server, save the database and put it back

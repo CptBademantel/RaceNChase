@@ -29,9 +29,11 @@ Older versions saved to a SQLite file in the `race-n-chase-data` volume. The fir
 To make a backup, and to load it into an empty database:
 
 ```
-docker compose exec -T database pg_dump -U race race > backup.sql
-docker compose exec -T database psql -U race race < backup.sql
+docker compose exec -T database pg_dump -U race race > ~/race-n-chase.sql
+docker compose exec -T database psql -U race race < ~/race-n-chase.sql
 ```
+
+Keep it outside of the folder with the code, as here, and to yourself: it holds everything, also the hashes of PINs. On Linux and macOS, `chmod 600 ~/race-n-chase.sql` keeps other users of the computer out.
 
 ### On a server on the internet
 

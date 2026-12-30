@@ -8,7 +8,9 @@ The server saves its database every night and before every update to `/var/backu
 deploy/fetch-backup.sh root@play.example.com
 ```
 
-The copies go to the folder `race-n-chase-backups` in your home folder, or to another one that you name at the end. The newest 14 are kept. The script complains when the newest backup on the server is older than two days.
+The copies go to the folder `race-n-chase-backups` in your home folder, or to another one that you name at the end. Every server has a folder of its own in there, named after its address. The newest 14 copies of each are kept, and the script never deletes a file that it did not save itself. It complains when the newest backup on the server is older than two days.
+
+Up to version 2.3 the copies went directly into `race-n-chase-backups`. Those stay there until you delete them yourself.
 
 ## Every day by itself
 
@@ -30,7 +32,7 @@ Nobody is there to type a password then, so log in with a key first: `ssh-copy-i
 Copy the file to the server and restore it there. The script saves what is there now first, in case you change your mind.
 
 ```
-scp ~/race-n-chase-backups/daily-2027-01-01-030000.dump root@play.example.com:/root/
+scp ~/race-n-chase-backups/play.example.com/daily-2027-01-01-030000.dump root@play.example.com:/root/
 ssh root@play.example.com /opt/race-n-chase/deploy/restore.sh /root/daily-2027-01-01-030000.dump
 ```
 
