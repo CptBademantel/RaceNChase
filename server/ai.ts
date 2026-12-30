@@ -1,9 +1,10 @@
-import { isOnSegment, leavesTrackAt, type Point } from '../shared/rules/geometry.ts';
+import { isOnSegment, type Point } from '../shared/rules/geometry.ts';
 import type { AiLevel } from '../shared/protocol.ts';
-import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
+import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
 import { lapSteps, pointIndex, stepsToLine } from '../shared/rules/route.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
-import { perfectMove, resultAfter, roundsOf } from './perfect.ts';
+import { OpenGround } from './open-ground.ts';
+import { perfectMove, prepareTable, resultAfter, roundsOf } from './perfect.ts';
 
 /** How fast each level dares to drive. */
 const TOP_SPEED = { easy: 3, medium: 4, hard: Infinity } as const;
@@ -18,6 +19,7 @@ class TrackMap {
   readonly toLine: number[];
   /** Single steps for one whole lap. */
   readonly lapSteps: number;
+  readonly #ground: OpenGround;
   readonly #clear = new Map<number, boolean>();
   readonly #stops = new Map<number, boolean>();
 
@@ -25,6 +27,7 @@ class TrackMap {
     this.track = track;
     this.toLine = stepsToLine(track);
     this.lapSteps = lapSteps(track, this.toLine);
+    this.#ground = new OpenGround(track);
   }
 
   index(p: Point): number {
@@ -40,7 +43,7 @@ class TrackMap {
     const key = this.index(a) * this.toLine.length + this.index(b);
     let clear = this.#clear.get(key);
     if (clear === undefined) {
-      clear = leavesTrackAt(a, b, this.track.outer, this.track.inner) === null;
+      clear = this.#ground.isClear(a.x, a.y, b.x - a.x, b.y - a.y);
       if (this.#clear.size >= MOVES_KEPT) this.#clear.clear();
       this.#clear.set(key, clear);
     }
@@ -88,6 +91,15 @@ function mapOf(track: Track): TrackMap {
     maps.set(key, (map = new TrackMap(track)));
   }
   return map;
+}
+
+/**
+ * Works ahead on everything a level needs to know about a race before its
+ * first move, for about this many milliseconds. Returns whether it is finished.
+ */
+export function prepare(config: RaceConfig, level: AiLevel, time: number): boolean {
+  if (level !== 'perfect') mapOf(config.track);
+  return level === 'easy' || level === 'medium' || prepareTable(config, time);
 }
 
 interface Node {

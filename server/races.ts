@@ -238,6 +238,13 @@ export class Races {
     return level ? { config: configOf(race), moves: race.moves, level } : null;
   }
 
+  /** The turns to get ready for when the AI is not up yet: one for each of its levels in the race. */
+  aiAhead(race: RaceRecord): AiTurn[] {
+    if (race.status === 'over') return [];
+    const levels = new Set(race.seats.flatMap((s) => s.ai ?? []));
+    return [...levels].map((level) => ({ config: configOf(race), moves: [], level }));
+  }
+
   playAi(code: string, turn: number, accel: Accel): RaceRecord {
     return this.#play(code, turn, accel, null);
   }
