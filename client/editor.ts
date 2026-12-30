@@ -1,9 +1,12 @@
-import { acrossLine, finishDraft, lineProblem, shapeProblem, TRACK_LIMITS, wallProblem, type TrackDraft } from '../shared/rules/draft.ts';
-import { isOnWall, polygonEdges, samePoint, type Point, type Polygon } from '../shared/rules/geometry.ts';
-import type { Track } from '../shared/rules/track.ts';
+import { acrossLine, finishDraft, lineProblem, shapeProblem, TRACK_LIMITS, wallProblem, zoneProblem, type TrackDraft } from '../shared/rules/draft.ts';
+import { isOnWall, locate, polygonEdges, samePoint, type Point, type Polygon } from '../shared/rules/geometry.ts';
+import { ACCELS, speedOf } from '../shared/rules/steering.ts';
+import { pointIndex, stepsToLine } from '../shared/rules/route.ts';
+import { ZONE_KINDS, type Track, type Zone, type ZoneKind } from '../shared/rules/track.ts';
 import { parseTrack, toTrackFile } from '../shared/tracks/index.ts';
 import { arrowAt, gridPath, path } from './board.ts';
 import { el, svg } from './dom.ts';
+import { drawZones, ZONE_EFFECTS, ZONE_NAMES } from './zones.ts';
 
 const DRAFT_KEY = 'race-n-chase-drawing';
 const UNDO_STEPS = 200;
@@ -22,15 +25,18 @@ interface Drawing {
   readonly line: readonly Point[];
   /** Whether the race runs against the direction the editor would pick. */
   readonly reversed: boolean;
+  readonly zones: readonly Zone[];
+  /** The zone that is being drawn right now. */
+  readonly openZone: { readonly kind: ZoneKind; readonly area: Polygon } | null;
 }
 
 const EMPTY: Drawing = {
-  id: null, name: '', width: 56, height: 34, outer: [], outerClosed: false, inner: [], innerClosed: false, line: [], reversed: false,
+  id: null, name: '', width: 56, height: 34, outer: [], outerClosed: false, inner: [], innerClosed: false, line: [], reversed: false, zones: [], openZone: null,
 };
 
 function drawingOf(track: Track, id: string | null): Drawing {
-  const { name, width, height, outer, inner, line, forward } = track;
-  return { id, name, width, height, outer, outerClosed: true, inner, innerClosed: true, line, reversed: !samePoint(acrossLine(line), forward) };
+  const { name, width, height, outer, inner, line, forward, zones = [] } = track;
+  return { id, name, width, height, outer, outerClosed: true, inner, innerClosed: true, line, reversed: !samePoint(acrossLine(line), forward), zones, openZone: null };
 }
 
 /** Clears the unfinished new track that this browser remembers. */
@@ -54,7 +60,26 @@ function toDraft(d: Drawing): TrackDraft | null {
   if (!d.outerClosed || !d.innerClosed || !from || !to) return null;
   const across = acrossLine([from, to]);
   const forward = d.reversed ? { x: -across.x + 0, y: -across.y + 0 } : across;
-  return { name: d.name, width: d.width, height: d.height, outer: d.outer, inner: d.inner, line: [from, to], forward };
+  return { name: d.name, width: d.width, height: d.height, outer: d.outer, inner: d.inner, line: [from, to], forward, zones: d.zones };
+}
+
+/** The eight ways a turbo can push, clockwise. */
+const PUSHES: readonly Point[] = ACCELS.filter((a) => speedOf(a) > 0).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+
+/** The way the race goes in the middle of an area, which is where a new turbo should push. */
+function raceDirection(draft: TrackDraft, area: Polygon): Point {
+  const middle = (key: 'x' | 'y'): number => Math.round(area.reduce((sum, p) => sum + p[key], 0) / area.length);
+  const at = { x: middle('x'), y: middle('y') };
+  const result = finishDraft({ ...draft, name: 'New', zones: [] }, 'new');
+  if ('track' in result) {
+    const steps = stepsToLine(result.track);
+    // Straight ways go first, because several ways are often equally short.
+    const ways = [...PUSHES].sort((a, b) => Math.abs(a.x) + Math.abs(a.y) - Math.abs(b.x) - Math.abs(b.y))
+      .map((push) => ({ push, count: steps[pointIndex(result.track, { x: at.x + push.x, y: at.y + push.y })] ?? Infinity }));
+    const best = ways.reduce((a, b) => (b.count < a.count ? b : a));
+    if (best.count < Infinity) return best.push;
+  }
+  return { x: Math.sign(draft.forward.x), y: Math.sign(draft.forward.y) };
 }
 
 /** Every grid point that lies on a wall. */
@@ -76,6 +101,9 @@ function lineSpots(d: Drawing): Point[] {
   if (!from) return [...wallPoints(d.outer), ...wallPoints(d.inner)];
   return wallPoints(isOnWall(from, d.outer) ? d.inner : d.outer).filter((to) => lineProblem([from, to], d.outer, d.inner) === null);
 }
+
+/** What a corner belongs to. */
+type Part = 'outer' | 'inner' | 'zone';
 
 export interface EditorActions {
   readonly onSave: (id: string | null, draft: TrackDraft) => void;
@@ -99,7 +127,9 @@ export class Editor {
   #drawing: Drawing;
   #undo: Drawing[] = [];
   #spots: Point[] = [];
-  #drag: { wall: 'outer' | 'inner'; index: number; before: Drawing } | null = null;
+  #drag: { part: Part; index: number; before: Drawing } | null = null;
+  /** The zone whose corners can be dragged, by its place in the list. */
+  #chosen: number | null = null;
 
   /** Changes the given track, or carries on with this browser's unfinished new one. */
   constructor(track: Track | null, actions: EditorActions) {
@@ -116,7 +146,8 @@ export class Editor {
     const resize = (): void => {
       const size = (input: HTMLInputElement, corners: number[], max: number): number =>
         Math.min(max, Math.max(TRACK_LIMITS.minSize, ...corners, Math.round(Number(input.value)) || 0));
-      const all = [...this.#drawing.outer, ...this.#drawing.inner];
+      const { outer, inner, zones, openZone } = this.#drawing;
+      const all = [...outer, ...inner, ...zones.flatMap((z) => z.area), ...(openZone?.area ?? [])];
       this.#change({
         ...this.#drawing,
         width: size(this.#width, all.map((p) => p.x), TRACK_LIMITS.maxWidth),
@@ -154,6 +185,7 @@ export class Editor {
 
   #replace(next: Drawing): void {
     this.#drawing = next;
+    if (this.#chosen !== null && (this.#chosen >= next.zones.length || next.openZone)) this.#chosen = null;
     if (next.id === null) localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
     this.#render();
   }
@@ -169,8 +201,33 @@ export class Editor {
     this.#change({ ...this.#drawing, [`${wall}Closed`]: true });
   }
 
+  #closeZone(): void {
+    const { openZone, zones } = this.#drawing;
+    const draft = toDraft(this.#drawing);
+    if (!openZone || !draft) return;
+    const { kind, area } = openZone;
+    const zone: Zone = kind === 'turbo' ? { kind, area, push: raceDirection(draft, area) } : { kind, area };
+    const problem = zoneProblem(zone);
+    if (problem) return this.#say(problem);
+    this.#chosen = zones.length;
+    this.#change({ ...this.#drawing, zones: [...zones, zone], openZone: null });
+  }
+
+  #choose(zone: number | null): void {
+    if (this.#chosen === zone) return;
+    this.#chosen = zone;
+    this.#render();
+  }
+
   #place(p: Point): void {
     const d = this.#drawing;
+    if (d.openZone) {
+      const { kind, area } = d.openZone;
+      if (area.length >= 3 && samePoint(area[0]!, p)) return this.#closeZone();
+      if (area.some((c) => samePoint(c, p))) return;
+      if (area.length >= TRACK_LIMITS.zoneCorners) return this.#say(`A zone can have at most ${TRACK_LIMITS.zoneCorners} corners. Close it now.`);
+      return this.#change({ ...d, openZone: { kind, area: [...area, p] } });
+    }
     const wall = this.#openWall();
     if (wall) {
       const corners = d[wall];
@@ -192,7 +249,7 @@ export class Editor {
 
   /** The start line snaps to the nearest allowed point, because on slanted walls those are rare. */
   #target(at: { x: number; y: number; grid: Point }): Point | null {
-    if (this.#openWall()) return at.grid;
+    if (this.#openWall() || this.#drawing.openZone) return at.grid;
     if (this.#drawing.line.length === 2) return null;
     let best: Point | null = null;
     let bestDistance = 2;
@@ -203,11 +260,17 @@ export class Editor {
     return best;
   }
 
-  #cornerAt(at: { x: number; y: number }): { wall: 'outer' | 'inner'; index: number } | null {
-    for (const wall of ['outer', 'inner'] as const) {
-      if (!this.#drawing[`${wall}Closed`]) continue;
-      const index = this.#drawing[wall].findIndex((c) => Math.hypot(c.x - at.x, c.y - at.y) < 0.7);
-      if (index >= 0) return { wall, index };
+  /** The corners of a wall or of the chosen zone. */
+  #corners(part: Part): Polygon {
+    if (part !== 'zone') return this.#drawing[part];
+    return this.#chosen === null ? [] : this.#drawing.zones[this.#chosen]!.area;
+  }
+
+  #cornerAt(at: { x: number; y: number }): { part: Part; index: number } | null {
+    for (const part of ['zone', 'outer', 'inner'] as const) {
+      if (part !== 'zone' && !this.#drawing[`${part}Closed`]) continue;
+      const index = this.#corners(part).findIndex((c) => Math.hypot(c.x - at.x, c.y - at.y) < 0.7);
+      if (index >= 0) return { part, index };
     }
     return null;
   }
@@ -215,9 +278,9 @@ export class Editor {
   #press(event: PointerEvent): void {
     if (event.button !== 0) return;
     const at = this.#pointAt(event);
-    // While the start line is being placed a click on a corner belongs to the line.
+    // While the start line or a zone is being placed a click on a corner belongs to that.
     const placingLine = !this.#openWall() && this.#drawing.line.length < 2;
-    const corner = placingLine ? null : this.#cornerAt(at);
+    const corner = placingLine || this.#drawing.openZone ? null : this.#cornerAt(at);
     if (corner) {
       this.#drag = { ...corner, before: this.#drawing };
       this.paper.setPointerCapture(event.pointerId);
@@ -225,15 +288,26 @@ export class Editor {
     }
     const target = this.#target(at);
     if (target) this.#place(target);
+    else {
+      const zone = this.#drawing.zones.findLastIndex((z) => locate(at.grid.x, at.grid.y, 1, z.area) !== 'outside');
+      this.#choose(zone < 0 ? null : zone);
+    }
     this.#showCursor(this.#target(at));
   }
 
   #move(event: PointerEvent): void {
     const at = this.#pointAt(event);
     if (!this.#drag) return this.#showCursor(this.#target(at));
-    const { wall, index } = this.#drag;
-    if (samePoint(this.#drawing[wall][index]!, at.grid)) return;
-    this.#replace({ ...this.#drawing, [wall]: this.#drawing[wall].with(index, at.grid) });
+    const { part, index } = this.#drag;
+    if (samePoint(this.#corners(part)[index]!, at.grid)) return;
+    const corners = this.#corners(part).with(index, at.grid);
+    this.#replace(part === 'zone' ? this.#withZone({ area: corners }) : { ...this.#drawing, [part]: corners });
+  }
+
+  /** The drawing with a change to the chosen zone. */
+  #withZone(change: { readonly area: Polygon } | { readonly push: Point }): Drawing {
+    const { zones } = this.#drawing;
+    return { ...this.#drawing, zones: zones.map((z, i) => (i === this.#chosen ? { ...z, ...change } : z)) };
   }
 
   #release(): void {
@@ -251,7 +325,8 @@ export class Editor {
   #showCursor(p: Point | null): void {
     if (!p) return this.#cursor.replaceChildren();
     const wall = this.#openWall();
-    const from = wall ? this.#drawing[wall].at(-1) : this.#drawing.line[0];
+    const { openZone, line } = this.#drawing;
+    const from = wall ? this.#drawing[wall].at(-1) : openZone ? openZone.area.at(-1) : line[0];
     this.#cursor.replaceChildren(
       ...(from ? [svg('line', { x1: from.x, y1: from.y, x2: p.x, y2: p.y, class: 'planned' })] : []),
       svg('circle', { cx: p.x, cy: p.y, r: 0.4, class: 'mark' }));
@@ -274,16 +349,21 @@ export class Editor {
       points.map((p, i) => svg('circle', { cx: p.x, cy: p.y, r: !closed && i === 0 ? 0.55 : 0.35, class: closed ? 'corner movable' : 'corner' }));
     const outline = (points: Polygon, closed: boolean): SVGElement =>
       svg('path', { d: points.length > 1 ? path(points).slice(0, closed ? undefined : -1) : '', class: 'wall' });
+    const chosen = this.#chosen === null ? null : d.zones[this.#chosen]!;
     const [from, to] = d.line;
     const line = { x1: from?.x ?? 0, y1: from?.y ?? 0, x2: to?.x ?? 0, y2: to?.y ?? 0 };
     this.#layer.replaceChildren(
       ...(d.outerClosed ? [svg('path', { d: path(d.outer) + (d.innerClosed ? path(d.inner) : ''), class: 'surface', 'fill-rule': 'evenodd' })] : []),
+      drawZones(d.zones, draft ? { 'clip-path': 'url(#drawn-track)' } : {}),
+      svg('clipPath', { id: 'drawn-track' }, svg('path', { d: path(d.outer) + path(d.inner), 'clip-rule': 'evenodd' })),
       svg('path', { d: gridPath(d.width, d.height), class: 'grid' }),
       ...(draft ? [arrowAt(draft.line, draft.forward), svg('line', { ...line, class: 'line-base' }), svg('line', { ...line, class: 'line-dash' })] : []),
       outline(d.outer, d.outerClosed),
       outline(d.inner, d.innerClosed),
       ...corners(d.outer, d.outerClosed),
       ...corners(d.inner, d.innerClosed),
+      ...(chosen ? [svg('path', { d: path(chosen.area), class: 'zone-chosen' }), ...corners(chosen.area, true)] : []),
+      ...(d.openZone ? [outline(d.openZone.area, false), ...corners(d.openZone.area, false)] : []),
       ...this.#spots.map((p) => svg('circle', { cx: p.x, cy: p.y, r: 0.22, class: 'spot' })),
       ...(from && !to ? [svg('circle', { cx: from.x, cy: from.y, r: 0.4, class: 'mark' })] : []));
 
@@ -309,7 +389,13 @@ export class Editor {
     }
     if (d.line.length === 0) return ['3. Place the start line', 'Pick one of the dots on a wall, then one on the other wall.'];
     if (d.line.length === 1) return ['3. Place the start line', 'Now pick a dot on the other wall.'];
-    return ['4. Name it and save', 'Drag a corner to change a wall. The arrow shows which way the race goes.'];
+    if (d.openZone) {
+      const { kind, area } = d.openZone;
+      return [`Draw the ${kind} zone`, area.length >= 3 ? 'Click the first corner again to close the zone.' : 'Click the paper to place its corners. It may reach over the walls.'];
+    }
+    const chosen = this.#chosen === null ? null : d.zones[this.#chosen]!;
+    if (chosen) return [`${ZONE_NAMES[chosen.kind]} zone`, `${ZONE_NAMES[chosen.kind]} ${ZONE_EFFECTS[chosen.kind]}. Drag its corners to change it, or click beside it to go on.`];
+    return ['4. Name it and save', 'Drag a corner to change a wall. The arrow shows which way the race goes. You can add oil, gravel and turbo zones, and click a zone to change it.'];
   }
 
   #renderButtons(wall: 'outer' | 'inner' | null, draft: TrackDraft | null): void {
@@ -319,11 +405,23 @@ export class Editor {
       b.onclick = run;
       return b;
     };
+    const chosen = this.#chosen === null ? null : d.zones[this.#chosen]!;
     const undo = button('Undo', () => this.undo());
     undo.disabled = this.#undo.length === 0;
-    this.#buttons.replaceChildren(...[
+    if (d.openZone) {
+      this.#buttons.replaceChildren(
+        ...(d.openZone.area.length >= 3 ? [button('Close zone', () => this.#closeZone(), 'primary')] : []),
+        undo,
+        button('Cancel zone', () => this.#change({ ...d, openZone: null })));
+    } else this.#buttons.replaceChildren(...[
       wall && d[wall].length >= 3 && button('Close wall', () => this.#closeWall(wall), 'primary'),
       undo,
+      ...(draft && d.zones.length < TRACK_LIMITS.zones ? ZONE_KINDS.map((kind) => button(`Add ${kind}`, () => this.#change({ ...d, openZone: { kind, area: [] } }))) : []),
+      chosen?.kind === 'turbo' && button('Turn arrows', () => this.#change(this.#withZone({ push: PUSHES[(PUSHES.findIndex((p) => samePoint(p, chosen.push)) + 1) % PUSHES.length]! }))),
+      chosen && button(`Remove this ${chosen.kind}`, () => {
+        this.#chosen = null;
+        this.#change({ ...d, zones: d.zones.filter((z) => z !== chosen) });
+      }),
       draft && button('Reverse direction', () => this.#change({ ...d, reversed: !d.reversed })),
       d.line.length > 0 && button('Move start line', () => this.#change({ ...d, line: [] })),
       d.innerClosed && button('Redraw inner wall', () => this.#change({ ...d, inner: [], innerClosed: false, line: [] })),
@@ -334,12 +432,12 @@ export class Editor {
       const result = this.#finished();
       if (result) this.#actions.onSave(d.id, toDraft(d)!);
     }, 'primary');
-    save.disabled = !draft;
+    save.disabled = !draft || d.openZone !== null;
     const download = button('Save as file', () => {
       const track = this.#finished();
       if (track) this.#download(track);
     });
-    download.disabled = !draft;
+    download.disabled = !draft || d.openZone !== null;
     this.#finish.replaceChildren(
       save, download,
       button('Open file', () => this.#openFile()),

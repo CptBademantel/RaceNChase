@@ -1,7 +1,7 @@
 import type { Accel } from './rules/race.ts';
 import type { TrackDraft } from './rules/draft.ts';
 import type { TimeMode } from './rules/time.ts';
-import type { Track } from './rules/track.ts';
+import type { Track, ZoneKind } from './rules/track.ts';
 
 /** Messages between the browser and the server. Both sides use these types. */
 
@@ -79,7 +79,8 @@ export interface RaceSummary {
 
 export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
-  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly names: readonly string[] }
+  /** `zones` are the kinds to race with. The others are left off the track. */
+  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly names: readonly string[] }
   | { readonly type: 'open'; readonly code: string }
   | { readonly type: 'close' }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }

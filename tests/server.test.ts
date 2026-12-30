@@ -10,6 +10,7 @@ import { Store } from '../server/store.ts';
 import type { ClientMessage, RaceView, ServerMessage } from '../shared/protocol.ts';
 import type { TrackDraft } from '../shared/rules/draft.ts';
 import { builtInTracks, firstLoop } from '../shared/tracks/index.ts';
+import { ZONE_KINDS } from '../shared/rules/track.ts';
 import { solve } from './solver.ts';
 
 const token = (n: number) => String(n).repeat(32);
@@ -67,7 +68,7 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-const create = { type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Ana'] } as const;
+const create = { type: 'create', trackId: 'first-loop', laps: 1, time: 'none', zones: ZONE_KINDS, names: ['Ana'] } as const;
 
 async function twoDevices() {
   const ana = await Device.connect(app.port, 1);

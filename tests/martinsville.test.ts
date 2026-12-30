@@ -1,3 +1,3 @@
 import { checkTrack } from './track-checks.ts';
 
-checkTrack('martinsville');
+checkTrack('martinsville', {}, { perfect: 4 });

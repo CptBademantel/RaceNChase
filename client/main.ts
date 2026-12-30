@@ -1,14 +1,16 @@
 import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage, type TrackView } from '../shared/protocol.ts';
-import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
+import { ACCELS, isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
-import type { Track } from '../shared/rules/track.ts';
+import { zoneAt } from '../shared/rules/steering.ts';
+import { withZones, ZONE_KINDS, type Track } from '../shared/rules/track.ts';
 import { Board, drawTrack, penStyle } from './board.ts';
 import { Clocks, timeDetail, timeName } from './clock.ts';
 import { Connection } from './connection.ts';
 import { el } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
 import { siteHeader } from './header.ts';
+import { savedZoneKinds, saveZoneKinds, ZONE_EFFECTS, ZONE_NAMES } from './zones.ts';
 
 /** In the address, followed by the id of the track to change, or by "new". */
 const EDITOR = '#draw-';
@@ -150,7 +152,7 @@ function updateTracks(): void {
   trackList.replaceChildren(...tracks.map(({ track, yours }) => {
     const input = el('input', { type: 'radio', name: 'track', value: track.id, checked: track.id === chosenTrack });
     input.onchange = () => (chosenTrack = track.id);
-    const choice = el('label', { className: 'track-choice' }, input, drawTrackThumb(track), el('span', { textContent: track.name }));
+    const choice = el('label', { className: 'track-choice' }, input, drawTrackThumb(withZones(track, chosenZones)), el('span', { textContent: track.name }));
     if (!yours) return choice;
     const change = el('button', { type: 'button', className: 'quiet', textContent: 'Change', ariaLabel: `Change ${track.name}` });
     change.onclick = () => openEditor(track.id);
@@ -194,10 +196,27 @@ function updateRaceList(races: readonly RaceSummary[]): void {
 let chosenTime: TimeMode = 'none';
 
 function timeChoices(): HTMLElement {
-  return el('div', { className: 'time-choices' }, ...TIME_MODES.map((mode) => {
+  return el('div', { className: 'choices' }, ...TIME_MODES.map((mode) => {
     const input = el('input', { type: 'radio', name: 'time', value: mode, checked: mode === chosenTime });
     input.onchange = () => (chosenTime = mode);
-    return el('label', { className: 'time-choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
+    return el('label', { className: 'choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
+  }));
+}
+
+/** The kinds of zones to race with, picked on the home page. */
+let chosenZones = savedZoneKinds();
+
+function zoneChoices(): HTMLElement {
+  return el('div', { className: 'choices' }, ...ZONE_KINDS.map((kind) => {
+    const input = el('input', { type: 'checkbox', name: 'zones', value: kind, checked: chosenZones.includes(kind) });
+    input.onchange = () => {
+      chosenZones = ZONE_KINDS.filter((k) => (k === kind ? input.checked : chosenZones.includes(k)));
+      saveZoneKinds(chosenZones);
+      updateTracks();
+    };
+    return el('label', { className: 'choice' }, input, el('span', {},
+      el('b', { textContent: ZONE_NAMES[kind] }),
+      el('span', { className: 'hint', textContent: ZONE_EFFECTS[kind] })));
   }));
 }
 
@@ -218,6 +237,10 @@ function showHome(): void {
     el('fieldset', {}, el('legend', { textContent: 'Track' }), trackList, draw),
     el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps),
     el('fieldset', {},
+      el('legend', { textContent: 'Zones on the track' }),
+      zoneChoices(),
+      el('p', { className: 'hint', textContent: 'A zone only counts when your move ends in it. Switch off the ones you do not want.' })),
+    el('fieldset', {},
       el('legend', { textContent: 'Time' }),
       timeChoices(),
       el('p', { className: 'hint', textContent: 'When your time runs out, your car keeps its speed for that turn. The clock never fills above its starting time.' })),
@@ -228,7 +251,7 @@ function showHome(): void {
     el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }));
   form.onsubmit = (event) => {
     event.preventDefault();
-    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), time: chosenTime, names: names.read() });
+    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), time: chosenTime, zones: chosenZones, names: names.read() });
   };
 
   const code = el('input', { id: 'code', maxLength: 4, required: true, autocomplete: 'off', className: 'code-input' });
@@ -333,11 +356,17 @@ function showLobby(view: RaceView): void {
       el('h1', { textContent: `Race ${view.code}` }),
       el('p', { textContent: `${view.track.name}, ${plural(view.laps, 'lap')}` }),
       el('p', { textContent: view.time === 'none' ? 'No time limit' : `${timeName(view.time)}: ${timeDetail(view.time)}` }),
+      el('p', { textContent: zoneList(view.track) }),
       el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
       el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
       local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
       ...actions),
     drawTrack(view.track));
+}
+
+function zoneList(track: Track): string {
+  const names = ZONE_KINDS.filter((k) => track.zones?.some((z) => z.kind === k)).map((k) => ZONE_NAMES[k].toLowerCase());
+  return names.length === 0 ? 'No zones on the track' : `Zones: ${names.join(', ')}`;
 }
 
 function colorPicker(view: RaceView, seat: number): HTMLElement[] {
@@ -399,10 +428,17 @@ function headline(view: RaceView, state: RaceState): { title: string; detail: st
     const away = seat.connected ? '' : ' They are disconnected right now.';
     return { title: `${seat.name} is choosing`, detail: `Waiting for their move.${away}${plan}${lastRound}` };
   }
-  const allCrash = moveOptions(state).every((o) => o.kind === 'crash');
+  const options = moveOptions(state);
+  const allCrash = options.every((o) => o.kind === 'crash');
+  const zone = zoneAt(view.track, state.cars[state.current]!.pos);
+  const inZone = !zone ? '' : {
+    oil: options.length === 1 ? 'You are sliding on oil and cannot change your speed. ' : '',
+    gravel: 'You are in gravel and have to brake down to speed 1. ',
+    turbo: 'The turbo pushes you one square further. ',
+  }[zone.kind];
   return {
     title: `${seat.name}, your turn`,
-    detail: (seat.premoveLost ? 'Another car blocked your planned move. ' : '') + (allCrash ? 'There is no way to avoid a crash now.' : 'Pick one of the marked points.') + lastRound,
+    detail: (seat.premoveLost ? 'Another car blocked your planned move. ' : '') + inZone + (allCrash ? 'There is no way to avoid a crash now.' : options.length === 1 ? 'Pick the marked point.' : 'Pick one of the marked points.') + lastRound,
   };
 }
 
@@ -442,7 +478,7 @@ const ARROWS = ['↖', '↑', '↗', '←', '•', '→', '↙', '↓', '↘'];
 const PUSHES = ['up and left', 'up', 'up and right', 'left', 'keep speed', 'right', 'down and left', 'down', 'down and right'];
 
 /**
- * The nine choices as buttons. The points on the board are too small for
+ * The choices as buttons, up to nine. The points on the board are too small for
  * fingers on a phone, and at high speed they can lie beyond the edge of the paper.
  */
 function movePad(view: RaceView, state: RaceState, mover: number | null): HTMLElement {
@@ -450,7 +486,7 @@ function movePad(view: RaceView, state: RaceState, mover: number | null): HTMLEl
   const later = mover !== state.current;
   const premove = mover === null ? null : view.seats[mover]!.premove;
   return el('div', { className: 'pad', role: 'group', ariaLabel: 'Change your speed' }, ...ARROWS.map((arrow, i) => {
-    const option = options[i];
+    const option = options.find((o) => ACCELS.indexOf(o.accel) === i);
     const note = option?.kind === 'crash' ? ', hits a wall' : option?.kind === 'blocked' ? ', blocked by a car' : '';
     const chosen = option !== undefined && premove !== null && premove.x === option.accel.x && premove.y === option.accel.y;
     const button = el('button', { type: 'button', textContent: arrow, className: `${option?.kind ?? ''}${later ? ' later' : ''}`, disabled: !option || (option.kind === 'blocked' && !later), ariaLabel: PUSHES[i]! + note, title: PUSHES[i]! + note });

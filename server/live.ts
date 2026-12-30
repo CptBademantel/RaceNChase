@@ -20,7 +20,7 @@ const HEARTBEAT = 30_000;
 
 /** Keeps every open browser in step with the races on the server. */
 export function serveLive(http: Server, races: Races, tracks: Tracks, store: Store, aiPause: number): { close: () => Promise<void> } {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const clients = new Set<Client>();
 
   const send = (client: Client, message: ServerMessage): void => {
@@ -99,7 +99,7 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
 
     switch (message.type) {
       case 'create':
-        return show(races.create(token, message.trackId, message.laps, message.time, message.names));
+        return show(races.create(token, message.trackId, message.laps, message.time, message.zones, message.names));
       case 'join':
         return show(races.join(token, message.code, message.names));
       case 'open':
