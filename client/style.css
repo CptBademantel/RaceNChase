@@ -78,6 +78,7 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
 .choice { position: relative; display: grid; cursor: pointer; }
 .choice input { position: absolute; opacity: 0; }
+.choice [type='checkbox'] { opacity: 1; top: 0.65rem; right: 0.65rem; margin: 0; width: 1.05rem; height: 1.05rem; accent-color: var(--primary); cursor: pointer; }
 .choice > span { display: grid; align-content: start; border: 1px solid var(--control-border); border-radius: 6px; padding: 0.5rem 0.7rem; }
 .choice :checked + span { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--primary-glow); }
 .choice :focus-visible + span { outline: 3px solid var(--highlight); outline-offset: 1px; }
