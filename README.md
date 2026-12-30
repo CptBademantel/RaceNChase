@@ -1,4 +1,9 @@
-# RaceNChase
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" alt="Race n Chase" width="480">
+  </picture>
+</h1>
 
 A turn-based racing game on graph paper, played in the browser and hosted on your own network. Your car keeps its speed, and each turn you can change it by at most one square in each direction.
 
