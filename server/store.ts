@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { AiLevel, CarColor, RaceStatus } from '../shared/protocol.ts';
+import type { AiLevel, CarColor, RaceStatus, WatchMode } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
 import type { Track } from '../shared/rules/track.ts';
@@ -44,6 +44,8 @@ export interface RaceRecord {
   readonly time?: TimeMode;
   /** Only in running races with a time limit. */
   readonly clock?: Clock;
+  /** Missing in races saved before this could be chosen, which everyone may watch. */
+  readonly watch?: WatchMode;
   readonly updatedAt: number;
 }
 
