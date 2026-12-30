@@ -142,8 +142,8 @@ describe('best runs', () => {
 
     // As if Ana had set it from the second starting point in a race with others.
     const course = courseKey(firstLoop, 1);
-    const [run] = await store.runs([ownerKey(ana.id)], course);
-    await store.saveRun({ ...run!, run: { ...run!.run, start: second } }, course);
+    const [run] = await store.runs.of([ownerKey(ana.id)], course);
+    await store.runs.save({ ...run!, run: { ...run!.run, start: second } }, course);
     let race = await solo(ownerKey(ben.id), ownerKey(ana.id));
     expect(race.seats[0]!.name).toBe('Ben');
     const view = await races.view(race, ownerKey(ben.id), () => true);

@@ -44,7 +44,7 @@ export class Tournaments {
   }
 
   find(code: string): Promise<TournamentRecord | null> {
-    return this.#store.tournament(code.toUpperCase());
+    return this.#store.tournaments.find(code.toUpperCase());
   }
 
   async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; zones: readonly ZoneKind[]; rated: boolean; player: string }): Promise<TournamentRecord> {
@@ -86,13 +86,13 @@ export class Tournaments {
   }
 
   async declineInvite(account: number, code: string): Promise<void> {
-    const t = await this.#store.tournament(code);
+    const t = await this.#store.tournaments.find(code);
     if (t?.status !== 'lobby' || !t.invites) return;
     await this.#save({ ...t, invites: t.invites.map((i) => (i.account === account ? { ...i, declined: true } : i)) });
   }
 
   async invitesFor(account: number): Promise<InviteView[]> {
-    return (await this.#store.tournamentsInviting(account)).flatMap((t) => {
+    return (await this.#store.tournaments.inviting(account)).flatMap((t) => {
       const invite = t.invites?.find((i) => i.account === account && !i.declined);
       if (!invite || t.entrants.length >= MAX_ENTRANTS || t.entrants.some((e) => accountOf(e.owner) === account)) return [];
       return [{ code: t.code, from: invite.from, tournament: t.name, trackName: '', laps: t.laps, time: t.time }];
@@ -129,7 +129,7 @@ export class Tournaments {
 
   /** Writes down the result of a race that is over. */
   async record(race: RaceRecord): Promise<TournamentRecord | null> {
-    const t = race.tournament ? await this.#store.tournament(race.tournament.code) : null;
+    const t = race.tournament ? await this.#store.tournaments.find(race.tournament.code) : null;
     if (!t || race.status !== 'over' || !openRaces(t).includes(race.code)) return t;
     const places = this.#races.places(race);
     const round = t.rounds.at(-1)!.map((heat) => (heat.code === race.code ? { ...heat, places } : heat));
@@ -164,7 +164,7 @@ export class Tournaments {
   }
 
   recent(): Promise<TournamentRecord[]> {
-    return this.#store.recentTournaments(LISTED_TOURNAMENTS);
+    return this.#store.tournaments.recent(LISTED_TOURNAMENTS);
   }
 
   /** Everything that is still going on, plus this device's own tournaments. */
@@ -222,7 +222,7 @@ export class Tournaments {
     if (t.status === 'lobby') {
       const entrants = t.entrants.filter((_, i) => i !== index);
       if (entrants.some((e) => e.owner !== null)) return { tournament: await this.#save({ ...t, entrants }), races: [] };
-      await this.#store.deleteTournament(t.code);
+      await this.#store.tournaments.delete(t.code);
       return null;
     }
     const { owner } = entrant;
@@ -293,7 +293,7 @@ export class Tournaments {
 
   async #save(t: TournamentRecord): Promise<TournamentRecord> {
     const saved = { ...t, updatedAt: Date.now() };
-    await this.#store.saveTournament(saved);
+    await this.#store.tournaments.save(saved);
     return saved;
   }
 }

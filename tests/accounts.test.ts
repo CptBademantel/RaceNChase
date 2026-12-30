@@ -138,7 +138,7 @@ describe('ratings', () => {
     await races.rematch(ana, code);
     expect((await view(code)).seats.map((s) => [s.rating?.value, s.ratingChange])).toEqual([[1220, null], [1180, null]]);
     await drive(code, [ana, ben]);
-    const [mine] = await store.ratings([1]);
+    const [mine] = await store.ratings.of([1]);
     expect(mine!.blitz.races).toBe(2);
     expect(mine!.blitz.value).toBeGreaterThan(1235);
     expect(mine!.bullet).toEqual({ value: 1200, races: 0 });
@@ -271,7 +271,7 @@ describe('over the network', () => {
     });
     guest.send({ type: 'register', name: 'Ana', pin: PIN });
     await guest.me((me) => expect(me?.name).toBe('Ana'));
-    expect((await store.recentRaces(9)).map((r) => r.seats[0]!.owner)).toEqual(['account:1', 'account:1']);
+    expect((await store.races.recent(9)).map((r) => r.seats[0]!.owner)).toEqual(['account:1', 'account:1']);
     await guest.race((r) => expect(r).toMatchObject({ code, youHost: true }));
 
     const other = await connect(2);
@@ -279,6 +279,6 @@ describe('over the network', () => {
     other.send({ type: 'login', name: 'Ana', pin: PIN });
     await other.me((me) => expect(me?.name).toBe('Ana'));
     await other.race((r) => expect(r?.youHost).toBe(true));
-    expect((await store.recentRaces(9)).filter((r) => r.seats[0]!.owner === device(2))).toHaveLength(1);
+    expect((await store.races.recent(9)).filter((r) => r.seats[0]!.owner === device(2))).toHaveLength(1);
   });
 });

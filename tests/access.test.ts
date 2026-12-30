@@ -162,8 +162,8 @@ describe('a server for invited people', () => {
     expect(new Set(stranger.seen.map((m) => (m.type === 'error' ? m.message : m.type)))).toEqual(new Set(['locked']));
     stranger.send({ type: 'register', name: 'X', pin: PIN });
     await stranger.until(() => expect(stranger.last('error')?.message).toContain('need an invite'));
-    expect(await store.recentRaces(9)).toHaveLength(1);
-    expect(await store.accounts()).toHaveLength(1);
+    expect(await store.races.recent(9)).toHaveLength(1);
+    expect(await store.accounts.all()).toHaveLength(1);
   });
 
   it('lets an admin invite somebody, who opens a race, and block them in the middle of it', async () => {

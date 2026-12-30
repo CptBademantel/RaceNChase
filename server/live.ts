@@ -87,7 +87,7 @@ export function serveLive(
   const isAnyoneAt = (t: TournamentRecord): boolean => t.entrants.some((e) => e.owner !== null && !e.left && isAt(t.code)(e.owner));
 
   const isEntrant = async (code: string, token: string): Promise<boolean> =>
-    (await store.tournament(code))?.entrants.some((e) => e.owner === token) === true;
+    (await store.tournaments.find(code))?.entrants.some((e) => e.owner === token) === true;
 
   /** The timers that start the races of a round without the players who are missing, by tournament. */
   const waits = new Map<string, { timer: NodeJS.Timeout; end: number }>();
@@ -101,7 +101,7 @@ export function serveLive(
   /** Lets the clock tick or rest, whichever is right now, and sets the timer to match. */
   const keepTime = async (before: RaceRecord): Promise<RaceRecord> => {
     // In a tournament others wait for the result, so one of them is enough to keep the clock going.
-    const tournament = before.tournament ? await store.tournament(before.tournament.code) : null;
+    const tournament = before.tournament ? await store.tournaments.find(before.tournament.code) : null;
     const race = await races.runClock(before, tournament ? isAnyoneAt(tournament) : isLive(before));
     clearTimeout(timers.get(race.code));
     timers.delete(race.code);
@@ -150,7 +150,7 @@ export function serveLive(
   const friendsChanged = async (): Promise<void> => {
     friendsKept.clear();
     for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) {
-      const race = await store.race(code);
+      const race = await store.races.find(code);
       if (race?.watch !== 'friends') continue;
       await sendAway(race);
       sendWatchers(race);
@@ -160,7 +160,7 @@ export function serveLive(
   /** Everyone who is online, with the race they have on screen and play in, for their friends to see. */
   const whereabouts = async (): Promise<Map<string, RaceRecord | null>> => {
     const shown = new Map<string, RaceRecord | null>();
-    for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) shown.set(code, await store.race(code));
+    for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) shown.set(code, await store.races.find(code));
     const result = new Map<string, RaceRecord | null>();
     for (const c of clients) {
       if (!c.token) continue;
@@ -172,11 +172,11 @@ export function serveLive(
   const viewMe = async (client: Client, online: ReadonlyMap<string, RaceRecord | null>): Promise<MeView | null> => {
     const { token } = client;
     const id = accountOf(token);
-    const account = id === null ? null : await store.account(id);
+    const account = id === null ? null : await store.accounts.find(id);
     if (!account || !token) return null;
     const { friends, asked, asking } = await accounts.friends(account.id);
-    const [own, ...others] = await store.ratings([account.id, ...friends.map((f) => f.id)]);
-    const lobby = client.code === null ? null : ((await store.race(client.code)) ?? (await store.tournament(client.code)));
+    const [own, ...others] = await store.ratings.of([account.id, ...friends.map((f) => f.id)]);
+    const lobby = client.code === null ? null : ((await store.races.find(client.code)) ?? (await store.tournaments.find(client.code)));
     const friendKeys = await friendsOf(token);
     /** The race a friend plays in, as far as this account may know of it. */
     const raceOf = (owner: string): { race: string | null; watch: boolean } => {
@@ -223,7 +223,7 @@ export function serveLive(
   const update = async (before: RaceRecord): Promise<void> => {
     const isReady = before.waiting && before.seats.every((s) => s.owner === null || s.out || [...clients].some((c) => c.token === s.owner && c.code === before.code));
     const race = isReady ? await races.begin(before.code, () => true) : before;
-    const tournament = before.waiting ? await store.tournament(before.tournament!.code) : null;
+    const tournament = before.waiting ? await store.tournaments.find(before.tournament!.code) : null;
     if (tournament) await keepWaiting(tournament);
     await sendRace(race);
     if (!race.tournament) await sendLists();
@@ -242,7 +242,7 @@ export function serveLive(
     await sendLists();
   };
   const racesOf = async (t: TournamentRecord): Promise<RaceRecord[]> =>
-    (await Promise.all(openRaces(t).map((code) => store.race(code)))).filter((race) => race !== null);
+    (await Promise.all(openRaces(t).map((code) => store.races.find(code)))).filter((race) => race !== null);
 
   /** Sets the timer for missing players while somebody waits for them, and clears it when it has no use. */
   const keepWaiting = async (t: TournamentRecord): Promise<void> => {
@@ -253,7 +253,7 @@ export function serveLive(
     if (!isNeeded) return;
     const start = async (): Promise<void> => {
       waits.delete(t.code);
-      const now = await store.tournament(t.code);
+      const now = await store.tournaments.find(t.code);
       if (!now) return;
       // Everyone gone in the last moment must not cost all of them their race.
       if (isAnyoneAt(now)) for (const race of await racesOf(now)) if (race.waiting) await update(await races.begin(race.code, isAt(t.code)));
@@ -264,11 +264,11 @@ export function serveLive(
 
   /** Call when a player has come to a tournament or gone. Also gets AI cars going again after a restart. */
   const refreshTournament = async (code: string | null): Promise<void> => {
-    const t = code === null ? null : await store.tournament(code);
+    const t = code === null ? null : await store.tournaments.find(code);
     if (!t) return;
     await keepWaiting(t);
     for (const race of await racesOf(t)) await update(race);
-    const now = await store.tournament(t.code);
+    const now = await store.tournaments.find(t.code);
     if (now) await sendTournament(now);
   };
 
@@ -286,9 +286,9 @@ export function serveLive(
   /** Shows other players that a device came or went. */
   const refreshPresence = async (token: string): Promise<void> => {
     for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) {
-      const race = await store.race(code);
+      const race = await store.races.find(code);
       if (race?.seats.some((s) => s.owner === token)) await sendRace(race);
-      const tournament = race ? null : await store.tournament(code);
+      const tournament = race ? null : await store.tournaments.find(code);
       if (tournament?.entrants.some((e) => e.owner === token)) await sendTournament(tournament);
     }
   };
@@ -296,7 +296,7 @@ export function serveLive(
   /** Call when a device has stopped looking at a race, since the clock rests once every player has. */
   const lookedAway = async (token: string, { code, tournament }: Pick<Client, 'code' | 'tournament'>): Promise<void> => {
     if (tournament && await isEntrant(tournament, token)) return refreshTournament(tournament);
-    const race = code === null ? null : await store.race(code);
+    const race = code === null ? null : await store.races.find(code);
     if (!race) return;
     if (!playsIn(race, token)) return sendWatchers(race);
     await sendRace(race);
@@ -342,7 +342,7 @@ export function serveLive(
     // Who plays and who only watches may both have changed.
     const affected = [...clients].filter((c) => c.token && changed.has(c.token));
     for (const code of new Set(affected.flatMap((c) => (c.tournament ? [] : (c.code ?? []))))) {
-      const race = await store.race(code);
+      const race = await store.races.find(code);
       if (race) await sendRace(race);
     }
     for (const code of new Set(affected.flatMap((c) => c.tournament ?? []))) await refreshTournament(code);
@@ -369,7 +369,7 @@ export function serveLive(
       if (account !== null) throw new UserError('Log out first.');
     };
     const requireAdmin = async (): Promise<void> => {
-      if (!(await store.account(requireAccount()))?.admin) throw new UserError('Only an admin can do that.');
+      if (!(await store.accounts.find(requireAccount()))?.admin) throw new UserError('Only an admin can do that.');
     };
 
     // These three are all that a browser can do on a server that wants a login first.
@@ -559,7 +559,7 @@ export function serveLive(
         const friend = (await accounts.friends(id)).friends.find((f) => f.name === message.name);
         if (!friend) throw new UserError('You can only invite friends.');
         const lobbies = code === client.tournament ? tournaments : races;
-        return lobbies.invite(token, code, (await store.account(id))!.name, friend.id);
+        return lobbies.invite(token, code, (await store.accounts.find(id))!.name, friend.id);
       }
       case 'addAi':
         return show(await races.addAi(token, code, message.level));

@@ -157,7 +157,7 @@ export class Races {
   }
 
   async get(code: string): Promise<RaceRecord> {
-    const race = await this.#store.race(code.toUpperCase());
+    const race = await this.#store.races.find(code.toUpperCase());
     if (!race) throw new UserError('There is no race with that code.');
     return race;
   }
@@ -165,7 +165,9 @@ export class Races {
   async create(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], names: readonly string[], rated = false): Promise<RaceRecord> {
     const track = withZones(await this.#tracks.get(trackId), zones);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
-    await this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
+    const old = Date.now() - LOBBY_LIFETIME;
+    await this.#store.races.deleteLobbiesBefore(old);
+    await this.#store.tournaments.deleteLobbiesBefore(old);
     const seats = await this.seatsFor(names, token);
     const race: RaceRecord = { code: await this.freeCode(), status: 'lobby', track, laps, time, rated: rated && time !== 'none' && accountOf(token) !== null, seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
@@ -178,7 +180,7 @@ export class Races {
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     const run = rival === null ? null : await bestRun(this.#store, rival, track, laps);
     if (rival !== null && !run) throw new UserError('There is no best run to race against yet.');
-    await this.#store.deleteSoloRacesBefore(Date.now() - SOLO_LIFETIME);
+    await this.#store.races.deleteSoloBefore(Date.now() - SOLO_LIFETIME);
     const seats = seated([], await this.seatsFor([name], token));
     const race: RaceRecord = { code: await this.freeCode(), status: 'racing', track, laps, time, solo: true, ...ghostOf(run, token), seats, moves: [], updatedAt: 0 };
     return this.#save({ ...race, ...freshClock(race) });
@@ -200,7 +202,7 @@ export class Races {
   /** The seats of one device. When it is logged in, the first seat is the account itself. */
   async seatsFor(names: readonly string[], owner: string): Promise<Seat[]> {
     const id = accountOf(owner);
-    const account = id === null ? null : await this.#store.account(id);
+    const account = id === null ? null : await this.#store.accounts.find(id);
     if (!account) return toSeats(names, owner);
     const [own, ...guests] = toSeats(names.length === 0 ? [] : [account.name, ...names.slice(1)], owner);
     return [{ ...own!, account: account.id }, ...guests];
@@ -218,14 +220,14 @@ export class Races {
   }
 
   async declineInvite(account: number, code: string): Promise<void> {
-    const race = await this.#store.race(code);
+    const race = await this.#store.races.find(code);
     if (race?.status !== 'lobby' || !race.invites) return;
     await this.#save({ ...race, invites: race.invites.map((i) => (i.account === account ? { ...i, declined: true } : i)) });
   }
 
   /** The lobbies an account is invited to and can still join. */
   async invitesFor(account: number): Promise<InviteView[]> {
-    return (await this.#store.lobbiesInviting(account)).flatMap((race) => {
+    return (await this.#store.races.inviting(account)).flatMap((race) => {
       const invite = race.invites?.find((i) => i.account === account && !i.declined);
       if (!invite || roomFor(race) === 0 || race.seats.some((s) => s.account === account)) return [];
       return [{ code: race.code, from: invite.from, tournament: null, trackName: race.track.name, laps: race.laps, time: race.time ?? 'none' }];
@@ -238,7 +240,7 @@ export class Races {
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     const seats = race.seats.filter((s) => s.owner !== token);
     if (seats.some((s) => s.owner !== null)) return this.#save({ ...race, seats });
-    await this.#store.deleteRace(race.code);
+    await this.#store.races.delete(race.code);
     return null;
   }
 
@@ -456,7 +458,7 @@ export class Races {
     return this.#store.together(async (inside) => {
       const bests = await saveBestRuns(inside, race, state);
       const saved: RaceRecord = { ...race, bests, ...(race.rated && { results: await this.#rate(inside, race) }), updatedAt: Date.now() };
-      await inside.saveRace(saved);
+      await inside.races.save(saved);
       return saved;
     });
   }
@@ -466,9 +468,9 @@ export class Races {
     const mode = race.time as RatedMode;
     const accounts = race.seats.map((s) => s.account!);
     const places = this.places(race);
-    const before = (await store.ratings(accounts)).map((r) => r[mode]);
+    const before = (await store.ratings.of(accounts)).map((r) => r[mode]);
     const after = rateRace(before.map((rating, i) => ({ rating, place: places[i] ?? places.filter((p) => p !== null).length + 1 })));
-    for (const [i, rating] of after.entries()) await store.saveRating(accounts[i]!, mode, rating);
+    for (const [i, rating] of after.entries()) await store.ratings.save(accounts[i]!, mode, rating);
     return after.map((rating, i) => ({ rating, change: rating.value - before[i]!.value }));
   }
 
@@ -511,7 +513,7 @@ export class Races {
     const mode = race.time ?? 'none';
     const obstacle = race.status === 'lobby' && race.rated ? ratingObstacle(race) : null;
     const accounts = mode === 'none' || race.results ? [] : race.seats.flatMap((s) => s.account ?? []);
-    const ratings = await this.#store.ratings(accounts);
+    const ratings = await this.#store.ratings.of(accounts);
     const ratingNow = (account: number | undefined): Rating | null =>
       mode !== 'none' && account !== undefined ? (ratings[accounts.indexOf(account)]?.[mode] ?? null) : null;
     return {
@@ -555,7 +557,7 @@ export class Races {
 
   /** The races that a list can show. Read once for all devices, since every one of them gets a list. */
   recent(): Promise<RaceRecord[]> {
-    return this.#store.recentRaces(LISTED_RACES);
+    return this.#store.races.recent(LISTED_RACES);
   }
 
   /** Lobbies anyone can join, running races this device may watch, and its own races. */
@@ -581,7 +583,7 @@ export class Races {
 
   async #save(race: RaceRecord): Promise<RaceRecord> {
     const saved = { ...race, updatedAt: Date.now() };
-    await this.#store.saveRace(saved);
+    await this.#store.races.save(saved);
     return saved;
   }
 

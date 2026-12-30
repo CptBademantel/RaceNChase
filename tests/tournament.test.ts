@@ -144,7 +144,7 @@ describe('the server side', () => {
       const { races: opened } = await tournaments.startRound('ana', code, everyone);
       for (const race of opened) expect(race).toMatchObject({ track: ahead[0]!.config.track, laps: ahead[0]!.config.laps });
       const t = (await tournaments.find(code))!;
-      await store.saveTournament({ ...t, status: 'break', rounds: t.rounds.map((round) => round.map((h) => ({ ...h, places: h.cars.map((_, i) => i + 1) }))) });
+      await store.tournaments.save({ ...t, status: 'break', rounds: t.rounds.map((round) => round.map((h) => ({ ...h, places: h.cars.map((_, i) => i + 1) }))) });
     }
     expect(tournaments.aiAhead((await tournaments.find(code))!)).toEqual([]);
   });
@@ -200,7 +200,7 @@ describe('the server side', () => {
     // The guest signs up in the lobby and keeps the place.
     const ben = ownerKey((await accounts.register('b'.repeat(32), 'Ben', '483920')).id);
     expect((await tournaments.find(code))!.entrants.map((e) => e.owner)).toEqual([ben, ana]);
-    const values = async () => (await store.ratings([1, 2])).map((r) => r.rapid.races);
+    const values = async () => (await store.ratings.of([1, 2])).map((r) => r.rapid.races);
 
     const { races: first } = await tournaments.startRound(ben, code, everyone);
     await tournaments.record(await races.begin(first[0]!.code, (o) => o === ana));

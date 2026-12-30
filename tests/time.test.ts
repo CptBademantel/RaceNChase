@@ -126,7 +126,7 @@ describe('the clock', () => {
   it('treats races from before time limits as having none', async () => {
     const code = await begin('none');
     const { time: _, ...old } = await races.get(code);
-    await store.saveRace(old);
+    await store.races.save(old);
     expect(await view(code)).toMatchObject({ time: 'none', clock: null });
   });
 });
