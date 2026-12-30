@@ -10,10 +10,12 @@
     "build": "vite build",
     "start": "node server/index.ts",
     "typecheck": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "playwright test"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",

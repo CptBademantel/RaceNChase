@@ -125,4 +125,6 @@ On an invite-only server only the messages in `loginMessages` in `server/live/ac
 
 `npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
 
-GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`. Only a new release changes the server, see [Releases](docs/releases.md).
+`npm run test:browser` clicks through login, a race and the editor in Chromium. Before the first time, run `npx playwright install chromium`.
+
+GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml` and `browser.yml`. Only a new release changes the server, see [Releases](docs/releases.md).
