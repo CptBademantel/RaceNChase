@@ -94,3 +94,5 @@ Each browser picks its own theme under "Settings" in the header bar. To add one,
 - `client/` draws the page.
 
 `npm run dev` starts a server that reloads on changes, `npm test` runs the tests, and `npm run typecheck` checks the types.
+
+GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`.
