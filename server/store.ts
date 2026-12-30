@@ -1,6 +1,7 @@
-import type { AiLevel, CarColor, RaceStatus } from '../shared/protocol.ts';
+import type { AiLevel, CarColor, RaceStatus, TournamentStatus } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
+import type { Heat, TournamentFormat } from '../shared/rules/tournament.ts';
 import type { Track } from '../shared/rules/track.ts';
 import type { Database, Query, Row } from './database.ts';
 
@@ -17,6 +18,10 @@ export interface Seat {
   readonly premove?: { readonly accel: Accel; readonly crash: boolean };
   /** Set while a turn has to be played by hand because its planned move was blocked. */
   readonly premoveLost?: boolean;
+  /** Only in tournaments: how many turns in a row this player has let the time run out. */
+  readonly missed?: number;
+  /** Only in tournaments: this player is out of the race, and the car rolls on by itself. */
+  readonly out?: boolean;
 }
 
 export interface Clock {
@@ -42,6 +47,41 @@ export interface RaceRecord {
   readonly time?: TimeMode;
   /** Only in running races with a time limit. */
   readonly clock?: Clock;
+  /** The tournament that this race belongs to. Such a race has no lobby, no undo and no rematch. */
+  readonly tournament?: { readonly code: string; readonly name: string; readonly round: number };
+  /** Set while a tournament race waits on the grid for its players. */
+  readonly waiting?: boolean;
+  /** Who is left when a race ends because everyone else is out. Empty when nobody came. */
+  readonly walkover?: readonly number[];
+  readonly updatedAt: number;
+}
+
+export interface Entrant {
+  readonly name: string;
+  /** Like the owner of a seat. */
+  readonly owner: string | null;
+  readonly ai?: AiLevel;
+  /** Quit, or was removed, after the start. */
+  readonly left?: boolean;
+}
+
+export interface TournamentHeat extends Heat {
+  /** The race, or null when a player goes through without one. */
+  readonly code: string | null;
+}
+
+export interface TournamentRecord {
+  readonly code: string;
+  readonly name: string;
+  readonly format: TournamentFormat;
+  /** `break` is the time between two rounds. */
+  readonly status: TournamentStatus;
+  /** Copies, like in a race. A championship has one round per track, a knockout goes through them in turn. */
+  readonly tracks: readonly Track[];
+  readonly laps: number;
+  readonly time: TimeMode;
+  readonly entrants: readonly Entrant[];
+  readonly rounds: readonly (readonly TournamentHeat[])[];
   readonly updatedAt: number;
 }
 
@@ -66,6 +106,13 @@ const TABLES = [
     data jsonb NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS races_by_time ON races (updated_at)',
+  `CREATE TABLE IF NOT EXISTS tournaments (
+    code text PRIMARY KEY,
+    status text NOT NULL,
+    updated_at bigint NOT NULL,
+    data jsonb NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS tournaments_by_time ON tournaments (updated_at)',
   // Remembers which older ways of saving have been carried over.
   'CREATE TABLE IF NOT EXISTS imports (source text PRIMARY KEY)',
 ];
@@ -134,16 +181,42 @@ export class Store {
     return row ? (row.data as RaceRecord) : null;
   }
 
+  /** Leaves out the races of tournaments, which are listed there. */
   async recentRaces(limit: number): Promise<RaceRecord[]> {
-    return (await this.#query('SELECT data FROM races ORDER BY updated_at DESC LIMIT $1', [limit])).map((row) => row.data as RaceRecord);
+    return (await this.#query("SELECT data FROM races WHERE data->'tournament' IS NULL ORDER BY updated_at DESC LIMIT $1", [limit])).map((row) => row.data as RaceRecord);
   }
 
   async deleteRace(code: string): Promise<void> {
     await this.#query('DELETE FROM races WHERE code = $1', [code]);
   }
 
+  async saveTournament(tournament: TournamentRecord): Promise<void> {
+    await this.#query(
+      'INSERT INTO tournaments (code, status, updated_at, data) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, data = excluded.data',
+      [tournament.code, tournament.status, tournament.updatedAt, JSON.stringify(tournament)],
+    );
+  }
+
+  async tournament(code: string): Promise<TournamentRecord | null> {
+    const [row] = await this.#query('SELECT data FROM tournaments WHERE code = $1', [code]);
+    return row ? (row.data as TournamentRecord) : null;
+  }
+
+  async recentTournaments(limit: number): Promise<TournamentRecord[]> {
+    return (await this.#query('SELECT data FROM tournaments ORDER BY updated_at DESC LIMIT $1', [limit])).map((row) => row.data as TournamentRecord);
+  }
+
+  async deleteTournament(code: string): Promise<void> {
+    await this.#query('DELETE FROM tournaments WHERE code = $1', [code]);
+  }
+
+  /** Races and tournaments share their codes, so one box on the start page opens both. */
+  async isCodeTaken(code: string): Promise<boolean> {
+    return (await this.#query('SELECT 1 FROM races WHERE code = $1 UNION ALL SELECT 1 FROM tournaments WHERE code = $1', [code])).length > 0;
+  }
+
   /** Clears lobbies that never started. */
   async deleteLobbiesBefore(time: number): Promise<void> {
-    await this.#query("DELETE FROM races WHERE status = 'lobby' AND updated_at < $1", [time]);
+    for (const table of ['races', 'tournaments']) await this.#query(`DELETE FROM ${table} WHERE status = 'lobby' AND updated_at < $1`, [time]);
   }
 }

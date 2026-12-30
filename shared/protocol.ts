@@ -1,6 +1,7 @@
 import type { Accel } from './rules/race.ts';
 import type { TrackDraft } from './rules/draft.ts';
 import type { TimeMode } from './rules/time.ts';
+import type { Heat, TournamentFormat } from './rules/tournament.ts';
 import type { Track } from './rules/track.ts';
 
 /** Messages between the browser and the server. Both sides use these types. */
@@ -30,6 +31,8 @@ export interface SeatView {
   readonly premove: Accel | null;
   /** Whether another car got in the way of the planned move, so this turn has to be played by hand. */
   readonly premoveLost: boolean;
+  /** Whether this player is out of a tournament race. The car rolls on by itself. */
+  readonly out: boolean;
 }
 
 export interface ClockView {
@@ -56,6 +59,12 @@ export interface RaceView {
   readonly moves: readonly Accel[];
   /** Whether this device may start the race and call a rematch. */
   readonly youHost: boolean;
+  /** The tournament this race belongs to. */
+  readonly tournament: { readonly code: string; readonly name: string; readonly round: number } | null;
+  /** While the race waits on the grid: milliseconds until it starts without the players who are missing. */
+  readonly waiting: number | null;
+  /** The winner, when everyone else is out. Such a race ends before anyone reaches the finish. */
+  readonly walkover: readonly number[] | null;
   /** Whether this device made the last move, not counting AI cars, and can take it back. */
   readonly canUndo: boolean;
 }
@@ -77,10 +86,64 @@ export interface RaceSummary {
   readonly yours: boolean;
 }
 
+/** `break` is the time between two rounds. */
+export type TournamentStatus = 'lobby' | 'racing' | 'break' | 'over';
+
+export interface EntrantView {
+  readonly name: string;
+  readonly yours: boolean;
+  readonly connected: boolean;
+  readonly ai: AiLevel | null;
+  readonly color: CarColor;
+  /** Quit, or was removed, after the start. */
+  readonly left: boolean;
+}
+
+export interface HeatView extends Heat {
+  /** The race, or null when a player goes through without one. */
+  readonly code: string | null;
+}
+
+export interface TournamentView {
+  readonly code: string;
+  readonly name: string;
+  readonly format: TournamentFormat;
+  readonly status: TournamentStatus;
+  readonly trackNames: readonly string[];
+  readonly laps: number;
+  readonly time: TimeMode;
+  readonly entrants: readonly EntrantView[];
+  readonly rounds: readonly (readonly HeatView[])[];
+  /** Milliseconds until the waiting races of this round start without the players who are missing. */
+  readonly waiting: number | null;
+  /** Whether this device may add AI cars, remove players and start the next round. */
+  readonly youHost: boolean;
+  /** Whether this device may start the next round, because it is the host or the host is away. */
+  readonly canStart: boolean;
+}
+
+export interface TournamentSummary {
+  readonly code: string;
+  readonly name: string;
+  readonly format: TournamentFormat;
+  readonly status: TournamentStatus;
+  readonly players: number;
+  readonly full: boolean;
+  readonly yours: boolean;
+}
+
 export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
   | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly names: readonly string[] }
+  /** Starts a tournament with the player at this device in it. */
+  | {
+    readonly type: 'createTournament'; readonly name: string; readonly format: TournamentFormat;
+    readonly trackIds: readonly string[]; readonly laps: number; readonly time: TimeMode; readonly player: string;
+  }
+  /** Opens a race or a tournament. `join`, `leave`, `addAi` and `start` also work for both. */
   | { readonly type: 'open'; readonly code: string }
+  /** The host takes a player or an AI car out of the tournament. */
+  | { readonly type: 'removeEntrant'; readonly entrant: number }
   | { readonly type: 'close' }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
   | { readonly type: 'leave' }
@@ -108,6 +171,8 @@ export type ServerMessage =
   | { readonly type: 'trackSaved'; readonly id: string }
   | { readonly type: 'races'; readonly races: readonly RaceSummary[] }
   | { readonly type: 'race'; readonly race: RaceView }
+  | { readonly type: 'tournaments'; readonly tournaments: readonly TournamentSummary[] }
+  | { readonly type: 'tournament'; readonly tournament: TournamentView }
   /** The race this device was looking at is no longer there. */
   | { readonly type: 'closed' }
   | { readonly type: 'error'; readonly message: string };
