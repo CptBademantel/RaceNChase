@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs>
+<linearGradient id="is" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171a5e"/><stop offset=".55" stop-color="#3b1c74"/><stop offset="1" stop-color="#7d1780"/></linearGradient>
+<linearGradient id="ig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4128c"/><stop offset=".35" stop-color="#6d1286"/><stop offset="1" stop-color="#1d0f4d"/></linearGradient>
+<linearGradient id="im" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2f9d"/><stop offset="1" stop-color="#f4007c"/></linearGradient>
+<linearGradient id="ir" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#43206f"/><stop offset="1" stop-color="#0f0b33"/></linearGradient>
+<radialGradient id="ih"><stop offset=".6" stop-color="#ff0a8a" stop-opacity=".6"/><stop offset=".78" stop-color="#ff0a8a" stop-opacity=".2"/><stop offset="1" stop-color="#ff0a8a" stop-opacity="0"/></radialGradient></defs><clipPath id="ic"><circle cx="256" cy="256" r="248"/></clipPath><circle cx="256" cy="256" r="248" fill="url(#im)"/>
+<path clip-path="url(#ic)" fill="#0c0a2c" d="M250 96C420 150 130 210 210 290C262 342 150 400 60 512H452C470 400 420 340 350 290C260 226 430 150 262 96Z"/></svg>
