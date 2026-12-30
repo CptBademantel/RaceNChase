@@ -47,7 +47,7 @@ export function watchScreens(live: Live): WatchScreens {
     const cup = race.tournament?.code ?? null;
     const before = live.lookAt(client, race.code, cup);
     const wait = live.waitLeft(cup ?? '') ?? WAIT;
-    live.send(client, { type: 'race', race: await races.view(race, token, live.isConnected, watchersOf(race), wait) });
+    live.send(client, { type: 'race', race: await races.view(race, token, live.isConnected, watchersOf(race), wait, live.outIn(race)) });
     sendWatchers(race);
     if (cup && before.tournament !== cup && await live.isEntrant(cup, token)) await live.refreshTournament(cup);
     if (before.code !== race.code) await live.sendChat(client, race);

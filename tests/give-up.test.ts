@@ -68,11 +68,12 @@ describe('giving up', () => {
     expect((await races.undo('ana', code, 2)).moves).toEqual([]);
     expect((await move('ana', code)).moves).toHaveLength(2);
   });
-  it('lets AI cars finish a race among themselves', async () => {
+  it('cancels the race when only AI cars are left', async () => {
     const code = await begin(['ana'], 2);
     const race = await races.giveUp('ana', code, 0);
-    expect(race.status).toBe('racing');
-    expect(aiTurn(race)).toMatchObject({ withPeople: false });
+    expect(race.status).toBe('over');
+    expect(race.walkover).not.toContain(0);
+    expect(aiTurn(race)).toBeNull();
   });
   it('brings everyone back for the rematch', async () => {
     const code = await begin(['ana', 'ben']);

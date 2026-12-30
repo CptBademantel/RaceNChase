@@ -1,3 +1,4 @@
+import { COME_BACK_MINUTES } from '../shared/rules/leaving.ts';
 import { crashPenalty } from '../shared/rules/race.ts';
 import { SETTLED_AFTER, START_RATING } from '../shared/rules/rating.ts';
 import { steerIn } from '../shared/rules/steering.ts';
@@ -58,6 +59,7 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
       'If several cars finish in that round, the one farthest past the line wins. Equally far is a draw, and counts as a win for each of them.',
       'Crossing the line backwards takes a lap away.',
       'You can give up at any time. Your car then rolls on by itself, and you are placed behind everyone else. The last one left in the race wins.',
+      `If you leave a race, you have ${COME_BACK_MINUTES} minutes to come back. After that you are out, as if you had given up. When only AI cars are left, the race is cancelled and you lose.`,
     ],
   },
   {

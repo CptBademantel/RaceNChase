@@ -6,6 +6,7 @@ import { RaceBook } from './races/book.ts';
 import { freshClock, limitOf, TickingClocks } from './races/clock.ts';
 import { RaceInvites } from './races/invites.ts';
 import { Lobby } from './races/lobby.ts';
+import { withoutPlayer, withWalkover } from './races/leaving.ts';
 import { rate } from './races/rating.ts';
 import { requireHost, withoutPremove } from './races/seats.ts';
 import { ghostOf, SoloRaces } from './races/solo.ts';
@@ -22,14 +23,6 @@ const LISTED_RACES = 30;
 const IDLE_ROUNDS = 3;
 
 const same = (a: Accel, b: Accel): boolean => a.x === b.x && a.y === b.y;
-
-/** Ends a race in which at most one car is left. */
-function withWalkover(race: RaceRecord): RaceRecord {
-  const left = race.seats.flatMap((s, i) => (s.out ? [] : [i]));
-  if (race.status !== 'racing' || race.solo || left.length > 1) return race;
-  const { waiting: _, ...rest } = race;
-  return { ...rest, status: 'over', walkover: left };
-}
 
 /**
  * All race actions. Every one checks who is asking and saves the result. They read a race, change it and
@@ -129,12 +122,18 @@ export class Races {
     return race.seats[state.current]!.out ? this.#apply(race, state, rollOn(state), false) : this.#book.save(race);
   }
 
+  /** Takes a player who has left out of a running race, with every car they still drive. */
+  async dropOut(code: string, owner: string): Promise<RaceRecord> {
+    const race = await this.#book.get(code);
+    return race.status === 'racing' ? this.playOn(withoutPlayer(race, owner)) : race;
+  }
+
   /** Whether a car of a running race has not given up or finished. */
   isStillIn(race: RaceRecord, seat: number): boolean {
     return !race.seats[seat]!.out && stateOf(race).cars[seat]!.finishedPast === null;
   }
 
-  /** Takes a player out of the race. The car rolls on by itself, and the race ends when only one player is left. */
+  /** Takes a car out of the race. It rolls on by itself, and the race ends when one car is left or only AI cars are. */
   async giveUp(token: string, code: string, seat: number): Promise<RaceRecord> {
     const race = await this.#book.get(code);
     if (race.status !== 'racing') throw new UserError('This race is not running.');
@@ -231,8 +230,8 @@ export class Races {
   }
 
   /** The race as one device gets to see it. */
-  view(race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0, waitLeft = 0): Promise<RaceView> {
-    return viewRace(this.#store, this.#clocks, race, token, isConnected, watchers, waitLeft);
+  view(race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0, waitLeft = 0, outIn?: (owner: string) => number | null): Promise<RaceView> {
+    return viewRace(this.#store, this.#clocks, race, token, isConnected, watchers, waitLeft, outIn);
   }
 
   /** The races that a list can show. Read once for all devices, since every one of them gets a list. */

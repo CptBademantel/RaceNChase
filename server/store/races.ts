@@ -27,7 +27,7 @@ export interface Seat {
   readonly premoveLost?: boolean;
   /** Only in tournaments: how many turns in a row this player has let the time run out. */
   readonly missed?: number;
-  /** This player gave up or dropped out of a tournament, and the car rolls on by itself. */
+  /** This player gave up, stayed away or dropped out of a tournament, and the car rolls on by itself. */
   readonly out?: boolean;
 }
 
@@ -60,7 +60,7 @@ export interface RaceRecord {
   readonly tournament?: { readonly code: string; readonly name: string; readonly round: number };
   /** Set while a tournament race waits on the grid for its players. */
   readonly waiting?: boolean;
-  /** Who is left when a race ends because everyone else is out. Empty when nobody came. */
+  /** Who is left when a race ends because everyone else is out, or the ones in front of the AI cars that are. Empty when nobody came. */
   readonly walkover?: readonly number[];
   /** Whether the race is meant to be rated. Final once the race has started. */
   readonly rated?: boolean;

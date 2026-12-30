@@ -27,6 +27,7 @@ export function headline(view: RaceView, state: RaceState): { title: string; det
   if (isOver(state) && view.solo) return soloResult(view, state);
   if (isOver(state)) {
     const names = state.winners.map((i) => view.seats[i]!.name);
+    if (view.walkover?.every((i) => view.seats[i]!.ai)) return { title: 'Race cancelled', detail: `No player is left, so ${names.join(' and ')} ${names.length === 1 ? 'wins' : 'win'}.` };
     if (view.walkover) return { title: `${names[0]} wins`, detail: 'Everyone else is out of the race.' };
     if (state.cars[state.winners[0]!]!.finishedPast === null) return { title: names.length === 1 ? `${names[0]} wins` : 'A draw', detail: 'The car in front of the others when one that is out crossed the line.' };
     return names.length === 1
@@ -40,7 +41,7 @@ export function headline(view: RaceView, state: RaceState): { title: string; det
   const plan = planner === null ? '' : view.seats[planner]!.premove ? ' Your next move is planned. Pick it again to cancel.' : ' You can already plan your next move.';
   if (seat.ai) return { title: `${seat.name} is thinking`, detail: `The computer moves in a moment.${plan}${lastRound}` };
   if (!seat.yours) {
-    const away = seat.connected ? '' : ' They are disconnected right now.';
+    const away = seat.outIn !== null ? ' They have left the race.' : seat.connected ? '' : ' They are disconnected right now.';
     return { title: `${seat.name} is choosing`, detail: `Waiting for their move.${away}${plan}${lastRound}` };
   }
   const options = moveOptions(state);
