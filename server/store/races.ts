@@ -10,8 +10,8 @@ import type { Query } from '../database.ts';
 export interface Seat {
   readonly name: string;
   /**
-   * Who plays this seat: the secret token of a device, the key of an account, or null for an AI car.
-   * Never sent to other devices.
+   * Who plays this seat: the key of a guest or of an account, or null for an AI car. Never sent to other devices.
+   * Older versions saved the secret of a guest's device here, see server/guests.ts.
    */
   readonly owner: string | null;
   /** Set when the seat is the account's own. Others at the same screen share the owner but play as guests. */

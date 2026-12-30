@@ -10,6 +10,7 @@ import { FRIEND_TABLES, FriendTable } from './store/friends.ts';
 import { RUN_TABLES, RunTable } from './store/runs.ts';
 import { CHAT_TABLES, ChatTable } from './store/chat.ts';
 import { bringUpToDate } from './store/steps.ts';
+import { GuestTable } from './store/guests.ts';
 import { IMPORT_TABLES, ImportTable } from './store/imports.ts';
 
 // So that the rest of the server finds every saved thing here.
@@ -50,6 +51,7 @@ export class Store {
   readonly runs: RunTable;
   readonly chat: ChatTable;
   readonly imports: ImportTable;
+  readonly guests: GuestTable;
 
   private constructor(database: Database, query: Query = database.query) {
     this.#database = database;
@@ -65,6 +67,7 @@ export class Store {
     this.runs = new RunTable(query);
     this.chat = new ChatTable(query);
     this.imports = new ImportTable(query);
+    this.guests = new GuestTable(query);
   }
 
   /** Brings a database of any older version up to date. What is in it stays. */

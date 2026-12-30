@@ -42,7 +42,8 @@ export interface MeView {
 
 /** All that a browser can ask for on a server that wants a login first. */
 export type LoginRequest =
-  | { readonly type: 'hello'; readonly token: string }
+  /** `token` is what the browser made up for itself as a guest, and `session` what it got from the server at its last login. */
+  | { readonly type: 'hello'; readonly token: string; readonly session?: string }
   /** `link` is the secret from an invite link, which some servers ask for. */
   | { readonly type: 'register'; readonly name: string; readonly pin: string; readonly link?: string }
   | { readonly type: 'login'; readonly name: string; readonly pin: string }
@@ -60,6 +61,8 @@ export type AccountRequest =
 export type AccountNews =
   /** This server wants a login first. Nothing else is sent until then. */
   | { readonly type: 'locked' }
+  /** The secret of a new login. The browser keeps it and sends it with every hello. */
+  | { readonly type: 'session'; readonly token: string }
   | { readonly type: 'welcome'; readonly tracks: readonly TrackView[]; readonly me: MeView | null }
   /** Sent whenever something about the account or its friends changes. Null after logging out. */
   | { readonly type: 'me'; readonly me: MeView | null }

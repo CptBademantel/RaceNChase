@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Accounts, ownerKey } from '../server/accounts.ts';
+import { guestKey } from '../server/guests.ts';
 import { Races } from '../server/races.ts';
 import { bestRuns, courseKey } from '../server/runs.ts';
 import { Store, type RaceRecord } from '../server/store.ts';
@@ -68,8 +69,10 @@ describe('best runs', () => {
   const database = new TestDatabase();
   afterAll(() => database.close());
   const PIN = '482915';
-  const ANA = '1'.repeat(32);
-  const BEN = '2'.repeat(32);
+  const ANA_DEVICE = '1'.repeat(32);
+  const BEN_DEVICE = '2'.repeat(32);
+  const ANA = guestKey(ANA_DEVICE);
+  const BEN = guestKey(BEN_DEVICE);
   let store: Store;
   let races: Races;
   let accounts: Accounts;
@@ -134,8 +137,8 @@ describe('best runs', () => {
 
   it('go along to a new account, where friends can race them from the same starting point', async () => {
     await play(await solo(ANA, null, 'Player 1'), quickest);
-    const ana = await accounts.register(ANA, 'Ana', PIN);
-    const ben = await accounts.register(BEN, 'Ben', PIN);
+    const ana = await accounts.register(ANA_DEVICE, 'Ana', PIN);
+    const ben = await accounts.register(BEN_DEVICE, 'Ben', PIN);
     expect(await list(ANA)).toEqual([]);
     expect(await list(ownerKey(ana.id))).toEqual([{ name: 'Ana', yours: true, turns: quickest.length }]);
     expect(await list(ownerKey(ben.id), [ana])).toEqual([{ name: 'Ana', yours: false, turns: quickest.length }]);
@@ -156,7 +159,7 @@ describe('best runs', () => {
   });
 
   it('are not saved for guests at the screen of an account', async () => {
-    const owner = ownerKey((await accounts.register(ANA, 'Ana', PIN)).id);
+    const owner = ownerKey((await accounts.register(ANA_DEVICE, 'Ana', PIN)).id);
     const { moves } = solve(firstLoop, second, 1);
     let race = await races.lobby.create(owner, 'first-loop', 1, 'none', ZONE_KINDS, ['Ana', 'Guest']);
     race = await races.lobby.start(owner, race.code);

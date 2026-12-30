@@ -4,6 +4,7 @@ import type { Accounts } from '../accounts.ts';
 import type { AiDriver, InTurn } from '../ai-driver.ts';
 import type { Drawings } from '../drawings.ts';
 import { UserError } from '../errors.ts';
+import type { Guests } from '../guests.ts';
 import type { Races } from '../races.ts';
 import type { Store } from '../store.ts';
 import type { Tournaments } from '../tournaments.ts';
@@ -12,6 +13,7 @@ import type { AccountScreens } from './accounts.ts';
 import type { AdminScreens } from './admin.ts';
 import type { ChatScreens } from './chat.ts';
 import type { FriendScreens } from './friends.ts';
+import type { GuestScreens } from './guests.ts';
 import type { LeavingScreens } from './leaving.ts';
 import type { ListScreens } from './lists.ts';
 import type { Presence } from './presence.ts';
@@ -27,7 +29,9 @@ export interface Client {
   readonly address: string | null;
   /** The secret of the browser, which stays the same whoever is logged in. */
   device: string | null;
-  /** Who owns the seats and tracks of this browser: the account it is logged in to, or else the device itself. Null until it says hello, and on a server that wants a login until then. */
+  /** The secret of its login, if any. */
+  session: string | null;
+  /** Who owns the seats and tracks of this browser: the account it is logged in to, or else a guest. Null until it says hello, and on a server that wants a login until then. */
   token: string | null;
   /** The race or tournament on this device's screen, if any. */
   code: string | null;
@@ -54,6 +58,9 @@ export interface LiveBase {
   readonly tracks: Tracks;
   readonly drawings: Drawings;
   readonly accounts: Accounts;
+  readonly guests: Guests;
+  /** When to change what older versions saved for guests, in milliseconds from the start. */
+  readonly guestIdsAfter: number;
   readonly store: Store;
   /** How long a player who has left a race can take to come back, in milliseconds. */
   readonly comeBackTime: number;
@@ -61,7 +68,7 @@ export interface LiveBase {
 
 /** What the features do for each other. */
 export interface LiveParts extends
-  AccountScreens, AdminScreens, ChatScreens, FriendScreens, LeavingScreens, ListScreens, Presence, RaceScreens, SessionScreens, TournamentScreens, TrackScreens, WatchScreens {}
+  AccountScreens, AdminScreens, ChatScreens, FriendScreens, GuestScreens, LeavingScreens, ListScreens, Presence, RaceScreens, SessionScreens, TournamentScreens, TrackScreens, WatchScreens {}
 
 /**
  * The live connection as each feature sees it. While the parts are being made, only what is in
