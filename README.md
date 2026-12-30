@@ -31,7 +31,7 @@ These settings are for running it without Docker:
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` to allow only this machine. |
 | `DATA_DIR` | `data` | Folder for the SQLite database with all races |
 
-There are no accounts: anyone who can reach the server can create, join and watch races. Keep it inside your network. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+There are no accounts: anyone who can reach the server can create and join races, and watch those that allow it. Keep it inside your network. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -64,6 +64,12 @@ Pick a time mode when you create a race:
 While you wait for the others you can plan your next move, in every mode. It is made as soon as your turn comes. Pick it again to cancel. If another car is in the way by then, the plan is dropped and you choose as usual. This needs a device with one player on it.
 
 The times are in `shared/rules/time.ts`.
+
+## Watching
+
+Races that somebody is playing right now are listed on the start page under "Watch live". Opening the link or code of a running race works too. The host can choose "Only the players" in the lobby, which hides the race from everyone else once it starts.
+
+Players see how many are watching. Spectators never see planned moves, and they have no effect on turns, clocks or the pause when all players have left.
 
 ## Colors and scores
 
