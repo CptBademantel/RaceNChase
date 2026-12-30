@@ -96,6 +96,7 @@ describe('AI on zones', () => {
   ];
   it.each(tracks)('knows the fewest turns with %s from all over the track', (_name, track) => {
     const table = new RaceTable(track, 1);
+    table.work();
     for (let x = 0; x <= 20; x++) for (let y = 0; y <= 20; y++) {
       // Every fifth point, which still puts some in each zone.
       if ((x + 2 * y) % 5 !== 0) continue;

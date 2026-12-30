@@ -151,6 +151,7 @@ describe('a server for invited people', () => {
       { type: 'createTournament', name: 'X', format: 'knockout', trackIds: ['first-loop'], laps: 1, time: 'blitz', zones: [], rated: false, player: 'X' },
       { type: 'deleteTrack', id: 'first-loop' }, { type: 'addFriend', name: 'Felix' }, { type: 'logout' }, { type: 'changePin', old: PIN, pin: PIN },
       { type: 'makeLink', note: '' }, { type: 'makePinLink', name: 'Felix' }, { type: 'cancelLink', id: 1 }, { type: 'block', name: 'Felix', blocked: true },
+      { type: 'setWatch', watch: 'everyone' },
       { type: 'start' }, { type: 'move', turn: 0, accel: { x: 0, y: 0 } }, { type: 'leave' }, { type: 'invite', name: 'Felix' },
     ];
     for (const message of messages) stranger.send(message);

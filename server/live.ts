@@ -30,12 +30,13 @@ interface Client {
 }
 
 const HEARTBEAT = 30_000;
+const noWatching = (race: RaceRecord): string =>
+  `Only the players${race.watch === 'friends' ? ' and their friends' : ''} can see this race.`;
 const WAIT = WAIT_MINUTES * 60_000;
 /** What one address can have open at once. */
 const MAX_CONNECTIONS = 40;
 /** Messages that one address can send in a minute without being logged in. A busy server must not wait for strangers. */
 const MAX_STRANGE_MESSAGES = 60;
-const NO_WATCHING = 'Only the players can see this race.';
 
 /** Keeps every open browser in step with the races on the server. */
 export function serveLive(
@@ -67,6 +68,18 @@ export function serveLive(
   const watchersOf = (race: RaceRecord): number =>
     race.status === 'lobby' ? 0 : new Set([...clients].filter((c) => c.code === race.code && !playsIn(race, c.token)).map((c) => c.token)).size;
 
+  /** The friends of each owner, as owners. Kept because lists go out after every move. Emptied when a friendship changes. */
+  const friendsKept = new Map<string, ReadonlySet<string>>();
+  const friendsOf = async (token: string): Promise<ReadonlySet<string>> => {
+    const kept = friendsKept.get(token);
+    if (kept) return kept;
+    const id = accountOf(token);
+    if (id === null) return new Set();
+    const friends = new Set((await accounts.friends(id)).friends.map((f) => ownerKey(f.id)));
+    friendsKept.set(token, friends);
+    return friends;
+  };
+
   /** Whether a player looks at the tournament or at any of its races. */
   const isAt = (code: string) => (owner: string): boolean => [...clients].some((c) => c.tournament === code && c.token === owner);
   const isAnyoneAt = (t: TournamentRecord): boolean => t.entrants.some((e) => e.owner !== null && !e.left && isAt(t.code)(e.owner));
@@ -95,16 +108,19 @@ export function serveLive(
     return race;
   };
 
+  /** Closes a race for everyone who may not see it, like those who looked at the lobby of a race without spectators. */
+  const sendAway = async (race: RaceRecord): Promise<void> => {
+    for (const c of clients) {
+      if (!c.token || c.code !== race.code || mayWatch(race, c.token, await friendsOf(c.token))) continue;
+      Object.assign(c, { code: null, tournament: null });
+      send(c, { type: 'closed' });
+      send(c, { type: 'error', message: noWatching(race) });
+    }
+  };
   /** Shows a race to every device that looks at it, or only to the one given. */
   const sendRace = async (before: RaceRecord, only?: string): Promise<void> => {
     const race = await keepTime(before);
-    // Whoever only looked at the lobby has to go when a race without spectators starts.
-    for (const c of clients) {
-      if (!c.token || c.code !== race.code || mayWatch(race, c.token)) continue;
-      c.code = null;
-      send(c, { type: 'closed' });
-      send(c, { type: 'error', message: NO_WATCHING });
-    }
+    await sendAway(race);
     const watchers = watchersOf(race);
     for (const c of clients) {
       if (c.token && c.code === race.code && (!only || c.token === only)) send(c, { type: 'race', race: await races.view(race, c.token, isConnected, watchers, waitLeft(race.tournament?.code ?? '') ?? WAIT) });
@@ -119,39 +135,57 @@ export function serveLive(
     if (![...clients].some((c) => c.token && !c.code)) return;
     const recent = await races.recent();
     const cups = await tournaments.recent();
-    for (const c of clients) if (c.token && !c.code) sendList(c, c.token, recent, cups);
+    for (const c of clients) if (c.token && !c.code) await sendList(c, c.token, recent, cups);
   };
-  const sendList = (c: Client, token: string, recent: readonly RaceRecord[], cups: readonly TournamentRecord[]): void => {
-    send(c, { type: 'races', races: races.list(token, recent, isLive) });
+  const sendList = async (c: Client, token: string, recent: readonly RaceRecord[], cups: readonly TournamentRecord[]): Promise<void> => {
+    send(c, { type: 'races', races: races.list(token, await friendsOf(token), recent, isLive) });
     send(c, { type: 'tournaments', tournaments: tournaments.list(token, cups) });
   };
   const sendTracks = async (): Promise<void> => {
     for (const c of clients) if (c.token) send(c, { type: 'tracks', tracks: await tracks.list(c.token) });
   };
-  /** Everyone who is online, with the code of the race they have on screen and play in, for their friends to see. */
-  const whereabouts = async (): Promise<Map<string, string | null>> => {
+  /** Call when a friendship began or ended, since that can decide who may watch. */
+  const friendsChanged = async (): Promise<void> => {
+    friendsKept.clear();
+    for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) {
+      const race = await store.race(code);
+      if (race?.watch !== 'friends') continue;
+      await sendAway(race);
+      sendWatchers(race);
+    }
+    await sendLists();
+  };
+  /** Everyone who is online, with the race they have on screen and play in, for their friends to see. */
+  const whereabouts = async (): Promise<Map<string, RaceRecord | null>> => {
     const shown = new Map<string, RaceRecord | null>();
     for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) shown.set(code, await store.race(code));
-    const result = new Map<string, string | null>();
+    const result = new Map<string, RaceRecord | null>();
     for (const c of clients) {
       if (!c.token) continue;
       const race = c.code === null ? null : shown.get(c.code);
-      const plays = race ? playsIn(race, c.token) : false;
-      result.set(c.token, plays ? c.code : (result.get(c.token) ?? null));
+      result.set(c.token, race && playsIn(race, c.token) ? race : (result.get(c.token) ?? null));
     }
     return result;
   };
-  const viewMe = async (client: Client, online: ReadonlyMap<string, string | null>): Promise<MeView | null> => {
-    const id = accountOf(client.token);
+  const viewMe = async (client: Client, online: ReadonlyMap<string, RaceRecord | null>): Promise<MeView | null> => {
+    const { token } = client;
+    const id = accountOf(token);
     const account = id === null ? null : await store.account(id);
-    if (!account) return null;
+    if (!account || !token) return null;
     const { friends, asked, asking } = await accounts.friends(account.id);
     const [own, ...others] = await store.ratings([account.id, ...friends.map((f) => f.id)]);
     const lobby = client.code === null ? null : ((await store.race(client.code)) ?? (await store.tournament(client.code)));
+    const friendKeys = await friendsOf(token);
+    /** The race a friend plays in, as far as this account may know of it. */
+    const raceOf = (owner: string): { race: string | null; watch: boolean } => {
+      const theirs = online.get(owner);
+      if (!theirs || !mayWatch(theirs, token, friendKeys)) return { race: null, watch: false };
+      return { race: theirs.code, watch: theirs.status === 'racing' && !playsIn(theirs, token) };
+    };
     return {
       name: account.name,
       ratings: own!,
-      friends: friends.map((f, i) => ({ name: f.name, online: online.has(ownerKey(f.id)), race: online.get(ownerKey(f.id)) ?? null, ratings: others[i]! })),
+      friends: friends.map((f, i) => ({ name: f.name, online: online.has(ownerKey(f.id)), ...raceOf(ownerKey(f.id)), ratings: others[i]! })),
       asked: asked.map((a) => a.name),
       asking: asking.map((a) => a.name),
       invites: [...(await races.invitesFor(account.id)), ...(await tournaments.invitesFor(account.id))],
@@ -163,7 +197,7 @@ export function serveLive(
       admin: account.admin ? await viewAdmin(online) : null,
     };
   };
-  const viewAdmin = async (online: ReadonlyMap<string, string | null>): Promise<AdminView> => {
+  const viewAdmin = async (online: { has: (owner: string) => boolean }): Promise<AdminView> => {
     const { invites, accounts: everyone } = await accounts.overview();
     return {
       links: invites.map((i) => ({ id: i.id, kind: i.account === null ? 'account' : 'pin', note: i.note, expiresAt: i.expiresAt })),
@@ -201,6 +235,7 @@ export function serveLive(
 
   const sendTournament = async (t: TournamentRecord): Promise<void> => {
     await keepWaiting(t);
+    ai.prepare(tournaments.aiAhead(t));
     for (const c of clients) if (c.token && c.code === t.code) send(c, { type: 'tournament', tournament: tournaments.view(t, c.token, isConnected, waitLeft(t.code)) });
     await sendLists();
   };
@@ -281,7 +316,7 @@ export function serveLive(
     const me = await viewMe(client, await whereabouts());
     client.toldMe = JSON.stringify(me);
     send(client, { type: 'welcome', tracks: await tracks.list(token), me });
-    sendList(client, token, await races.recent(), await tournaments.recent());
+    await sendList(client, token, await races.recent(), await tournaments.recent());
   };
 
   /** Call after a login or logout: finds out anew who each open page belongs to and shows it what is theirs. */
@@ -392,7 +427,7 @@ export function serveLive(
     };
     const goHome = async (): Promise<void> => {
       const before = lookAt(null, null);
-      sendList(client, token, await races.recent(), await tournaments.recent());
+      await sendList(client, token, await races.recent(), await tournaments.recent());
       return lookedAway(token, before);
     };
 
@@ -409,7 +444,7 @@ export function serveLive(
           const tournament = await tournaments.find(message.code);
           if (tournament) return await showTournament(tournament);
           const race = await races.get(message.code);
-          if (!mayWatch(race, token)) throw new UserError(NO_WATCHING);
+          if (!mayWatch(race, token, await friendsOf(token))) throw new UserError(noWatching(race));
           // Nobody came to this race, so there is nothing to see.
           const instead = race.walkover?.length === 0 ? await tournaments.find(race.tournament!.code) : null;
           if (instead) return await showTournament(instead);
@@ -439,9 +474,11 @@ export function serveLive(
         send(client, { type: 'pinChanged' });
         return identify();
       case 'addFriend':
-        return accounts.addFriend(requireAccount(), message.name);
+        await accounts.addFriend(requireAccount(), message.name);
+        return friendsChanged();
       case 'removeFriend':
-        return accounts.removeFriend(requireAccount(), message.name);
+        await accounts.removeFriend(requireAccount(), message.name);
+        return friendsChanged();
       case 'declineInvite':
         await tournaments.declineInvite(requireAccount(), message.code);
         return races.declineInvite(requireAccount(), message.code);

@@ -1,13 +1,13 @@
 import { CAR_COLORS, type AiLevel, type CarColor, type InviteView, type TournamentSummary, type TournamentView } from '../shared/protocol.ts';
 import { MAX_LAPS, MAX_PLAYERS } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
-import { withZones, zoneKindsOf, type ZoneKind } from '../shared/rules/track.ts';
+import { withZones, zoneKindsOf, type Track, type ZoneKind } from '../shared/rules/track.ts';
 import {
   drawBracket, drawHeats, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, nextDuels, type Heat, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
-import type { Races } from './races.ts';
+import { levelsOf, type AiAhead, type Races } from './races.ts';
 import type { Entrant, RaceRecord, Seat, Store, TournamentHeat, TournamentRecord } from './store.ts';
 import type { Tracks } from './tracks.ts';
 
@@ -18,6 +18,9 @@ const hostOf = (t: TournamentRecord): string | null => t.entrants.find((e) => e.
 const colorOf = (entrant: number): CarColor => CAR_COLORS[entrant % CAR_COLORS.length]!;
 
 const isRunning = (heat: TournamentHeat): boolean => heat.code !== null && heat.places === null;
+
+/** Where the next round takes place. */
+const nextTrack = (t: TournamentRecord): Track => t.tracks[t.rounds.length % t.tracks.length]!;
 
 /** The races of the current round that are not over. */
 export const openRaces = (t: TournamentRecord): string[] => (t.rounds.at(-1) ?? []).filter(isRunning).map((heat) => heat.code!);
@@ -115,6 +118,13 @@ export class Tournaments {
     if (t.status !== 'lobby' && t.status !== 'break') throw new UserError('This round is still going on.');
     if (t.entrants.length < MIN_ENTRANTS) throw new UserError(`A tournament needs at least ${MIN_ENTRANTS} players.`);
     return this.#advance(t);
+  }
+
+  /** What the AI can get ready for during the lobby, a break or a round: the track of the next round. */
+  aiAhead(t: TournamentRecord): AiAhead[] {
+    const isLastRound = t.format === 'knockout' ? t.rounds.at(-1)?.length === 1 : t.rounds.length >= t.tracks.length;
+    if (t.status === 'over' || isLastRound) return [];
+    return levelsOf(t.entrants).map((level) => ({ config: { track: nextTrack(t), laps: t.laps, players: 2 }, level }));
   }
 
   /** Writes down the result of a race that is over. */
@@ -239,7 +249,7 @@ export class Tournaments {
     let t = before;
     const opened: RaceRecord[] = [];
     do {
-      const track = t.tracks[t.rounds.length % t.tracks.length]!;
+      const track = nextTrack(t);
       const heats: TournamentHeat[] = [];
       for (const heat of this.#draw(t, Math.min(MAX_PLAYERS, track.starts.length))) {
         if (heat.cars.length < 2 || heat.cars.includes(null)) {

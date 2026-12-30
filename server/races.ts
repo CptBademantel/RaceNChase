@@ -59,22 +59,35 @@ function freshClock(race: RaceRecord): { clock?: Clock } {
 /** Whether a device has a seat in the race. */
 export const playsIn = (race: RaceRecord, token: string | null): boolean => token !== null && race.seats.some((s) => s.owner === token);
 
-/** A lobby is open to everyone who could still join it. After that the players decide who may look. */
-export const mayWatch = (race: RaceRecord, token: string): boolean =>
-  race.status === 'lobby' || race.watch !== 'nobody' || playsIn(race, token);
+/**
+ * A lobby is open to everyone who could still join it. After that the host's choice decides who may look.
+ * `friends` are the owners that the one who asks is friends with.
+ */
+export function mayWatch(race: RaceRecord, token: string, friends: ReadonlySet<string>): boolean {
+  if (race.status === 'lobby' || playsIn(race, token)) return true;
+  if (race.watch === 'friends') return race.seats.some((s) => s.owner !== null && friends.has(s.owner));
+  return race.watch !== 'nobody';
+}
 
 const withoutPremove = ({ premove: _, premoveLost: __, ...seat }: Seat): Seat => seat;
 
 const same = (a: Accel, b: Accel): boolean => a.x === b.x && a.y === b.y;
 
 /** What the AI needs to know to make its move. */
-export interface AiTurn {
+/** What the AI can get ready for before it is up. */
+export interface AiAhead {
   readonly config: RaceConfig;
-  readonly moves: readonly Accel[];
   readonly level: AiLevel;
+}
+
+export interface AiTurn extends AiAhead {
+  readonly moves: readonly Accel[];
   /** Whether a person still drives in this race. Without one there is no need to move slowly enough to follow. */
   readonly withPeople: boolean;
 }
+
+/** The AI levels among these players, each one once. */
+export const levelsOf = (players: readonly { readonly ai?: AiLevel }[]): AiLevel[] => [...new Set(players.flatMap((p) => p.ai ?? []))];
 
 function toSeats(names: readonly string[], owner: string): Seat[] {
   if (names.length === 0) throw new UserError('Add at least one player.');
@@ -146,7 +159,7 @@ export class Races {
 
   async join(token: string, code: string, names: readonly string[]): Promise<RaceRecord> {
     const race = await this.get(code);
-    if (race.status !== 'lobby') throw new UserError(`That race has already started.${mayWatch(race, token) ? ' You can still watch it.' : ''}`);
+    if (race.status !== 'lobby') throw new UserError(`That race has already started.${(race.watch ?? 'everyone') === 'everyone' ? ' You can still watch it.' : ''}`);
     const account = accountOf(token);
     if (account !== null && race.seats.some((s) => s.account === account)) throw new UserError('You are already in this race.');
     const seats = await this.seatsFor(names, token);
@@ -365,6 +378,12 @@ export class Races {
     return level ? { config: configOf(race), moves: race.moves, level, withPeople: race.seats.some((s) => s.owner !== null && !s.out) } : null;
   }
 
+  /** What to get ready for when the AI is not up yet, for each of its levels in the race. */
+  aiAhead(race: RaceRecord): AiAhead[] {
+    if (race.status === 'over') return [];
+    return levelsOf(race.seats).map((level) => ({ config: configOf(race), level }));
+  }
+
   async playAi(code: string, turn: number, accel: Accel): Promise<RaceRecord> {
     return this.#play(code, turn, accel, null);
   }
@@ -500,9 +519,9 @@ export class Races {
   }
 
   /** Lobbies anyone can join, running races this device may watch, and its own races. */
-  list(token: string, recent: readonly RaceRecord[], isLive: (race: RaceRecord) => boolean): RaceSummary[] {
+  list(token: string, friends: ReadonlySet<string>, recent: readonly RaceRecord[], isLive: (race: RaceRecord) => boolean): RaceSummary[] {
     return recent
-      .filter((race) => playsIn(race, token) || race.status === 'lobby' || (race.status === 'racing' && mayWatch(race, token) && isLive(race)))
+      .filter((race) => playsIn(race, token) || race.status === 'lobby' || (race.status === 'racing' && mayWatch(race, token, friends) && isLive(race)))
       .map((race) => ({
         code: race.code,
         status: race.status,

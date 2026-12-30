@@ -1,7 +1,8 @@
-import { isOnSegment, leavesTrackAt, type Point } from '../shared/rules/geometry.ts';
-import { crashPenalty, speedOf, type Accel, type RaceState } from '../shared/rules/race.ts';
+import { isOnSegment, type Point } from '../shared/rules/geometry.ts';
+import { crashPenalty, speedOf, type Accel, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
 import { mostGain, speedIndex, steer, steerTables, zoneAt, type Steer, type SteerTable } from '../shared/rules/steering.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
+import { OpenGround } from './open-ground.ts';
 
 /** Positions looked at per move. A count instead of a clock makes the same race always play out the same. */
 const POSITIONS_PER_MOVE = 500_000;
@@ -35,6 +36,8 @@ function roomFor(length: number, gain: number): number[] {
  * The best possible result for one car alone, from every point, at every
  * speed, with any number of laps left. It is worked out backwards from the
  * finish, so there is no guessing: every entry is exact, crashes included.
+ * On a big track that takes a while, so it is done in pieces: call `work`
+ * until it says that the table is finished, and only then ask it anything.
  */
 export class RaceTable {
   /** Lines of points: the index of a point is `y * across + x`. */
@@ -59,6 +62,9 @@ export class RaceTable {
   /** For each point and new speed: 0 is a crash, otherwise 2 plus the way the move crosses the line. */
   readonly #moves: Uint8Array;
   readonly #best: Int32Array;
+  readonly #ground: OpenGround;
+  /** The work that is still to be done, which pauses at every `yield`. */
+  readonly #steps: Iterator<void>;
 
   constructor(track: Track, laps: number) {
     this.#track = track;
@@ -72,18 +78,33 @@ export class RaceTable {
     this.#maxY = this.#roomY.length - 1;
     this.#speeds = (2 * this.#maxX + 1) * (2 * this.#maxY + 1);
     this.#mostLaps = laps + 1;
-    this.#onTrack = Array.from({ length: this.#points }, (_, point) => point).filter((point) => {
-      const p = { x: point % this.across, y: Math.floor(point / this.across) };
-      return leavesTrackAt(p, p, track.outer, track.inner) === null;
-    });
+    this.#ground = new OpenGround(track);
+    this.#onTrack = Array.from({ length: this.#points }, (_, point) => point).filter((point) =>
+      this.#ground.isClear(point % this.across, Math.floor(point / this.across), 0, 0));
     this.#place = new Int32Array(this.#points).fill(-1);
     this.#onTrack.forEach((point, place) => (this.#place[point] = place));
     const tables = steerTables({ x: this.#maxX, y: this.#maxY });
     this.#steering = this.#onTrack.map((point) => tables(zoneAt(track, { x: point % this.across, y: Math.floor(point / this.across) })));
     this.#moves = new Uint8Array(this.#onTrack.length * this.#speeds);
     this.#best = new Int32Array(this.#onTrack.length * this.#speeds * this.#mostLaps).fill(UNKNOWN);
-    this.#findMoves();
-    this.#solve();
+    this.#steps = this.#fill();
+  }
+
+  /** The memory it takes, in bytes. */
+  get size(): number {
+    return this.#moves.byteLength + this.#best.byteLength;
+  }
+
+  /** Works on the table for about this many milliseconds. Returns whether it is finished. */
+  work(time = Infinity): boolean {
+    const end = performance.now() + time;
+    while (!this.#steps.next().done) if (performance.now() >= end) return false;
+    return true;
+  }
+
+  *#fill(): Generator<void> {
+    yield* this.#findMoves();
+    yield* this.#solve();
   }
 
   /** What a move with the new speed `vx, vy` does: 0 is a crash, otherwise 2 plus the way it crosses the line. */
@@ -124,27 +145,23 @@ export class RaceTable {
     }
   }
 
-  /** Calls back for every point on the track. */
-  #eachPoint(call: (x: number, y: number, point: number) => void): void {
-    for (const point of this.#onTrack) call(point % this.across, Math.floor(point / this.across), point);
-  }
-
-  #findMoves(): void {
-    const { outer, inner } = this.#track;
-    this.#eachPoint((x, y, point) => {
+  *#findMoves(): Generator<void> {
+    for (const point of this.#onTrack) {
+      const x = point % this.across;
+      const y = Math.floor(point / this.across);
       this.#eachSpeed(x, y, (vx, vy) => {
         // Looking from where the move ends, because the speed has to be possible there.
         const from = { x: x - vx, y: y - vy };
         if (from.x < 0 || from.y < 0 || from.x > this.#track.width || from.y > this.#track.height) return;
-        const start = point - vy * this.across - vx;
-        const to = { x, y };
-        if (this.#place[start] === -1 || leavesTrackAt(from, to, outer, inner) !== null) return;
-        this.#moves[this.#place[start]! * this.#speeds + this.#speed(vx, vy)] = 2 + lineCrossing(this.#track, from, to);
+        const start = this.#place[point - vy * this.across - vx]!;
+        if (start === -1 || !this.#ground.isClear(from.x, from.y, vx, vy)) return;
+        this.#moves[start * this.#speeds + this.#speed(vx, vy)] = 2 + lineCrossing(this.#track, from, { x, y });
       });
-    });
+      yield;
+    }
   }
 
-  #solve(): void {
+  *#solve(): Generator<void> {
     /** Positions by the number of rounds they need. Every step back costs at least one round. */
     const waiting: number[][] = [];
     const improve = (lapsLeft: number, point: number, x: number, y: number, vx: number, vy: number, result: number): void => {
@@ -162,16 +179,21 @@ export class RaceTable {
       for (const v of this.#steering[this.#place[point]!]!.before[this.#speed(vx, vy)]!) improve(lapsLeft, point, x, y, v.x, v.y, result);
     };
 
-    this.#eachPoint((x, y, point) => {
+    for (const point of this.#onTrack) {
+      const x = point % this.across;
+      const y = Math.floor(point / this.across);
       this.#eachSpeed(x, y, (vx, vy) => {
         const from = { x: x - vx, y: y - vy };
         if (from.x < 0 || from.y < 0 || from.x > this.#track.width || from.y > this.#track.height) return;
         if (this.move(point - vy * this.across - vx, vx, vy) === 3) stepBack(1, from.x, from.y, vx, vy, ROUND - this.past(point));
       });
-    });
+      yield;
+    }
 
+    let sinceYield = 0;
     for (let rounds = 1; rounds < waiting.length; rounds++) {
       for (const state of waiting[rounds] ?? []) {
+        if (++sinceYield % 1000 === 0) yield;
         const result = this.#best[state]!;
         // A quicker way from here turned up while it was waiting.
         if (roundsOf(result) !== rounds) continue;
@@ -202,6 +224,8 @@ export class RaceTable {
           });
         }
       }
+      // These are done with. Letting go of them keeps the memory small on long races.
+      delete waiting[rounds];
     }
   }
 }
@@ -389,17 +413,33 @@ class Duel {
 }
 
 const tables = new Map<string, RaceTable>();
-const TABLES_KEPT = 4;
+/** Room for all tables together, in bytes. The biggest built-in track needs 74 MB for 5 laps. */
+const ROOM_FOR_TABLES = 256 * 1024 * 1024;
 
-function tableOf(track: Track, laps: number): RaceTable {
+/** The table for a race, which may not be finished yet. The ones not needed for the longest time make room for new ones. */
+function tableFor(track: Track, laps: number): RaceTable {
   const key = JSON.stringify([track, laps]);
-  let table = tables.get(key);
-  if (!table) {
-    if (tables.size >= TABLES_KEPT) tables.delete(tables.keys().next().value!);
-    tables.set(key, (table = new RaceTable(track, laps)));
+  const table = tables.get(key) ?? new RaceTable(track, laps);
+  tables.delete(key);
+  let size = table.size;
+  for (const other of tables.values()) size += other.size;
+  for (const [old, other] of tables) {
+    if (size <= ROOM_FOR_TABLES) break;
+    tables.delete(old);
+    size -= other.size;
   }
+  tables.set(key, table);
   return table;
 }
+
+function tableOf(track: Track, laps: number): RaceTable {
+  const table = tableFor(track, laps);
+  table.work();
+  return table;
+}
+
+/** Works ahead on what hard and perfect need for a race, for about this many milliseconds. Returns whether it is finished. */
+export const prepareTable = ({ track, laps }: RaceConfig, time: number): boolean => tableFor(track, laps).work(time);
 
 /** The best result the current car can still reach after a safe move, if nobody gets in its way. Lower is better. */
 export function resultAfter(state: RaceState, { x, y }: Point): number {
