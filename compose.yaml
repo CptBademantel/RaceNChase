@@ -1,0 +1,12 @@
+services:
+  game:
+    build: .
+    image: race-n-chase
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - race-n-chase-data:/data
+
+volumes:
+  race-n-chase-data:

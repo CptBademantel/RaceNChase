@@ -1,0 +1,60 @@
+import type { Accel } from './rules/race.ts';
+import type { Track } from './rules/track.ts';
+
+/** Messages between the browser and the server. Both sides use these types. */
+
+export const MAX_NAME_LENGTH = 16;
+
+export type RaceStatus = 'lobby' | 'racing' | 'over';
+
+export interface SeatView {
+  readonly name: string;
+  /** Whether this device plays the seat. One device can play several. */
+  readonly yours: boolean;
+  readonly connected: boolean;
+}
+
+export interface RaceView {
+  readonly code: string;
+  readonly status: RaceStatus;
+  readonly track: Track;
+  readonly laps: number;
+  readonly seats: readonly SeatView[];
+  /** Every choice so far. The browser rebuilds the race from it with the shared rules. */
+  readonly moves: readonly Accel[];
+  /** Whether this device may start the race and call a rematch. */
+  readonly youHost: boolean;
+  /** Whether the last move was made on this device and can be taken back. */
+  readonly canUndo: boolean;
+}
+
+export interface RaceSummary {
+  readonly code: string;
+  readonly status: RaceStatus;
+  readonly trackName: string;
+  readonly laps: number;
+  readonly players: readonly string[];
+  readonly full: boolean;
+  readonly yours: boolean;
+}
+
+export type ClientMessage =
+  | { readonly type: 'hello'; readonly token: string }
+  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly names: readonly string[] }
+  | { readonly type: 'open'; readonly code: string }
+  | { readonly type: 'close' }
+  | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
+  | { readonly type: 'leave' }
+  | { readonly type: 'start' }
+  /** `turn` is the number of moves the player had seen, so a late or doubled click is ignored. */
+  | { readonly type: 'move'; readonly turn: number; readonly accel: Accel }
+  | { readonly type: 'undo'; readonly turn: number }
+  | { readonly type: 'rematch' };
+
+export type ServerMessage =
+  | { readonly type: 'welcome'; readonly tracks: readonly Track[] }
+  | { readonly type: 'races'; readonly races: readonly RaceSummary[] }
+  | { readonly type: 'race'; readonly race: RaceView }
+  /** The race this device was looking at is no longer there. */
+  | { readonly type: 'closed' }
+  | { readonly type: 'error'; readonly message: string };
