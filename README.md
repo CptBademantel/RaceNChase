@@ -71,9 +71,11 @@ Everyone picks a color for their cars in the lobby. The bar above the board list
 
 ## Tracks
 
+Twelve tracks come with the game. Big Oval, First Loop and Twin Hairpins are made up. Martinsville and Daytona Oval are NASCAR ovals, and Monaco, Monza, Silverstone, Bathurst, Le Mans, Spa-Francorchamps and the Nürburgring Nordschleife are road circuits. They follow the shape of the real ones loosely, not to scale. A lap of the Nordschleife takes about 90 turns, three times as many as Big Oval.
+
 "Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. Saved tracks are on the server, so everyone can race on them, but only the browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
 
-The paper can be up to 64 by 40 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, and tracks no car can get around.
+The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, and tracks no car can get around.
 
 ## Themes
 

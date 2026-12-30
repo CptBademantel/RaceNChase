@@ -34,6 +34,10 @@ export class RaceTable {
   readonly #speeds: number;
   /** One lap more than the race has, for a car that rolled backwards over the line. */
   readonly #mostLaps: number;
+  /** The points on the track. Only these get a place in the table, which keeps big tracks small. */
+  readonly #onTrack: readonly number[];
+  /** The place of each point in that list, or -1 off the track. */
+  readonly #place: Int32Array;
   /** For each point and new speed: 0 is a crash, otherwise 2 plus the way the move crosses the line. */
   readonly #moves: Uint8Array;
   readonly #best: Int32Array;
@@ -46,8 +50,14 @@ export class RaceTable {
     this.#maxY = topSpeed(track.height);
     this.#speeds = (2 * this.#maxX + 1) * (2 * this.#maxY + 1);
     this.#mostLaps = laps + 1;
-    this.#moves = new Uint8Array(this.#points * this.#speeds);
-    this.#best = new Int32Array(this.#points * this.#speeds * this.#mostLaps).fill(UNKNOWN);
+    this.#onTrack = Array.from({ length: this.#points }, (_, point) => point).filter((point) => {
+      const p = { x: point % this.across, y: Math.floor(point / this.across) };
+      return leavesTrackAt(p, p, track.outer, track.inner) === null;
+    });
+    this.#place = new Int32Array(this.#points).fill(-1);
+    this.#onTrack.forEach((point, place) => (this.#place[point] = place));
+    this.#moves = new Uint8Array(this.#onTrack.length * this.#speeds);
+    this.#best = new Int32Array(this.#onTrack.length * this.#speeds * this.#mostLaps).fill(UNKNOWN);
     this.#findMoves();
     this.#solve();
   }
@@ -55,7 +65,7 @@ export class RaceTable {
   /** What a move with the new speed `vx, vy` does: 0 is a crash, otherwise 2 plus the way it crosses the line. */
   move(point: number, vx: number, vy: number): number {
     if (Math.abs(vx) > this.#maxX || Math.abs(vy) > this.#maxY) return 0;
-    return this.#moves[point * this.#speeds + this.#speed(vx, vy)]!;
+    return this.#moves[this.#place[point]! * this.#speeds + this.#speed(vx, vy)] ?? 0;
   }
 
   /** The best result from here on, counted from now. */
@@ -72,7 +82,7 @@ export class RaceTable {
   }
 
   #state(lapsLeft: number, point: number, speed: number): number {
-    return ((lapsLeft - 1) * this.#points + point) * this.#speeds + speed;
+    return ((lapsLeft - 1) * this.#onTrack.length + this.#place[point]!) * this.#speeds + speed;
   }
 
   /** Whether a car can have this speed here at all. It needs room behind it to have sped up. */
@@ -90,27 +100,22 @@ export class RaceTable {
     }
   }
 
+  /** Calls back for every point on the track. */
   #eachPoint(call: (x: number, y: number, point: number) => void): void {
-    for (let y = 0; y <= this.#track.height; y++) for (let x = 0; x <= this.#track.width; x++) call(x, y, y * this.across + x);
+    for (const point of this.#onTrack) call(point % this.across, Math.floor(point / this.across), point);
   }
 
   #findMoves(): void {
     const { outer, inner } = this.#track;
-    const onTrack = new Uint8Array(this.#points);
     this.#eachPoint((x, y, point) => {
-      const p = { x, y };
-      onTrack[point] = leavesTrackAt(p, p, outer, inner) === null ? 1 : 0;
-    });
-    this.#eachPoint((x, y, point) => {
-      if (!onTrack[point]) return;
       this.#eachSpeed(x, y, (vx, vy) => {
         // Looking from where the move ends, because the speed has to be possible there.
         const from = { x: x - vx, y: y - vy };
         if (from.x < 0 || from.y < 0 || from.x > this.#track.width || from.y > this.#track.height) return;
         const start = point - vy * this.across - vx;
         const to = { x, y };
-        if (!onTrack[start] || leavesTrackAt(from, to, outer, inner) !== null) return;
-        this.#moves[start * this.#speeds + this.#speed(vx, vy)] = 2 + lineCrossing(this.#track, from, to);
+        if (this.#place[start] === -1 || leavesTrackAt(from, to, outer, inner) !== null) return;
+        this.#moves[this.#place[start]! * this.#speeds + this.#speed(vx, vy)] = 2 + lineCrossing(this.#track, from, to);
       });
     });
   }
@@ -148,8 +153,8 @@ export class RaceTable {
         if (roundsOf(result) !== rounds) continue;
         const speed = state % this.#speeds;
         const rest = Math.floor(state / this.#speeds);
-        const point = rest % this.#points;
-        const lapsLeft = Math.floor(rest / this.#points) + 1;
+        const point = this.#onTrack[rest % this.#onTrack.length]!;
+        const lapsLeft = Math.floor(rest / this.#onTrack.length) + 1;
         const vx = (speed % (2 * this.#maxX + 1)) - this.#maxX;
         const vy = Math.floor(speed / (2 * this.#maxX + 1)) - this.#maxY;
         const x = point % this.across;
@@ -367,6 +372,16 @@ function tableOf(track: Track, laps: number): RaceTable {
     tables.set(key, (table = new RaceTable(track, laps)));
   }
   return table;
+}
+
+/** The best result the current car can still reach after a safe move, if nobody gets in its way. Lower is better. */
+export function resultAfter(state: RaceState, { x, y }: Point): number {
+  const { track, laps } = state.config;
+  const { pos, laps: done } = state.cars[state.current]!;
+  const table = tableOf(track, laps);
+  const point = y * table.across + x;
+  const lapsLeft = laps - done - lineCrossing(track, pos, { x, y });
+  return lapsLeft <= 0 ? -table.past(point) : table.best(lapsLeft, point, x - pos.x, y - pos.y);
 }
 
 /**

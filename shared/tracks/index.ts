@@ -1,7 +1,16 @@
 import type { Point } from '../rules/geometry.ts';
 import type { Track } from '../rules/track.ts';
+import bathurst from './bathurst.json' with { type: 'json' };
 import bigOval from './big-oval.json' with { type: 'json' };
+import daytona from './daytona.json' with { type: 'json' };
 import firstLoopFile from './first-loop.json' with { type: 'json' };
+import leMans from './le-mans.json' with { type: 'json' };
+import martinsville from './martinsville.json' with { type: 'json' };
+import monaco from './monaco.json' with { type: 'json' };
+import monza from './monza.json' with { type: 'json' };
+import nordschleife from './nordschleife.json' with { type: 'json' };
+import silverstone from './silverstone.json' with { type: 'json' };
+import spa from './spa.json' with { type: 'json' };
 import twinHairpins from './twin-hairpins.json' with { type: 'json' };
 
 /** Track files store points as [x, y] pairs to stay short and readable. */
@@ -50,5 +59,8 @@ export function toTrackFile(track: Track): TrackFile {
   };
 }
 
-/** The tracks that come with the game, easiest first. */
-export const builtInTracks: readonly Track[] = [parseTrack(bigOval), firstLoop, parseTrack(twinHairpins)];
+/** The tracks that come with the game: the original three, then two ovals and the road circuits, shorter laps first. */
+export const builtInTracks: readonly Track[] = [
+  parseTrack(bigOval), firstLoop, parseTrack(twinHairpins),
+  ...[martinsville, daytona, monaco, monza, silverstone, bathurst, leMans, spa, nordschleife].map(parseTrack),
+];

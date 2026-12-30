@@ -9,7 +9,7 @@ import { parseMessage } from '../server/messages.ts';
 import { Store } from '../server/store.ts';
 import type { ClientMessage, RaceView, ServerMessage } from '../shared/protocol.ts';
 import type { TrackDraft } from '../shared/rules/draft.ts';
-import { firstLoop } from '../shared/tracks/index.ts';
+import { builtInTracks, firstLoop } from '../shared/tracks/index.ts';
 import { solve } from './solver.ts';
 
 const token = (n: number) => String(n).repeat(32);
@@ -295,7 +295,7 @@ describe('drawn tracks', () => {
     ana.send({ type: 'saveTrack', id: null, draft });
     const { id } = await ana.next('trackSaved');
     const seen = (await ben.next('tracks')).tracks;
-    expect(seen.map((t) => [t.track.name, t.yours])).toEqual([['Big Oval', false], ['First Loop', false], ['Twin Hairpins', false], ['Box', false]]);
+    expect(seen.map((t) => [t.track.name, t.yours])).toEqual([...builtInTracks.map((t) => [t.name, false]), ['Box', false]]);
     for (const steal of [{ type: 'saveTrack', id, draft }, { type: 'deleteTrack', id }] as const) {
       ben.send(steal);
       expect((await ben.next('error')).message).toContain('Only the device');
@@ -308,7 +308,7 @@ describe('drawn tracks', () => {
     ana.send({ type: 'saveTrack', id, draft: { ...draft, name: 'Box 2' } });
     expect((await ana.next('trackSaved')).id).toBe(id);
     ana.send({ type: 'deleteTrack', id });
-    expect((await ana.next('tracks')).tracks).toHaveLength(3);
+    expect((await ana.next('tracks')).tracks).toHaveLength(builtInTracks.length);
     await app.close();
     await start();
     const back = await Device.connect(app.port, 2);
@@ -319,7 +319,7 @@ describe('drawn tracks', () => {
     const ana = await Device.connect(app.port, 1);
     ana.send({ type: 'saveTrack', id: null, draft: { ...draft, inner: draft.outer } });
     expect((await ana.next('error')).message).toContain('each other');
-    expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, outer: Array(61).fill(p(0, 0)) } }))).toBeNull();
+    expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, outer: Array(121).fill(p(0, 0)) } }))).toBeNull();
     expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, line: [p(1, 1)] } }))).toBeNull();
   });
   it('work with a database from before the editor', () => {

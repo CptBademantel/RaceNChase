@@ -13,8 +13,13 @@ export const samePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y ===
 
 const cross = (ax: number, ay: number, bx: number, by: number): number => ax * by - ay * bx;
 
-export function polygonEdges(polygon: Polygon): [Point, Point][] {
-  return polygon.map((p, i) => [p, polygon[(i + 1) % polygon.length]!]);
+const knownEdges = new WeakMap<Polygon, readonly (readonly [Point, Point])[]>();
+
+/** The sides of a polygon, remembered because the AI asks for the same walls millions of times. */
+export function polygonEdges(polygon: Polygon): readonly (readonly [Point, Point])[] {
+  let edges = knownEdges.get(polygon);
+  if (!edges) knownEdges.set(polygon, (edges = polygon.map((p, i) => [p, polygon[(i + 1) % polygon.length]!] as const)));
+  return edges;
 }
 
 /**
@@ -24,10 +29,12 @@ export function polygonEdges(polygon: Polygon): [Point, Point][] {
 export function locate(px: number, py: number, scale: number, polygon: Polygon): 'inside' | 'edge' | 'outside' {
   let inside = false;
   for (const [a, b] of polygonEdges(polygon)) {
-    const ax = a.x * scale;
     const ay = a.y * scale;
-    const bx = b.x * scale;
     const by = b.y * scale;
+    // An edge entirely above or below the point says nothing about it.
+    if ((ay < py && by < py) || (ay > py && by > py)) continue;
+    const ax = a.x * scale;
+    const bx = b.x * scale;
     const side = cross(b.x - a.x, b.y - a.y, px - ax, py - ay);
     if (
       side === 0 &&
@@ -53,8 +60,14 @@ function wallContacts(a: Point, b: Point, walls: readonly Polygon[]): Fraction[]
   const dy = b.y - a.y;
   const lengthSquared = dx * dx + dy * dy;
   const contacts: Fraction[] = [];
+  const left = Math.min(a.x, b.x);
+  const right = Math.max(a.x, b.x);
+  const top = Math.min(a.y, b.y);
+  const bottom = Math.max(a.y, b.y);
   for (const wall of walls) {
     for (const [p, q] of polygonEdges(wall)) {
+      // Most walls are nowhere near the move.
+      if ((p.x < left && q.x < left) || (p.x > right && q.x > right) || (p.y < top && q.y < top) || (p.y > bottom && q.y > bottom)) continue;
       const ex = q.x - p.x;
       const ey = q.y - p.y;
       const den = cross(dx, dy, ex, ey);

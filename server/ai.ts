@@ -3,10 +3,10 @@ import type { AiLevel } from '../shared/protocol.ts';
 import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import { lapSteps, pointIndex, stepsToLine } from '../shared/rules/route.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
-import { perfectMove } from './perfect.ts';
+import { perfectMove, resultAfter, roundsOf } from './perfect.ts';
 
-/** How fast each level dares to drive. Hard has no limit and takes the quickest route there is. */
-const TOP_SPEED: Record<Exclude<AiLevel, 'perfect'>, number> = { easy: 3, medium: 4, hard: Infinity };
+/** How fast each level dares to drive. */
+const TOP_SPEED = { easy: 3, medium: 4, hard: Infinity } as const;
 
 /** Remembered moves per track. The limit keeps big custom tracks from filling the memory. */
 const MOVES_KEPT = 500_000;
@@ -101,7 +101,8 @@ interface Node {
 
 /**
  * Picks a move for the car whose turn it is: the first step of the quickest
- * route to the finish that stays under the level's top speed. Other cars only
+ * route to the finish. Easy and medium stay under a top speed and search for
+ * theirs, hard has no limit and reads it from the table of perfect. Other cars only
  * matter for the step right now, since they will have moved by the next one.
  */
 export function chooseMove(state: RaceState, level: AiLevel): Accel {
@@ -115,6 +116,18 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
   const speedFor = (to: Point): number => speedOf({ x: to.x - car.pos.x, y: to.y - car.pos.y });
   // A car that is somehow above its level's limit must still be allowed to slow down.
   const topSpeed = Math.max(TOP_SPEED[level], speedOf(car.vel));
+  const safe = options.filter((o) => o.kind === 'safe' && speedFor(o.to) <= topSpeed);
+  const others = state.cars.filter((c, i) => i !== state.current && c.finishedPast === null);
+  if (safe.length === 0) return leastBad(state, speedFor);
+  const free = safe.filter((o) => cannotBeTrapped(map, car, o, others));
+  const canStop = safe.filter((o) => map.canStop(o.to, { x: o.to.x - car.pos.x, y: o.to.y - car.pos.y }));
+  const choices = [free, canStop].find((some) => some.length > 0) ?? safe;
+  if (level === 'hard') {
+    // Only the turns count, and among equally quick moves it simply takes the last one.
+    // How far past the line it ends matters for the finishing move alone. Planning for that is what perfect does better.
+    const results = choices.map((o) => resultAfter(state, o.to)).map((result) => (result > 0 ? roundsOf(result) : result));
+    return choices[results.lastIndexOf(Math.min(...results))]!.accel;
+  }
 
   // An A* search: nodes wait in the list for the shortest total race they could still lead to.
   const waiting: Node[][] = [];
@@ -138,10 +151,7 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
     add({ pos: next, vel: nextVel, laps: laps + lineCrossing(track, pos, next), turns: turns + 1, first });
   };
 
-  const safe = options.filter((o) => o.kind === 'safe');
-  const others = state.cars.filter((c, i) => i !== state.current && c.finishedPast === null);
-  const roomy = safe.filter((o) => cannotBeTrapped(map, car, o, others));
-  for (const option of roomy.length > 0 ? roomy : safe) step(car.pos, car.vel, car.laps, 0, option.accel, option.accel);
+  for (const option of choices) step(car.pos, car.vel, car.laps, 0, option.accel, option.accel);
 
   for (let total = 0; total < waiting.length; total++) {
     const list = waiting[total] ?? [];
@@ -170,18 +180,24 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
  */
 function cannotBeTrapped(map: TrackMap, car: Car, option: MoveOption, others: readonly Car[]): boolean {
   const { to } = option;
-  const vel = { x: to.x - car.pos.x, y: to.y - car.pos.y };
-  const waysOn = ACCELS
-    .map((a) => ({ x: vel.x + a.x, y: vel.y + a.y }))
-    .map((v) => ({ vel: v, to: { x: to.x + v.x, y: to.y + v.y } }))
-    .filter((way) => map.isClear(to, way.to) && map.canStop(way.to, way.vel));
+  const waysOn = waysFrom(map, to, { x: to.x - car.pos.x, y: to.y - car.pos.y });
   return others.every((other) => {
+    const apart = Math.max(Math.abs(other.pos.x - to.x), Math.abs(other.pos.y - to.y));
+    if (apart > speedOf(car.vel) + 2 + speedOf(other.vel) + 1) return true;
     const places = other.missing > 0 ? [other.pos] : [
       other.pos,
       ...ACCELS.map((a) => ({ x: other.pos.x + other.vel.x + a.x, y: other.pos.y + other.vel.y + a.y })),
     ];
     return places.every((place) => waysOn.some((way) => !isOnSegment(place, to, way.to)));
   });
+}
+
+/** The moves from here that still leave room to brake. */
+function waysFrom(map: TrackMap, pos: Point, vel: Point): { vel: Point; to: Point }[] {
+  return ACCELS
+    .map((a) => ({ x: vel.x + a.x, y: vel.y + a.y }))
+    .map((v) => ({ vel: v, to: { x: pos.x + v.x, y: pos.y + v.y } }))
+    .filter((way) => map.isClear(pos, way.to) && map.canStop(way.to, way.vel));
 }
 
 /** With no safe way on, crash as slowly as possible, or stay slow while boxed in. */
