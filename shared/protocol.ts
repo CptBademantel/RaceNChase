@@ -20,8 +20,8 @@ export type CarColor = (typeof CAR_COLORS)[number];
 
 export type RaceStatus = 'lobby' | 'racing' | 'over';
 
-/** Who may watch a race once it runs. The players always can. */
-export const WATCH_MODES = ['everyone', 'nobody'] as const;
+/** Who may watch a race once it runs. The players always can. With 'friends' a friend of any player may. */
+export const WATCH_MODES = ['everyone', 'friends', 'nobody'] as const;
 export type WatchMode = (typeof WATCH_MODES)[number];
 
 export interface SeatView {
@@ -185,8 +185,10 @@ export type Ratings = Readonly<Record<RatedMode, Rating>>;
 export interface FriendView {
   readonly name: string;
   readonly online: boolean;
-  /** The code of the race they are playing right now, if any. */
+  /** The code of the race they are playing right now, if any. Null as well when you may not see it. */
   readonly race: string | null;
+  /** Whether you would only watch that race, because it is running without you. */
+  readonly watch: boolean;
   readonly ratings: Ratings;
 }
 

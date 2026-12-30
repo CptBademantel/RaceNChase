@@ -5,6 +5,7 @@ import { lapSteps, stepsToLine } from '../shared/rules/route.ts';
 import { pastLine, withZones, ZONE_KINDS, type Track } from '../shared/rules/track.ts';
 import { builtInTracks } from '../shared/tracks/index.ts';
 import { chooseMove } from '../server/ai.ts';
+import { OpenGround } from '../server/open-ground.ts';
 import { perfectMove, RaceTable, roundsOf } from '../server/perfect.ts';
 import { AI_LEVELS } from '../shared/protocol.ts';
 import { isOver, playMove, startRace, type Accel, type RaceState } from '../shared/rules/race.ts';
@@ -48,6 +49,24 @@ export function checkTrack(id: string, plain: Crashes = {}, zoned: Crashes = {})
         expect(leavesTrackAt(s, s, track.outer, track.inner)).toBeNull();
       }
     });
+    it('is known to the AI down to every wall', () => {
+      const ground = new OpenGround(track);
+      const wrong: number[][] = [];
+      // Every move up to 3 steps from every point, and a spread of faster ones.
+      for (let y = 0; y <= track.height; y++) {
+        for (let x = 0; x <= track.width; x++) {
+          for (let dy = -12; dy <= 12; dy++) {
+            for (let dx = -12; dx <= 12; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) > 3 && (x + 3 * y + 5 * dx + 7 * dy) % 23 !== 0) continue;
+              const to = { x: x + dx, y: y + dy };
+              if (to.x < 0 || to.y < 0 || to.x > track.width || to.y > track.height) continue;
+              if (ground.isClear(x, y, dx, dy) !== (leavesTrackAt({ x, y }, to, track.outer, track.inner) === null)) wrong.push([x, y, dx, dy]);
+            }
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    }, 60_000);
     it('can be finished, and crashing on purpose is never faster', () => {
       for (const start of track.starts) {
         const clean = solve(track, start, 1);
@@ -74,6 +93,7 @@ export function checkTrack(id: string, plain: Crashes = {}, zoned: Crashes = {})
 
     it.each([1, 2])('has a perfect table that agrees with trying every route over %i laps', (laps) => {
       const table = new RaceTable(track, laps);
+      table.work();
       for (const start of track.starts) {
         expect(roundsOf(table.best(laps, start.y * table.across + start.x, 0, 0))).toBe(solve(track, start, laps, true).turns);
       }
