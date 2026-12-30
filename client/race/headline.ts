@@ -28,6 +28,7 @@ export function headline(view: RaceView, state: RaceState): { title: string; det
   if (isOver(state)) {
     const names = state.winners.map((i) => view.seats[i]!.name);
     if (view.walkover) return { title: `${names[0]} wins`, detail: 'Everyone else is out of the race.' };
+    if (state.cars[state.winners[0]!]!.finishedPast === null) return { title: names.length === 1 ? `${names[0]} wins` : 'A draw', detail: 'The car in front of the others when one that is out crossed the line.' };
     return names.length === 1
       ? { title: `${names[0]} wins`, detail: `Finished in ${plural(state.cars[state.winners[0]!]!.turns, 'turn')}.` }
       : { title: 'A draw', detail: `${names.join(' and ')} finished equally far past the line.` };
