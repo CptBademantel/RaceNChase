@@ -151,6 +151,7 @@ describe('a server for invited people', () => {
       { type: 'createTournament', name: 'X', format: 'knockout', trackIds: ['first-loop'], laps: 1, time: 'blitz', zones: [], rated: false, player: 'X' },
       { type: 'deleteTrack', id: 'first-loop' }, { type: 'addFriend', name: 'Felix' }, { type: 'logout' }, { type: 'changePin', old: PIN, pin: PIN },
       { type: 'makeLink', note: '' }, { type: 'makePinLink', name: 'Felix' }, { type: 'cancelLink', id: 1 }, { type: 'block', name: 'Felix', blocked: true },
+      { type: 'setAdmin', name: 'Felix', admin: false }, { type: 'deleteAccount', pin: PIN },
       { type: 'setWatch', watch: 'everyone' }, { type: 'bestRuns', trackId: 'first-loop', laps: 1, zones: [] },
       { type: 'solo', trackId: 'first-loop', laps: 1, time: 'none', zones: [], name: 'X', against: { friend: 'Felix' } },
       { type: 'start' }, { type: 'move', turn: 0, accel: { x: 0, y: 0 } }, { type: 'leave' }, { type: 'invite', name: 'Felix' },
@@ -179,7 +180,7 @@ describe('a server for invited people', () => {
     ana.send({ type: 'join', code, names: ['Ana'] });
     await ana.until(() => expect(ana.last('race')?.race.seats).toHaveLength(2));
     expect(ana.last('welcome')!.me!.admin).toBeNull();
-    for (const message of [{ type: 'makeLink', note: '' }, { type: 'makePinLink', name: 'Felix' }, { type: 'block', name: 'Felix', blocked: true }] as const) {
+    for (const message of [{ type: 'makeLink', note: '' }, { type: 'makePinLink', name: 'Felix' }, { type: 'block', name: 'Felix', blocked: true }, { type: 'setAdmin', name: 'Ana', admin: true }] as const) {
       ana.seen.length = 0;
       ana.send(message);
       await ana.until(() => expect(ana.last('error')?.message).toBe('Only an admin can do that.'));
