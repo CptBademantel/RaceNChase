@@ -70,14 +70,6 @@ set_firewall() {
   ufw --force enable
 }
 
-check_ports() {
-  [ -n "$(docker compose ps -q web 2>/dev/null)" ] && return
-  local others
-  others=$(ss -Hltnp '( sport = :80 or sport = :443 )')
-  [ -z "$others" ] || fail "Another program already uses port 80 or 443. Remove it first, for example with \"apt remove apache2 nginx\":
-$others"
-}
-
 check_domain() {
   local here there
   there=$(getent ahosts "$domain" | awk '{print $1}' | sort -u) || true

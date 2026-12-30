@@ -9,6 +9,7 @@ main() {
   require_root "$@"
   require_setup
 
+  check_ports
   local code image
   code=$(git rev-parse HEAD)
   image=$(docker compose ps -q game | xargs -r docker inspect -f '{{.Image}}')

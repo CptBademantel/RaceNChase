@@ -38,6 +38,14 @@ services:
       - race-n-chase-certificates:/data
     depends_on:
       - game
+    # Without this, a web server that keeps stopping would count as started.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+      start_interval: 1s
 
 volumes:
   race-n-chase-certificates:

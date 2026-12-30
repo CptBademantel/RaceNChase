@@ -43,6 +43,9 @@ jobs:
         run: node .github/smoke.ts http://localhost:3000
       - name: Run it as on a server, save the database and put it back
         run: |
+          # Some of GitHub's machines run a program of their own on 127.0.0.2:443, so the web server must not ask for every address here.
+          sed -i 's/^{$DOMAIN} {$/&\n\tbind 127.0.0.1/' deploy/Caddyfile
+          grep -q 'bind 127.0.0.1' deploy/Caddyfile
           printf 'COMPOSE_FILE=compose.yaml:compose.server.yaml\nDOMAIN=localhost\n' > .env
           docker compose up -d --wait
           curl -fsSk --retry 5 --retry-all-errors -o /dev/null https://localhost
