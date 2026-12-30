@@ -68,13 +68,20 @@ const withoutPremove = ({ premove: _, premoveLost: __, ...seat }: Seat): Seat =>
 const same = (a: Accel, b: Accel): boolean => a.x === b.x && a.y === b.y;
 
 /** What the AI needs to know to make its move. */
-export interface AiTurn {
+/** What the AI can get ready for before it is up. */
+export interface AiAhead {
   readonly config: RaceConfig;
-  readonly moves: readonly Accel[];
   readonly level: AiLevel;
+}
+
+export interface AiTurn extends AiAhead {
+  readonly moves: readonly Accel[];
   /** Whether a person still drives in this race. Without one there is no need to move slowly enough to follow. */
   readonly withPeople: boolean;
 }
+
+/** The AI levels among these players, each one once. */
+export const levelsOf = (players: readonly { readonly ai?: AiLevel }[]): AiLevel[] => [...new Set(players.flatMap((p) => p.ai ?? []))];
 
 function toSeats(names: readonly string[], owner: string): Seat[] {
   if (names.length === 0) throw new UserError('Add at least one player.');
@@ -363,6 +370,12 @@ export class Races {
     if (race.status !== 'racing' || race.waiting) return null;
     const level = race.seats[stateOf(race).current]?.ai;
     return level ? { config: configOf(race), moves: race.moves, level, withPeople: race.seats.some((s) => s.owner !== null && !s.out) } : null;
+  }
+
+  /** What to get ready for when the AI is not up yet, for each of its levels in the race. */
+  aiAhead(race: RaceRecord): AiAhead[] {
+    if (race.status === 'over') return [];
+    return levelsOf(race.seats).map((level) => ({ config: configOf(race), level }));
   }
 
   async playAi(code: string, turn: number, accel: Accel): Promise<RaceRecord> {

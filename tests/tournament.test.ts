@@ -134,6 +134,20 @@ describe('the server side', () => {
     const [race] = await begin(plain);
     expect((await races.get(race!)).track.zones).toBeUndefined();
   });
+  it('lets the AI get ready for every round before it starts', async () => {
+    const code = await setUp(['ana', 'ben']);
+    expect(tournaments.aiAhead((await tournaments.find(code))!)).toEqual([]);
+    for (const level of ['hard', 'easy', 'hard'] as const) await tournaments.addAi('ana', code, level);
+    for (const track of ['first-loop', 'big-oval']) {
+      const ahead = tournaments.aiAhead((await tournaments.find(code))!);
+      expect(ahead.map((a) => [a.level, a.config.track.id])).toEqual([['hard', track], ['easy', track]]);
+      const { races: opened } = await tournaments.startRound('ana', code, everyone);
+      for (const race of opened) expect(race).toMatchObject({ track: ahead[0]!.config.track, laps: ahead[0]!.config.laps });
+      const t = (await tournaments.find(code))!;
+      await store.saveTournament({ ...t, status: 'break', rounds: t.rounds.map((round) => round.map((h) => ({ ...h, places: h.cars.map((_, i) => i + 1) }))) });
+    }
+    expect(tournaments.aiAhead((await tournaments.find(code))!)).toEqual([]);
+  });
   it('plays a knockout with a free pass, and a winner who quits lets the other one through', async () => {
     const code = await setUp(['ana', 'ben', 'cy'], { format: 'knockout' });
     const opened = await begin(code);

@@ -185,6 +185,7 @@ export function serveLive(
 
   const sendTournament = async (t: TournamentRecord): Promise<void> => {
     await keepWaiting(t);
+    ai.prepare(tournaments.aiAhead(t));
     for (const c of clients) if (c.token && c.code === t.code) send(c, { type: 'tournament', tournament: tournaments.view(t, c.token, isConnected, waitLeft(t.code)) });
     await sendLists();
   };
