@@ -113,6 +113,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 | [Tracks](docs/tracks.md) | The built-in tracks and the editor |
 | [Releases](docs/releases.md) | Version numbers, and how a release gets on the server |
 | [Themes](docs/themes.md) | Looks, and how to add one |
+| [Sound](docs/sound.md) | Effects and music, and where to change them |
 
 ## Code
 

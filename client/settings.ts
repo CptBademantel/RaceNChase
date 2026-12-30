@@ -1,7 +1,9 @@
-import type { MeView, NewSettings } from '../shared/protocol.ts';
+import type { MeView, NewSettings, Sound } from '../shared/protocol.ts';
 import type { ZoneKind } from '../shared/rules/track.ts';
 import { account, send } from './app.ts';
 import { choice } from './home/choice.ts';
+import { showSound } from './sound/controls.ts';
+import { saveSound, storedSound } from './sound/levels.ts';
 import { showTheme, storedTheme } from './theme.ts';
 import { hasStoredZoneKinds, savedZoneKinds, saveZoneKinds } from './zones.ts';
 
@@ -33,6 +35,12 @@ export function chooseZones(zones: readonly ZoneKind[]): void {
   save({ zones });
 }
 
+export function chooseSound(sound: Sound): void {
+  saveSound(sound);
+  showSound(sound);
+  save({ sound });
+}
+
 /** Call when the server has saved settings. */
 export function settingsSaved(): void {
   answers = Math.max(answers - 1, 0);
@@ -49,7 +57,7 @@ export function restoreSettings(me: MeView | null, isNew: boolean): void {
   if (isOther || isNew) answers = 0;
   if (isOther) unsaved = {};
   if (!me) return;
-  const { theme, zones } = me.settings;
+  const { theme, zones, sound } = me.settings;
   const missing: NewSettings = { ...unsaved };
   // What was just chosen here is newer than what the server says.
   if (unsaved.theme === undefined) {
@@ -65,6 +73,16 @@ export function restoreSettings(me: MeView | null, isNew: boolean): void {
       choice.zones = zones;
       saveZoneKinds(zones);
     } else if (hasStoredZoneKinds()) missing.zones = savedZoneKinds();
+  }
+  // Two devices next to each other may be on at the same time, so muting one of them leaves the other alone.
+  if (unsaved.sound === undefined && (isOther || isNew)) {
+    if (sound !== null) {
+      saveSound(sound);
+      showSound(sound);
+    } else {
+      const stored = storedSound();
+      if (stored !== null) missing.sound = stored;
+    }
   }
   if ((isOther || isNew) && Object.keys(missing).length > 0) save(missing);
 }

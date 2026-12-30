@@ -285,23 +285,25 @@ describe('over the network', () => {
     const saved = await wholeDatabase(database);
     for (const secret of [device(1), device(2), PIN]) expect(saved).not.toContain(secret);
   });
-  it('brings the theme and the choice of zones along to other devices', async () => {
+  it('brings the theme, the choice of zones and the volume along to other devices', async () => {
     const [pc, phone, ben] = [await connect(1), await connect(2), await connect(3)];
     pc.send({ type: 'saveSettings', theme: 'winter' });
     await vi.waitFor(() => expect(pc.errors).toEqual(['Log in first.']));
     pc.send({ type: 'register', name: 'Ana', pin: PIN });
     ben.send({ type: 'register', name: 'Ben', pin: PIN });
-    await pc.me((me) => expect(me?.settings).toEqual({ theme: null, zones: null }));
+    await pc.me((me) => expect(me?.settings).toEqual({ theme: null, zones: null, sound: null }));
     pc.send({ type: 'saveSettings', theme: 'winter' });
     pc.send({ type: 'saveSettings', zones: [] });
-    await pc.me((me) => expect(me?.settings).toEqual({ theme: 'winter', zones: [] }));
+    await pc.me((me) => expect(me?.settings).toEqual({ theme: 'winter', zones: [], sound: null }));
     phone.send({ type: 'login', name: 'Ana', pin: PIN });
-    await phone.me((me) => expect(me?.settings).toEqual({ theme: 'winter', zones: [] }));
+    await phone.me((me) => expect(me?.settings).toEqual({ theme: 'winter', zones: [], sound: null }));
     // A device that is already open hears of a change, and other accounts do not get it.
-    phone.send({ type: 'saveSettings', theme: 'tokyo', zones: ['oil'] });
-    await pc.me((me) => expect(me?.settings).toEqual({ theme: 'tokyo', zones: ['oil'] }));
-    await ben.me((me) => expect(me?.settings).toEqual({ theme: null, zones: null }));
+    const sound = { effects: { volume: 35, on: true }, music: { volume: 40, on: false } };
+    phone.send({ type: 'saveSettings', theme: 'tokyo', zones: ['oil'], sound });
+    await pc.me((me) => expect(me?.settings).toEqual({ theme: 'tokyo', zones: ['oil'], sound }));
+    await ben.me((me) => expect(me?.settings).toEqual({ theme: null, zones: null, sound: null }));
     expect(parseMessage(JSON.stringify({ type: 'saveSettings', theme: '"><b>' }))).toBeNull();
     expect(parseMessage(JSON.stringify({ type: 'saveSettings', zones: ['lava'] }))).toBeNull();
+    for (const volume of [-1, 101, 1.5, '50']) expect(parseMessage(JSON.stringify({ type: 'saveSettings', sound: { ...sound, effects: { volume, on: true } } }))).toBeNull();
   });
 });

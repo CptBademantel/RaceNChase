@@ -20,6 +20,7 @@ import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
 import { announceResult, hasJustEnded, keepResult } from './race/result.ts';
 import { restoreSettings, settingsSaved } from './settings.ts';
+import { listen } from './sound/sound.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
 import { isPast } from './visits.ts';
 
@@ -98,12 +99,14 @@ function receive(message: ServerMessage): void {
       if (message.race.rules !== RULES_VERSION) return showNotice('The driving rules have changed. Reload the page.');
       const before = state.race;
       if (keepResult(message.race)) return showRace(state.race!);
+      const hear = listen();
       state.race = message.race;
       state.nextLobby = null;
       state.tournament = null;
       if (codeInAddress() !== message.race.code) history.pushState(null, '', `#${message.race.code}`);
       if (message.race.status === 'lobby') return showLobby(message.race);
       showRace(message.race);
+      hear(message.race);
       if (hasJustEnded(before, message.race)) announceResult(message.race);
       return;
     }
