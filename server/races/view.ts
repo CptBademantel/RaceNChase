@@ -49,7 +49,7 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
     tournament: race.tournament ?? null,
     waiting: race.waiting ? waitLeft : null,
     walkover: race.walkover ?? null,
-    canUndo: !race.clock && race.status !== 'lobby' && lastHumanMove(race)?.owner === token,
+    canUndo: !race.clock && !race.walkover && race.status !== 'lobby' && lastHumanMove(race)?.owner === token,
     watch: race.watch ?? 'everyone',
     watchers,
   };

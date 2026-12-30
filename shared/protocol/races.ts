@@ -28,7 +28,7 @@ export interface SeatView {
   readonly premove: Accel | null;
   /** Whether another car got in the way of the planned move, so this turn has to be played by hand. */
   readonly premoveLost: boolean;
-  /** Whether this player is out of a tournament race. The car rolls on by itself. */
+  /** Whether this player gave up or dropped out of a tournament. The car rolls on by itself. */
   readonly out: boolean;
   /** Whether the player is logged in. Anyone else can type any name. */
   readonly account: boolean;
@@ -122,6 +122,8 @@ export type RaceRequest =
    */
   | { readonly type: 'premove'; readonly step: number; readonly accel: Accel | null }
   | { readonly type: 'undo'; readonly turn: number }
+  /** Takes one of this device's cars out of the race for good. In a tournament `leave` does that. */
+  | { readonly type: 'giveUp'; readonly seat: number }
   | { readonly type: 'rematch' };
 
 /** Messages from the server. */
