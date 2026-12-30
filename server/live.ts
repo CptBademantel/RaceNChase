@@ -4,10 +4,12 @@ import type { ServerMessage } from '../shared/protocol.ts';
 import type { Accounts } from './accounts.ts';
 import { addressOf } from './address.ts';
 import { AiDriver, type InTurn } from './ai-driver.ts';
+import { Drawings } from './drawings.ts';
 import { UserError } from './errors.ts';
 import { accountScreens } from './live/accounts.ts';
 import { adminScreens } from './live/admin.ts';
 import { friendScreens } from './live/friends.ts';
+import { MessageLimits } from './live/limits.ts';
 import { listScreens } from './live/lists.ts';
 import type { Client, Live, LiveBase, LiveParts } from './live/live.ts';
 import { messageHandler } from './live/messages.ts';
@@ -25,8 +27,6 @@ import type { Tracks } from './tracks.ts';
 const HEARTBEAT = 30_000;
 /** What one address can have open at once. */
 const MAX_CONNECTIONS = 40;
-/** Messages that one address can send in a minute without being logged in. A busy server must not wait for strangers. */
-const MAX_STRANGE_MESSAGES = 60;
 
 /** Puts together what the features in live/ do. */
 function connectParts(base: LiveBase): Live {
@@ -69,19 +69,16 @@ export function serveLive(
     return done;
   };
   const report = (error: unknown): void => console.error(error);
-  const ai: AiDriver = new AiDriver(races, aiPause, (race) => live.update(race), inTurn);
-  const live: Live = connectParts({ clients, send, isConnected, inTurn, report, ai, races, tournaments, tracks, accounts, store });
-  const handle = messageHandler(live);
-
-  /** Messages of the last minute from people who are not logged in, by address. */
-  const strangers = new Map<string, number>();
-  const isTooMuch = ({ address, token }: Client): boolean => {
-    if (address === null || token !== null) return false;
-    const count = (strangers.get(address) ?? 0) + 1;
-    strangers.set(address, count);
-    return count > MAX_STRANGE_MESSAGES;
+  const sendError = (client: Client, error: unknown): void => {
+    if (error instanceof UserError) return send(client, { type: 'error', message: error.message });
+    report(error);
+    send(client, { type: 'error', message: 'Something went wrong on the server.' });
   };
-  const forgetStrangers = setInterval(() => strangers.clear(), 60_000);
+  const ai: AiDriver = new AiDriver(races, aiPause, (race) => live.update(race), inTurn);
+  const drawings = new Drawings();
+  const live: Live = connectParts({ clients, send, sendError, isConnected, inTurn, report, ai, races, tournaments, tracks, drawings, accounts, store });
+  const handle = messageHandler(live);
+  const limits = new MessageLimits();
 
   wss.on('connection', (socket: WebSocket, address: string | null) => {
     const client: Client = { socket, address, device: null, token: null, code: null, tournament: null, alive: true, toldMe: 'null' };
@@ -98,18 +95,16 @@ export function serveLive(
       }).catch(report);
     });
     socket.on('message', (data) => {
-      if (isTooMuch(client)) return socket.terminate();
+      const verdict = limits.check(client);
+      if (verdict === 'hang up') return socket.terminate();
+      if (verdict === 'too much') return send(client, { type: 'error', message: 'That was too much at once. Wait a minute.' });
       const message = parseMessage(String(data));
       if (!message) return send(client, { type: 'error', message: 'The server did not understand that. Reload the page.' });
       void inTurn(async () => {
         await handle(client, message);
         // A move or a look at best runs changes nothing about friends, and the end of a race is covered by update.
         if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'bestRuns') live.refreshMe();
-      }).catch((error: unknown) => {
-        if (error instanceof UserError) return send(client, { type: 'error', message: error.message });
-        report(error);
-        send(client, { type: 'error', message: 'Something went wrong on the server.' });
-      });
+      }).catch((error: unknown) => sendError(client, error));
     });
   });
 
@@ -137,12 +132,13 @@ export function serveLive(
   return {
     close: async () => {
       clearInterval(heartbeat);
-      clearInterval(forgetStrangers);
+      limits.close();
       const open = [...clients];
       clients.clear();
       for (const client of open) client.socket.terminate();
       wss.close();
       await ai.close();
+      await drawings.close();
       await queue;
       await live.stopRefreshing();
       live.stopClocks();
