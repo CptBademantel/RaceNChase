@@ -1,0 +1,6 @@
+.sound-levels { display: grid; gap: 0.25rem; margin-bottom: 1rem; }
+.sound-level { display: grid; grid-template-columns: 9rem minmax(0, 16rem); align-items: center; gap: 0.75rem; min-height: 2.25rem; }
+.sound-level label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+.sound-level input { accent-color: var(--primary); margin: 0; cursor: pointer; }
+.sound-level [type='checkbox'] { width: 1.05rem; height: 1.05rem; }
+.sound-level [type='range'] { width: 100%; padding: 0; border: 0; background: none; }

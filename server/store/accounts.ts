@@ -44,7 +44,7 @@ export const toAccount = (row: Row): AccountRecord => ({
   lockedUntil: Number(row.locked_until),
   admin: row.admin === true,
   blocked: row.blocked === true,
-  settings: { theme: row.theme === null ? null : String(row.theme), zones: row.zones as Settings['zones'] },
+  settings: { theme: row.theme === null ? null : String(row.theme), zones: row.zones as Settings['zones'], sound: row.sound as Settings['sound'] },
 });
 
 /** Names, PINs and what an account may do. */
@@ -72,8 +72,8 @@ export class AccountTable {
   }
 
   /** Leaves out what is not given. */
-  async saveSettings(id: number, { theme, zones }: NewSettings): Promise<void> {
-    await this.#query('UPDATE accounts SET theme = coalesce($2, theme), zones = coalesce($3::jsonb, zones) WHERE id = $1', [id, theme ?? null, zones ? JSON.stringify(zones) : null]);
+  async saveSettings(id: number, { theme, zones, sound }: NewSettings): Promise<void> {
+    await this.#query('UPDATE accounts SET theme = coalesce($2, theme), zones = coalesce($3::jsonb, zones), sound = coalesce($4::jsonb, sound) WHERE id = $1', [id, theme ?? null, zones ? JSON.stringify(zones) : null, sound ? JSON.stringify(sound) : null]);
   }
 
   find(id: number): Promise<AccountRecord | null> {
