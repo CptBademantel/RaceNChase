@@ -1,0 +1,14 @@
+import type { AccountRequest, LoginRequest } from '../../shared/protocol.ts';
+import type { ParsersOf } from './form.ts';
+
+export const accountsParsers: ParsersOf<LoginRequest | AccountRequest> = {
+  hello: (m) => typeof m.token === 'string' && /^[0-9a-f]{32}$/.test(m.token) ? { type: 'hello', token: m.token } : null,
+  register: (m) =>
+    typeof m.name === 'string' && typeof m.pin === 'string' && (m.link === undefined || typeof m.link === 'string')
+      ? { type: 'register', name: m.name, pin: m.pin, ...(m.link === undefined ? {} : { link: m.link }) }
+      : null,
+  login: (m) => typeof m.name === 'string' && typeof m.pin === 'string' ? { type: 'login', name: m.name, pin: m.pin } : null,
+  usePinLink: (m) => typeof m.link === 'string' && typeof m.pin === 'string' ? { type: 'usePinLink', link: m.link, pin: m.pin } : null,
+  logout: () => ({ type: 'logout' }),
+  changePin: (m) => typeof m.old === 'string' && typeof m.pin === 'string' ? { type: 'changePin', old: m.old, pin: m.pin } : null,
+};
