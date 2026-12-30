@@ -52,6 +52,10 @@ Everyone picks a color for their cars in the lobby. The bar above the board list
 
 The paper can be up to 64 by 40 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, and tracks no car can get around.
 
+## Themes
+
+Each browser picks its own theme with the "Theme" menu. To add one, copy a block in `client/themes.css`, give it a new name, and add that name to the list in `client/theme.ts`.
+
 ## Code
 
 - `shared/` holds the rules, the tracks and the message types. Server and browser run the same rules.

@@ -2,10 +2,11 @@ import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary,
 import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import type { Track } from '../shared/rules/track.ts';
-import { Board, drawTrack, PENS } from './board.ts';
+import { Board, drawTrack, penStyle } from './board.ts';
 import { Connection } from './connection.ts';
 import { el } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
+import { themeSwitch } from './theme.ts';
 
 /** In the address, followed by the id of the track to change, or by "new". */
 const EDITOR = '#draw-';
@@ -223,6 +224,7 @@ function showHome(): void {
   page.replaceChildren(
     el('header', {},
       el('h1', { textContent: 'Race n Chase' }),
+      themeSwitch(),
       el('p', { textContent: 'Your car keeps its speed. Each turn you can only nudge it by one square, so brake before the corner.' })),
     form,
     el('section', { className: 'panel' }, el('h2', { textContent: 'Races on this server' }), raceList, joinForm));
@@ -318,7 +320,8 @@ function showLobby(view: RaceView): void {
       el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
       el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
       local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
-      ...actions),
+      ...actions,
+      themeSwitch()),
     drawTrack(view.track));
 }
 
@@ -327,7 +330,7 @@ function colorPicker(view: RaceView, seat: number): HTMLElement[] {
   if (!yours) return [];
   return [el('div', { className: 'colors', role: 'group', ariaLabel: `Car color for ${name}` }, ...CAR_COLORS.map((c) => {
     const holder = view.seats.find((s, i) => i !== seat && s.color === c && !s.ai);
-    const button = el('button', { type: 'button', className: 'color', style: `background:${PENS[c]}`, disabled: holder !== undefined, title: holder ? `${c}, taken by ${holder.name}` : c, ariaLabel: c });
+    const button = el('button', { type: 'button', className: 'color', style: penStyle(c), disabled: holder !== undefined, title: holder ? `${c}, taken by ${holder.name}` : c, ariaLabel: c });
     button.setAttribute('aria-pressed', String(c === color));
     button.onclick = () => connection.send({ type: 'setColor', seat, color: c });
     return button;
@@ -343,7 +346,7 @@ function removeButton(view: RaceView, seat: number): HTMLElement[] {
 
 function seatLabel(view: RaceView, i: number, ...details: Node[]): HTMLElement {
   return el('div', { className: 'seat' },
-    el('span', { className: 'pen', style: `background:${PENS[view.seats[i]!.color]}`, textContent: String(i + 1) }),
+    el('span', { className: 'pen', style: penStyle(view.seats[i]!.color), textContent: String(i + 1) }),
     el('strong', { textContent: view.seats[i]!.name }),
     ...details);
 }
@@ -419,15 +422,14 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
     const percent = Math.floor(progress * 100);
     const stat = (label: string, value: string): HTMLElement => el('span', { className: 'stat' }, `${label} `, el('b', { textContent: value }));
     const active = isOver(state) ? state.winners.includes(player) : player === state.current;
-    return el('li', { className: active ? 'car-card active' : 'car-card', style: `--pen:${PENS[seat.color]}` },
+    return el('li', { className: active ? 'car-card active' : 'car-card', style: penStyle(seat.color) },
       el('div', { className: 'car-name' },
         el('span', { className: 'place', textContent: `${place}.` }),
         el('span', { className: 'pen', textContent: String(player + 1) }),
-        el('strong', { textContent: seat.name, title: seat.name }),
-        el('span', { className: 'wins', textContent: plural(seat.wins, 'win') })),
+        el('strong', { textContent: seat.name, title: seat.name })),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: seat.connected ? status : `${status}, disconnected` }),
-        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns)), stat('Done', `${percent}%`)),
+        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns)), stat('Done', `${percent}%`), stat('Wins', String(seat.wins))),
       el('div', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${percent}%` })));
   });
   return el('header', { className: 'info' },
@@ -443,8 +445,8 @@ function showRace(view: RaceView): void {
   raceState = state;
   if (board?.code !== view.code) board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
   const myTurn = !isOver(state) && view.seats[state.current]!.yours;
-  const pens = view.seats.map((s) => PENS[s.color]);
-  board.board.render(state, { pens, onPick: myTurn ? pick : null });
+  const colors = view.seats.map((s) => s.color);
+  board.board.render(state, { colors, onPick: myTurn ? pick : null });
 
   const { title, detail } = headline(view, state);
   document.title = myTurn ? `Your turn: ${view.seats[state.current]!.name}` : `Race ${view.code}`;
@@ -461,14 +463,15 @@ function showRace(view: RaceView): void {
   home.onclick = goHome;
   buttons.push(home);
 
-  const pen = pens[isOver(state) ? state.winners[0]! : state.current]!;
+  const color = colors[isOver(state) ? state.winners[0]! : state.current]!;
   const watching = !view.seats.some((s) => s.yours);
   const side = el('aside', { className: 'side' },
-    el('div', { className: 'headline', style: `--pen:${pen}`, role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
+    el('div', { className: 'headline', style: penStyle(color), role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
     !watching && !isOver(state) && movePad(state, myTurn),
     el('div', { className: 'log' }, ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
     el('div', { className: 'buttons' }, ...buttons),
-    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }));
+    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }),
+    themeSwitch());
 
   page.className = 'page race';
   const info = raceInfo(view, state, board.standings);

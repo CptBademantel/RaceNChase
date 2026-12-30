@@ -1,0 +1,109 @@
+/*
+ * One block per theme. A new theme sets every value listed here and is added
+ * to the list in theme.ts. The first block also applies when a browser
+ * remembers a theme that no longer exists.
+ */
+:root,
+[data-theme='neon'] {
+  color-scheme: dark;
+
+  /* Page */
+  --background: #080a17;
+  --text: #eceefc;
+  --muted: #a3a9c9;
+  --panel: #12152a;
+  --rule: #2b3054;
+  --title-glow: 0 0 0.12em #b79cff, 0 0 0.55em #7a45ff;
+
+  /* Controls */
+  --control: #1a1e39;
+  --control-border: #5a6296;
+  --primary: #7040f0;
+  --primary-hover: #8152ff;
+  --primary-glow: 0 0 14px #7040f099;
+  --on-primary: #ffffff;
+  --link: #b9a3ff;
+  --highlight: #ffe14d;
+  --danger: #ff8a96;
+  --danger-soft: #331524;
+  --notice: #eceefc;
+  --on-notice: #12152a;
+  --progress: #2b3054;
+  --card-glow: 14px;
+
+  /* Board */
+  --off-track: #0b0d1c;
+  --track: #141833;
+  --grid: #323a6b;
+  --wall: #dccfff;
+  --wall-glow: drop-shadow(0 0 0.22px #9d6bff) drop-shadow(0 0 0.7px #7a45ff);
+  --arrow: #7f88bd;
+  --line-gap: #141833;
+  --line-mark: #ffffff;
+  --cross: #ffffff;
+  --tool: #1ff0e6;
+  --trail-glow: 0.45px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #45a5ff;
+  --car-red: #ff5263;
+  --car-green: #3dff8b;
+  --car-orange: #ffa224;
+  --car-purple: #b680ff;
+  --car-teal: #1ff0e6;
+  --car-pink: #ff66d8;
+  --car-gray: #cfd6ea;
+  --on-car: #080a17;
+}
+
+[data-theme='paper'] {
+  color-scheme: light;
+
+  /* Page */
+  --background: #eef3f6;
+  --text: #1b2430;
+  --muted: #55616f;
+  --panel: #ffffff;
+  --rule: #c6d2db;
+  --title-glow: none;
+
+  /* Controls */
+  --control: #ffffff;
+  --control-border: #8a98a6;
+  --primary: #1d4fd7;
+  --primary-hover: #173fae;
+  --primary-glow: 0 0 0 transparent;
+  --on-primary: #ffffff;
+  --link: #1d4fd7;
+  --highlight: #f2b705;
+  --danger: #a3121a;
+  --danger-soft: #fdf1f1;
+  --notice: #1b2430;
+  --on-notice: #ffffff;
+  --progress: #dfe8ee;
+  --card-glow: 0px;
+
+  /* Board */
+  --off-track: #dfe8ee;
+  --track: #ffffff;
+  --grid: #b9d3e2;
+  --wall: #1b2430;
+  --wall-glow: none;
+  --arrow: #8a98a6;
+  --line-gap: #ffffff;
+  --line-mark: #1b2430;
+  --cross: #111111;
+  --tool: #1d4fd7;
+  --trail-glow: 0px;
+
+  /* Cars, with the number on them in the last color */
+  --car-blue: #1d4fd7;
+  --car-red: #d0262d;
+  --car-green: #14803c;
+  --car-orange: #b45309;
+  --car-purple: #7c3aed;
+  --car-teal: #0e7490;
+  --car-pink: #be185d;
+  --car-gray: #4b5563;
+  --on-car: #ffffff;
+}

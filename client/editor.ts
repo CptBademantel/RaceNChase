@@ -4,6 +4,7 @@ import type { Track } from '../shared/rules/track.ts';
 import { parseTrack, toTrackFile } from '../shared/tracks/index.ts';
 import { arrowAt, gridPath, path } from './board.ts';
 import { el, svg } from './dom.ts';
+import { themeSwitch } from './theme.ts';
 
 const DRAFT_KEY = 'race-n-chase-drawing';
 const UNDO_STEPS = 200;
@@ -134,7 +135,8 @@ export class Editor {
       el('div', { className: 'field size' },
         el('label', { htmlFor: 'track-width', textContent: 'Width' }), this.#width,
         el('label', { htmlFor: 'track-height', textContent: 'Height' }), this.#height),
-      this.#finish);
+      this.#finish,
+      themeSwitch());
     this.#render();
   }
 
@@ -253,8 +255,8 @@ export class Editor {
     const wall = this.#openWall();
     const from = wall ? this.#drawing[wall].at(-1) : this.#drawing.line[0];
     this.#cursor.replaceChildren(
-      ...(from ? [svg('line', { x1: from.x, y1: from.y, x2: p.x, y2: p.y, class: 'planned', stroke: '#1d4fd7' })] : []),
-      svg('circle', { cx: p.x, cy: p.y, r: 0.4, fill: '#1d4fd7' }));
+      ...(from ? [svg('line', { x1: from.x, y1: from.y, x2: p.x, y2: p.y, class: 'planned' })] : []),
+      svg('circle', { cx: p.x, cy: p.y, r: 0.4, class: 'mark' }));
   }
 
   // ---------- Drawing it all
@@ -285,7 +287,7 @@ export class Editor {
       ...corners(d.outer, d.outerClosed),
       ...corners(d.inner, d.innerClosed),
       ...this.#spots.map((p) => svg('circle', { cx: p.x, cy: p.y, r: 0.22, class: 'spot' })),
-      ...(from && !to ? [svg('circle', { cx: from.x, cy: from.y, r: 0.4, fill: '#1d4fd7' })] : []));
+      ...(from && !to ? [svg('circle', { cx: from.x, cy: from.y, r: 0.4, class: 'mark' })] : []));
 
     const [title, detail] = this.#instructions(wall);
     this.#step.replaceChildren(el('h1', { textContent: title }), el('p', { textContent: detail }));
