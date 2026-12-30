@@ -555,8 +555,8 @@ function showRace(view: RaceView): void {
 }
 
 window.addEventListener('keydown', (event) => {
-  // Keys pressed in the settings menu are not moves.
-  if (event.target instanceof Element && event.target.closest('[popover]')) return;
+  // Keys pressed in the settings menu or the rules are not moves.
+  if (event.target instanceof Element && event.target.closest('[popover], dialog')) return;
   if (editor?.paper.isConnected) {
     const typing = event.target instanceof HTMLInputElement;
     if (!typing && (event.ctrlKey || event.metaKey) && event.key === 'z') {
