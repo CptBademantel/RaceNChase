@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
+import { AiDriver } from './ai-driver.ts';
 import { parseMessage } from './messages.ts';
 import { UserError, type Races } from './races.ts';
 import type { RaceRecord, Store } from './store.ts';
@@ -16,7 +17,7 @@ interface Client {
 const HEARTBEAT = 30_000;
 
 /** Keeps every open browser in step with the races on the server. */
-export function serveLive(http: Server, races: Races, store: Store): { close: () => void } {
+export function serveLive(http: Server, races: Races, store: Store, aiPause: number): { close: () => Promise<void> } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const clients = new Set<Client>();
 
@@ -33,6 +34,12 @@ export function serveLive(http: Server, races: Races, store: Store): { close: ()
   const sendLists = (): void => {
     for (const c of clients) if (c.token && !c.code) send(c, { type: 'races', races: races.list(c.token) });
   };
+  const update = (race: RaceRecord): void => {
+    sendRace(race);
+    sendLists();
+    ai.wake(race);
+  };
+  const ai = new AiDriver(races, aiPause, update);
   /** Shows other players that a device came or went. */
   const refreshPresence = (token: string): void => {
     for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) {
@@ -54,8 +61,7 @@ export function serveLive(http: Server, races: Races, store: Store): { close: ()
 
     const show = (race: RaceRecord): void => {
       client.code = race.code;
-      sendRace(race);
-      sendLists();
+      update(race);
     };
     const goHome = (): void => {
       client.code = null;
@@ -93,6 +99,10 @@ export function serveLive(http: Server, races: Races, store: Store): { close: ()
         }
         return sendLists();
       }
+      case 'addAi':
+        return show(races.addAi(token, code, message.level));
+      case 'removeAi':
+        return show(races.removeAi(token, code, message.seat));
       case 'start':
         return show(races.start(token, code));
       case 'move':
@@ -141,12 +151,13 @@ export function serveLive(http: Server, races: Races, store: Store): { close: ()
   }, HEARTBEAT);
 
   return {
-    close: () => {
+    close: async () => {
       clearInterval(heartbeat);
       const open = [...clients];
       clients.clear();
       for (const client of open) client.socket.terminate();
       wss.close();
+      await ai.close();
     },
   };
 }

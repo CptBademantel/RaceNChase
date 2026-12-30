@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, type RaceSummary, type RaceView, type ServerMessage } from '../shared/protocol.ts';
+import { AI_LEVELS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage } from '../shared/protocol.ts';
 import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { Board, drawTrack, PENS } from './board.ts';
@@ -164,7 +164,7 @@ function showHome(): void {
     el('fieldset', {},
       el('legend', { textContent: 'Players at this screen' }),
       names.element,
-      el('p', { className: 'hint', textContent: 'Others can join from their own device after you create the race.' })),
+      el('p', { className: 'hint', textContent: 'After you create the race, you can add AI opponents, and others can join from their own device.' })),
     el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }));
   form.onsubmit = (event) => {
     event.preventDefault();
@@ -197,6 +197,8 @@ function drawTrackThumb(track: Track): SVGSVGElement {
 
 // ---------- Lobby
 
+let aiLevel: AiLevel = 'medium';
+
 /** Kept while the lobby redraws, so an update from the server does not wipe a half-typed name. */
 let joinForm: { code: string; room: number; element: HTMLElement } | null = null;
 
@@ -221,13 +223,20 @@ function showLobby(view: RaceView): void {
     joinForm = { code: view.code, room, element: form };
   }
   if (joinForm) actions.push(joinForm.element);
+  if (view.youHost && room > 0) {
+    const level = el('select', { ariaLabel: 'AI strength' }, ...AI_LEVELS.map((l) => el('option', { value: l, textContent: l[0]!.toUpperCase() + l.slice(1), selected: l === aiLevel })));
+    level.onchange = () => (aiLevel = AI_LEVELS.find((l) => l === level.value) ?? aiLevel);
+    const add = el('button', { type: 'button', textContent: 'Add AI opponent' });
+    add.onclick = () => connection.send({ type: 'addAi', level: aiLevel });
+    actions.push(el('div', { className: 'field' }, level, add));
+  }
   if (view.youHost) {
     const start = el('button', { type: 'button', className: 'primary', textContent: 'Start race', disabled: view.seats.length < MIN_PLAYERS });
     start.onclick = () => connection.send({ type: 'start' });
     actions.push(start);
-    if (view.seats.length < MIN_PLAYERS) actions.push(el('p', { className: 'hint', textContent: 'One more player is needed to start.' }));
+    if (view.seats.length < MIN_PLAYERS) actions.push(el('p', { className: 'hint', textContent: 'Add an AI opponent or wait for another player to start.' }));
   } else if (joined) {
-    actions.push(el('p', { className: 'hint', textContent: `Waiting for ${view.seats[0]!.name} to start the race.` }));
+    actions.push(el('p', { className: 'hint', textContent: `Waiting for ${view.seats.find((s) => !s.ai)!.name} to start the race.` }));
   }
   const back = el('button', { type: 'button', className: 'quiet', textContent: joined ? 'Leave race' : 'Back' });
   back.onclick = () => (joined ? connection.send({ type: 'leave' }) : goHome());
@@ -239,11 +248,18 @@ function showLobby(view: RaceView): void {
     el('section', { className: 'panel' },
       el('h1', { textContent: `Race ${view.code}` }),
       el('p', { textContent: `${view.track.name}, ${plural(view.laps, 'lap')}` }),
-      el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' })))),
+      el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i)))),
       el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
       local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
       ...actions),
     drawTrack(view.track));
+}
+
+function removeButton(view: RaceView, seat: number): HTMLElement[] {
+  if (!view.youHost || !view.seats[seat]!.ai) return [];
+  const button = el('button', { type: 'button', className: 'quiet remove', textContent: 'Remove', ariaLabel: `Remove ${view.seats[seat]!.name}` });
+  button.onclick = () => connection.send({ type: 'removeAi', seat });
+  return [button];
 }
 
 function seatLabel(view: RaceView, i: number, ...details: Node[]): HTMLElement {
@@ -279,6 +295,7 @@ function headline(view: RaceView, state: RaceState): { title: string; detail: st
   const seat = view.seats[state.current]!;
   const finishing = state.cars.some((c) => c.finishedPast !== null);
   const lastRound = finishing ? ' Last round: the car farthest past the line wins.' : '';
+  if (seat.ai) return { title: `${seat.name} is thinking`, detail: `The computer moves in a moment.${lastRound}` };
   if (!seat.yours) {
     const away = seat.connected ? '' : ' They are disconnected right now.';
     return { title: `${seat.name} is choosing`, detail: `Waiting for their move.${away}${lastRound}` };

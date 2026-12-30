@@ -1,4 +1,4 @@
-import type { ClientMessage } from '../shared/protocol.ts';
+import { AI_LEVELS, type ClientMessage } from '../shared/protocol.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
@@ -28,6 +28,12 @@ export function parseMessage(text: string): ClientMessage | null {
       return typeof m.turn === 'number' && isObject(m.accel) && isStep(m.accel.x) && isStep(m.accel.y)
         ? { type: 'move', turn: m.turn, accel: { x: m.accel.x, y: m.accel.y } }
         : null;
+    case 'addAi': {
+      const level = AI_LEVELS.find((l) => l === m.level);
+      return level ? { type: 'addAi', level } : null;
+    }
+    case 'removeAi':
+      return typeof m.seat === 'number' ? { type: 'removeAi', seat: m.seat } : null;
     case 'undo':
       return typeof m.turn === 'number' ? { type: 'undo', turn: m.turn } : null;
     case 'close':
