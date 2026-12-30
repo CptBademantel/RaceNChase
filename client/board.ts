@@ -1,10 +1,14 @@
+import type { CarColor } from '../shared/protocol.ts';
 import type { Point, Polygon } from '../shared/rules/geometry.ts';
 import { isOver, moveOptions, type Accel, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { svg } from './dom.ts';
 
-/** Pen colors, by seat. The names double as a label for players who cannot tell the colors apart. */
-export const PENS = ['#1d4fd7', '#d0262d', '#14803c', '#b45309'] as const;
+/** The pen for each car color. All are dark enough for the white number on the car. */
+export const PENS: Record<CarColor, string> = {
+  blue: '#1d4fd7', red: '#d0262d', green: '#14803c', orange: '#b45309',
+  purple: '#7c3aed', teal: '#0e7490', pink: '#be185d', gray: '#4b5563',
+};
 
 export const path = (polygon: Polygon): string => `M${polygon.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
 
@@ -42,6 +46,8 @@ export function drawTrack(track: Track): SVGSVGElement {
 }
 
 export interface BoardMoves {
+  /** The pen of each car, by seat. */
+  readonly pens: readonly string[];
   /** Called when the player picks a destination. Null while it is not this device's turn. */
   readonly onPick: ((accel: Accel) => void) | null;
 }
@@ -57,16 +63,16 @@ export class Board {
     this.element.append(this.#layer);
   }
 
-  render(state: RaceState, { onPick }: BoardMoves): void {
+  render(state: RaceState, { pens, onPick }: BoardMoves): void {
     this.#preview.replaceChildren();
     this.#layer.replaceChildren(
-      ...state.cars.map((car, i) => this.#trail(car.path, PENS[i]!)),
+      ...state.cars.map((car, i) => this.#trail(car.path, pens[i]!)),
       this.#preview,
-      ...state.cars.map((car, i) => this.#car(car.pos, i, i === state.current && !isOver(state))),
+      ...state.cars.map((car, i) => this.#car(car.pos, i, pens[i]!, i === state.current && !isOver(state))),
     );
     if (!onPick) return;
     const car = state.cars[state.current]!;
-    const pen = PENS[state.current]!;
+    const pen = pens[state.current]!;
     this.#layer.append(...moveOptions(state).map((option) => this.#option(option, car.pos, pen, onPick)));
   }
 
@@ -89,12 +95,12 @@ export class Board {
     return group;
   }
 
-  #car(pos: Point, player: number, active: boolean): SVGElement {
+  #car(pos: Point, player: number, pen: string, active: boolean): SVGElement {
     const group = svg('g', { transform: `translate(${pos.x} ${pos.y})`, class: 'car' });
-    if (active) group.append(svg('circle', { r: 0.72, class: 'halo', stroke: PENS[player]! }));
+    if (active) group.append(svg('circle', { r: 0.72, class: 'halo', stroke: pen }));
     const label = svg('text', { y: 0.24 });
     label.textContent = String(player + 1);
-    group.append(svg('circle', { r: 0.44, fill: PENS[player]! }), label);
+    group.append(svg('circle', { r: 0.44, fill: pen }), label);
     return group;
   }
 

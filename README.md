@@ -42,6 +42,10 @@ There are no accounts: anyone who can reach the server can create, join and watc
 - Crossing the line backwards takes a lap away.
 - When a car finishes, the round is played out. The car farthest past the line wins.
 
+## Colors and scores
+
+Everyone picks a color for their cars in the lobby. The bar above the board lists the cars in running order, with lap, speed, turns, how much of the race is done, and wins. Wins add up over rematches, and a draw counts for everyone in it.
+
 ## Tracks
 
 "Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. Saved tracks are on the server, so everyone can race on them, but only the browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.

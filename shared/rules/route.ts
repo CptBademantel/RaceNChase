@@ -1,4 +1,4 @@
-import { leavesTrackAt, type Point } from './geometry.ts';
+import { isOnSegment, leavesTrackAt, type Point } from './geometry.ts';
 import { lineCrossing, type Track } from './track.ts';
 
 const NEIGHBOURS: readonly Point[] = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ x, y }))).filter((n) => n.x !== 0 || n.y !== 0);
@@ -38,4 +38,11 @@ export function stepsToLine(track: Track): number[] {
     edge = next;
   }
   return steps;
+}
+
+/** The fewest single steps for one whole lap, given the result of `stepsToLine`. */
+export function lapSteps(track: Track, steps: readonly number[]): number {
+  // Only points between the walls count: the line's extension can cut the far side of the track.
+  const onLine = steps.filter((_, i) => isOnSegment({ x: i % (track.width + 1), y: Math.floor(i / (track.width + 1)) }, ...track.line));
+  return Math.min(...onLine.filter((count) => count > 1));
 }
