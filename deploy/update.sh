@@ -15,7 +15,7 @@ main() {
   say 'Looking for the new version'
   git fetch --quiet --tags origin
   if [ $# -gt 0 ]; then
-    [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'The tag of a release must look like v1.2.0.'
+    [[ $1 =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'The tag of a release must look like 1.2.0 or v1.2.0.'
     target=refs/tags/$1
     git rev-parse --quiet --verify "$target^{commit}" > /dev/null || fail "There is no release $1."
     # Going back is refused, since an older version may not know what a newer one has saved.

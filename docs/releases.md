@@ -1,11 +1,11 @@
 # Releases
 
-The version of the game is the tag of its release on GitHub, such as `v1.2.0`. The settings menu shows it. A copy with changes since the last release shows how many, as in `1.2.0-5-g3f2a1bc`.
+The version of the game is the tag of its release on GitHub, such as `1.2.0`. The settings menu shows it. A copy with changes since the last release shows how many, as in `1.2.0-5-g3f2a1bc`.
 
 ## Make a release
 
 1. On GitHub, open **Releases** and choose **Draft a new release**.
-2. Create a new tag on `master` that looks like `v1.2.0`. Raise the last number for fixes, the middle one for new features, and the first one for big changes.
+2. Create a new tag on `master` that looks like `1.2.0`. A `v` in front is fine too. Raise the last number for fixes, the middle one for new features, and the first one for big changes.
 3. Choose **Generate release notes** to list what was merged, then **Publish release**.
 
 GitHub then waits for the checks on `master`, and installs the release on the server. Nothing else changes the server: not a merge, a draft or a pre-release. Progress is under **Actions**, in the **Deploy** workflow. The steps are in `.github/workflows/deploy.yml`.
