@@ -5,6 +5,7 @@ import { codeInAddress } from './address.ts';
 import { account, connect, notice, page, showNotice, state } from './app.ts';
 import { showEditor, trackSaved } from './editor-page.ts';
 import { showGate } from './gate.ts';
+import { updateGarage } from './garage.ts';
 import { siteHeader } from './header.ts';
 import { askForBestRuns, showBestRuns } from './home/best-runs.ts';
 import { choice } from './home/choice.ts';
@@ -42,12 +43,14 @@ function receive(message: ServerMessage): void {
       state.locked = true;
       state.tracks = [];
       account.update(null);
+      updateGarage(null);
       restoreSettings(null, true);
       return showGate();
     case 'welcome':
       state.locked = false;
       state.tracks = message.tracks;
       account.update(message.me);
+      updateGarage(message.me);
       restoreSettings(message.me, true);
       unlockChat();
       return followAddress();
@@ -56,6 +59,7 @@ function receive(message: ServerMessage): void {
     case 'me': {
       const before = account.me?.name;
       account.update(message.me);
+      updateGarage(message.me);
       restoreSettings(message.me, false);
       if (linkInAddress() && message.me) followAddress();
       else if (state.race?.status === 'lobby') showLobby(state.race);

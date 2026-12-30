@@ -74,6 +74,10 @@ export class TournamentTable {
     return (await this.#query('SELECT data FROM tournaments ORDER BY updated_at DESC LIMIT $1', [limit])).map((row) => row.data as TournamentRecord);
   }
 
+  async finished(): Promise<TournamentRecord[]> {
+    return (await this.#query("SELECT data FROM tournaments WHERE status = 'over'")).map((row) => row.data as TournamentRecord);
+  }
+
   async delete(code: string): Promise<void> {
     await this.#query('DELETE FROM tournaments WHERE code = $1', [code]);
   }

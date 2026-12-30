@@ -7,6 +7,7 @@ import { account, page, send, state } from '../app.ts';
 import { drawTrack, penStyle } from '../board.ts';
 import { timeDetail, timeName } from '../clock.ts';
 import { el, plural } from '../dom.ts';
+import { carBadge, garageButton } from '../garage.ts';
 import { goHome } from '../navigation.ts';
 import { zonesText } from '../zones.ts';
 import { showWithChat } from '../race/chat.ts';
@@ -68,7 +69,7 @@ function colorPicker(view: RaceView, seat: number): HTMLElement[] {
     button.setAttribute('aria-pressed', String(c === color));
     button.onclick = () => send({ type: 'setColor', seat, color: c });
     return button;
-  }))];
+  }), view.seats[seat]!.account && garageButton('Change car'))];
 }
 
 function removeButton(view: RaceView, seat: number): HTMLElement[] {
@@ -80,7 +81,7 @@ function removeButton(view: RaceView, seat: number): HTMLElement[] {
 
 function seatLabel(view: RaceView, i: number, ...details: (Node | null)[]): HTMLElement {
   return el('div', { className: 'seat' },
-    el('span', { className: 'pen', style: penStyle(view.seats[i]!.color), textContent: String(i + 1) }),
+    carBadge(view.seats[i]!.look, view.seats[i]!.color, i + 1),
     el('strong', { textContent: view.seats[i]!.name }),
     ...details);
 }

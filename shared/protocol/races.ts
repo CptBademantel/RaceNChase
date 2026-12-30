@@ -1,3 +1,4 @@
+import type { Look } from '../garage.ts';
 import type { Accel } from '../rules/race.ts';
 import type { Rating } from '../rules/rating.ts';
 import type { Run } from '../rules/run.ts';
@@ -22,6 +23,8 @@ export interface SeatView {
   /** The strength of a computer player, or null for a person. */
   readonly ai: AiLevel | null;
   readonly color: CarColor;
+  /** The car and trail that the player's account has chosen. Everyone else drives the plain ones. */
+  readonly look: Look;
   /** Races won since the lobby, this one included once it is over. A draw counts for everyone in it. */
   readonly wins: number;
   /** The move this device has planned for its next turn. Always null for seats of other devices. */
@@ -72,6 +75,8 @@ export interface RaceView {
   readonly ghost: { readonly name: string; readonly run: Run } | null;
   /** Cars that finished with a new best run, with the turns of the old one or null when it is the first. */
   readonly bests: readonly { readonly seat: number; readonly turns: number; readonly before: number | null }[];
+  /** The names of the cars and trails that players have unlocked with this race. */
+  readonly unlocks: readonly { readonly seat: number; readonly names: readonly string[] }[];
   /** Every choice so far. The browser rebuilds the race from it with the shared rules. */
   readonly moves: readonly Accel[];
   /** The version of the rules on the server. A page that is still open from before an update may have older ones. */

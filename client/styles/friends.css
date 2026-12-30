@@ -1,6 +1,6 @@
 /* The friends are next to the form for a new race, above the open races. On a narrow screen they come first. */
-.home { grid-template-rows: auto auto 1fr; }
-.home > form { grid-area: 2 / 1 / span 2; }
+.home { grid-template-rows: auto auto auto 1fr; }
+.home > form { grid-area: 2 / 1 / span 3; }
 .friends-title { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
 .friend-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .friend-rows:empty { display: none; }

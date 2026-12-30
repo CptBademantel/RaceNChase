@@ -105,6 +105,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 | [Time](docs/time.md) | Time limits, clocks and planning ahead |
 | [Accounts, friends and ratings](docs/accounts.md) | PINs, admins, invites and rated races |
 | [Best runs](docs/best-runs.md) | Racing against ghosts |
+| [Garage](docs/garage.md) | Cars and trails to unlock |
 | [Tournaments](docs/tournaments.md) | Championship and knockout |
 | [Watching](docs/watching.md) | Who can watch a race |
 | [Chat](docs/chat.md) | Talking at a race |

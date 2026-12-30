@@ -9,7 +9,7 @@ import { stateOf } from './state.ts';
 export function nextRace(race: RaceRecord): RaceRecord {
   const { winners } = stateOf(race);
   const seats = race.seats.map(({ out: _, missed: __, ...s }, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) })).filter((s) => s.owner !== DELETED);
-  const { results: _, bests: __, walkover: ___, clock: ____, ...rest } = race;
+  const { results: _, bests: __, unlocks: ___, walkover: ____, clock: _____, ...rest } = race;
   return { ...rest, seats, moves: [], rematches: (race.rematches ?? 0) + 1 };
 }
 

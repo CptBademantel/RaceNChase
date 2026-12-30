@@ -2,6 +2,7 @@ import type { AccountNews, AccountRequest, LoginRequest } from './protocol/accou
 import type { AdminNews, AdminRequest } from './protocol/admin.ts';
 import type { ChatNews, ChatRequest } from './protocol/chat.ts';
 import type { FriendRequest } from './protocol/friends.ts';
+import type { GarageRequest } from './protocol/garage.ts';
 import type { RaceNews, RaceRequest } from './protocol/races.ts';
 import type { RunNews, RunRequest } from './protocol/runs.ts';
 import type { TournamentNews, TournamentRequest } from './protocol/tournaments.ts';
@@ -14,6 +15,7 @@ export * from './protocol/accounts.ts';
 export * from './protocol/admin.ts';
 export * from './protocol/chat.ts';
 export * from './protocol/friends.ts';
+export * from './protocol/garage.ts';
 export * from './protocol/races.ts';
 export * from './protocol/runs.ts';
 export * from './protocol/tournaments.ts';
@@ -26,6 +28,7 @@ export type ClientMessage =
   | AdminRequest
   | ChatRequest
   | FriendRequest
+  | GarageRequest
   | RaceRequest
   | RunRequest
   | TournamentRequest

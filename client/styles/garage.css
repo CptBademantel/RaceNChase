@@ -1,0 +1,37 @@
+/* Cars are drawn in shades of their pen. The dark parts still stand out from the track in every theme. */
+.car-drawing path { stroke: var(--track); stroke-width: 0.04; stroke-linejoin: round; }
+.car-dark { fill: color-mix(in srgb, var(--pen) 60%, var(--track)); }
+.car-glass { fill: var(--on-car); }
+.car-light { fill: var(--highlight); }
+.trail-tire { stroke-width: 0.1; }
+.trail-thin { stroke-width: 0.1; }
+.trail-wide { stroke-width: 0.5; opacity: 0.35; }
+.trail-bolt { fill: none; stroke-width: 0.12; stroke-linejoin: round; }
+.trail-check { stroke-width: 0.16; stroke-linecap: butt; stroke-dasharray: 0.22 0.22; }
+.trail-check-other { stroke-dashoffset: 0.22; }
+
+.garage { width: min(46rem, calc(100vw - 1.5rem)); max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem); padding: 0; background: var(--panel); color: var(--text); border: 1px solid var(--control-border); border-radius: var(--radius); }
+.garage[open] { display: flex; flex-direction: column; }
+.garage::backdrop { background: var(--background); opacity: 0.75; }
+.garage-top { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--rule); }
+.garage-body { overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.garage-body > button { justify-self: start; }
+.garage-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100% / 2 - 0.4rem), 1fr)); gap: 0.75rem; }
+.garage-item { position: relative; display: grid; grid-template-rows: auto 1fr; overflow: hidden; cursor: pointer; border: 2px solid var(--rule); border-radius: var(--radius); }
+.garage-item input { position: absolute; opacity: 0; }
+.garage-item svg { display: block; width: 100%; background: var(--track); }
+.garage-item:hover { border-color: var(--control-border); }
+.garage-item:has(:checked) { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.garage-item:has(:focus-visible) { outline: 3px solid var(--highlight); outline-offset: 3px; }
+.garage-item.locked { cursor: default; border-style: dashed; }
+.garage-item.locked:hover { border-color: var(--rule); }
+.garage-item.locked svg { opacity: 0.55; }
+.garage-text { display: grid; align-content: start; gap: 0.3rem; padding: 0.5rem 0.6rem; }
+.garage-text strong { font: 700 0.9rem/1.2 var(--title-font); }
+.garage-item .progress { width: 100%; }
+.garage-item .progress div { background: var(--primary); }
+
+.garage-panel { display: flex; align-items: center; gap: 1rem; }
+.garage-panel > div { flex: 1; min-width: 0; display: grid; gap: 0.3rem; }
+.garage-panel svg { flex: none; width: 6rem; border-radius: var(--radius-small); background: var(--track); }
+.car-badge { flex: none; width: 2.4rem; border-radius: var(--radius-small); background: var(--track); }

@@ -7,6 +7,7 @@ import { LOGIN_TABLES, LoginTable } from './store/logins.ts';
 import { INVITE_TABLES, InviteTable } from './store/invites.ts';
 import { RATING_TABLES, RatingTable } from './store/ratings.ts';
 import { FRIEND_TABLES, FriendTable } from './store/friends.ts';
+import { GARAGE_TABLES, GarageTable } from './store/garage.ts';
 import { RUN_TABLES, RunTable } from './store/runs.ts';
 import { CHAT_TABLES, ChatTable } from './store/chat.ts';
 import { bringUpToDate } from './store/steps.ts';
@@ -19,6 +20,7 @@ export * from './store/races.ts';
 export type * from './store/tournaments.ts';
 export type * from './store/accounts.ts';
 export type * from './store/invites.ts';
+export type * from './store/garage.ts';
 export type * from './store/runs.ts';
 
 /** The tables of each feature. Those of accounts come before the ones that refer to them. */
@@ -31,6 +33,7 @@ const TABLES = [
   ...INVITE_TABLES,
   ...RATING_TABLES,
   ...FRIEND_TABLES,
+  ...GARAGE_TABLES,
   ...RUN_TABLES,
   ...CHAT_TABLES,
   ...IMPORT_TABLES,
@@ -48,6 +51,7 @@ export class Store {
   readonly invites: InviteTable;
   readonly ratings: RatingTable;
   readonly friends: FriendTable;
+  readonly garage: GarageTable;
   readonly runs: RunTable;
   readonly chat: ChatTable;
   readonly imports: ImportTable;
@@ -64,6 +68,7 @@ export class Store {
     this.invites = new InviteTable(query);
     this.ratings = new RatingTable(query);
     this.friends = new FriendTable(query);
+    this.garage = new GarageTable(query);
     this.runs = new RunTable(query);
     this.chat = new ChatTable(query);
     this.imports = new ImportTable(query);

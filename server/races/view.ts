@@ -1,4 +1,5 @@
 import type { RaceSummary, RaceView } from '../../shared/protocol.ts';
+import { PLAIN } from '../../shared/garage.ts';
 import type { Rating } from '../../shared/rules/rating.ts';
 import { RULES_VERSION } from '../../shared/rules/version.ts';
 import type { RaceRecord, Store } from '../store.ts';
@@ -17,6 +18,8 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
   const ratings = await store.ratings.of(accounts);
   const ratingNow = (account: number | undefined): Rating | null =>
     mode !== 'none' && account !== undefined ? (ratings[accounts.indexOf(account)]?.[mode] ?? null) : null;
+  const drivers = race.seats.flatMap((s) => s.account ?? []);
+  const looks = await store.garage.looks(drivers);
   return {
     code: race.code,
     status: race.status,
@@ -33,6 +36,7 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
       connected: s.owner === null || isConnected(s.owner),
       ai: s.ai ?? null,
       color: colorOf(race.seats, i),
+      look: looks[drivers.indexOf(s.account ?? NaN)] ?? PLAIN,
       wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0),
       premove: s.owner === token ? (s.premove?.accel ?? null) : null,
       premoveLost: s.owner === token && s.premoveLost === true,
@@ -46,6 +50,7 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
     firstStart: firstStartOf(race),
     ghost: race.ghost ? { name: race.ghost.name, run: race.ghost.run } : null,
     bests: race.bests ?? [],
+    unlocks: race.unlocks ?? [],
     moves: race.moves,
     rules: RULES_VERSION,
     youHost: !race.tournament && hostOf(race) === token,

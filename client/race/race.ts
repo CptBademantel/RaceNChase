@@ -43,7 +43,7 @@ export function showRace(view: RaceView): void {
   const myTurn = !isOver(state) && view.waiting === null && view.seats[state.current]!.yours;
   const colors = view.seats.map((s) => s.color);
   const mover = moverOf(view, state);
-  board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, ghost, follow: carToFollow(view, state) });
+  board.render(state, { colors, looks: view.seats.map((s) => s.look), mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, ghost, follow: carToFollow(view, state) });
   clocks.reset(view);
 
   const { title, detail } = headline(view, state);

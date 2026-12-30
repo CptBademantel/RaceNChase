@@ -73,7 +73,7 @@ describe('deleting an account', () => {
     await ben.until(() => expect(ben.last('me')?.me?.friends).toEqual([]));
     await ben.until(() => expect(ben.last('race')?.race).toMatchObject({ code, status: 'over', walkover: [0], seats: [{ name: 'Ben' }, { name: 'Deleted player', out: true }] }));
     expect(await store.races.find(alone)).toBeNull();
-    for (const table of ['accounts', 'logins', 'known_devices', 'friends', 'ratings', 'invites', 'runs', 'races', 'tournaments', 'tracks']) {
+    for (const table of ['accounts', 'logins', 'known_devices', 'friends', 'ratings', 'invites', 'runs', 'looks', 'deeds', 'races', 'tournaments', 'tracks']) {
       expect(JSON.stringify(await database.query(`SELECT * FROM ${table}`)), table).not.toMatch(/"Ana"|account:1\b/);
     }
     // The name is free again, and a new account has nothing to do with the old one.

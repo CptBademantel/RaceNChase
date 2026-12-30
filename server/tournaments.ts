@@ -7,6 +7,7 @@ import {
 } from '../shared/rules/tournament.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
+import { countCup } from './garage.ts';
 import type { Races } from './races.ts';
 import { aiName } from './races/ai-names.ts';
 import { levelsOf, type AiAhead } from './races/ai.ts';
@@ -298,10 +299,12 @@ export class Tournaments {
   }
 
   /** Works out whether the round and the tournament go on, and saves. */
-  #settle(t: TournamentRecord): Promise<TournamentRecord> {
+  async #settle(t: TournamentRecord): Promise<TournamentRecord> {
     const isDecided = t.format === 'knockout' ? t.rounds.at(-1)!.length === 1 : t.rounds.length >= t.tracks.length || this.#stillIn(t).length < 2;
     const status = openRaces(t).length > 0 ? 'racing' : isDecided || hostOf(t) === null ? 'over' : 'break';
-    return this.#save({ ...t, status });
+    const saved = await this.#save({ ...t, status });
+    await countCup(this.#store, saved);
+    return saved;
   }
 
   async #save(t: TournamentRecord): Promise<TournamentRecord> {
