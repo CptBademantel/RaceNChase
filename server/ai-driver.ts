@@ -46,7 +46,7 @@ export class AiDriver {
 
   async #play(code: string, turn: AiTurn, position: string): Promise<void> {
     try {
-      const [accel] = await Promise.all([this.#ask(turn), wait(this.#pause)]);
+      const [accel] = await Promise.all([this.#ask(turn), wait(turn.withPeople ? this.#pause : 0)]);
       await this.#inTurn(async () => {
         // An undo or a rematch in the meantime makes this answer worthless.
         if (this.#closed || this.#thinking.get(code) !== position) return;
