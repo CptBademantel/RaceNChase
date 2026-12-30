@@ -42,6 +42,12 @@ There are no accounts: anyone who can reach the server can create, join and watc
 - Crossing the line backwards takes a lap away.
 - When a car finishes, the round is played out. The car farthest past the line wins.
 
+## Tracks
+
+"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. Saved tracks are on the server, so everyone can race on them, but only the browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
+
+The paper can be up to 64 by 40 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, and tracks no car can get around.
+
 ## Code
 
 - `shared/` holds the rules, the tracks and the message types. Server and browser run the same rules.

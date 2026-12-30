@@ -3,8 +3,10 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import { AiDriver } from './ai-driver.ts';
 import { parseMessage } from './messages.ts';
-import { UserError, type Races } from './races.ts';
+import { UserError } from './errors.ts';
+import type { Races } from './races.ts';
 import type { RaceRecord, Store } from './store.ts';
+import type { Tracks } from './tracks.ts';
 
 interface Client {
   readonly socket: WebSocket;
@@ -17,7 +19,7 @@ interface Client {
 const HEARTBEAT = 30_000;
 
 /** Keeps every open browser in step with the races on the server. */
-export function serveLive(http: Server, races: Races, store: Store, aiPause: number): { close: () => Promise<void> } {
+export function serveLive(http: Server, races: Races, tracks: Tracks, store: Store, aiPause: number): { close: () => Promise<void> } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const clients = new Set<Client>();
 
@@ -33,6 +35,9 @@ export function serveLive(http: Server, races: Races, store: Store, aiPause: num
   };
   const sendLists = (): void => {
     for (const c of clients) if (c.token && !c.code) send(c, { type: 'races', races: races.list(c.token) });
+  };
+  const sendTracks = (): void => {
+    for (const c of clients) if (c.token) send(c, { type: 'tracks', tracks: tracks.list(c.token) });
   };
   const update = (race: RaceRecord): void => {
     sendRace(race);
@@ -51,7 +56,7 @@ export function serveLive(http: Server, races: Races, store: Store, aiPause: num
   const handle = (client: Client, message: ClientMessage): void => {
     if (message.type === 'hello') {
       client.token = message.token;
-      send(client, { type: 'welcome', tracks: store.tracks() });
+      send(client, { type: 'welcome', tracks: tracks.list(message.token) });
       send(client, { type: 'races', races: races.list(message.token) });
       refreshPresence(message.token);
       return;
@@ -83,6 +88,14 @@ export function serveLive(http: Server, races: Races, store: Store, aiPause: num
         }
       case 'close':
         return goHome();
+      case 'saveTrack': {
+        const { id } = tracks.save(token, message.id, message.draft);
+        sendTracks();
+        return send(client, { type: 'trackSaved', id });
+      }
+      case 'deleteTrack':
+        tracks.delete(token, message.id);
+        return sendTracks();
     }
 
     const { code } = client;

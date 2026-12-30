@@ -3,11 +3,9 @@ import { MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView } from '
 import {
   isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, playMove, replay, startRace, type Accel, type RaceConfig, type RaceState,
 } from '../shared/rules/race.ts';
-import { builtInTracks } from '../shared/tracks/index.ts';
+import { UserError } from './errors.ts';
 import type { RaceRecord, Seat, Store } from './store.ts';
-
-/** A refusal that is safe and useful to show to the player. */
-export class UserError extends Error {}
+import type { Tracks } from './tracks.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const LISTED_RACES = 30;
@@ -57,10 +55,11 @@ function toSeats(names: readonly string[], owner: string): Seat[] {
 /** All race actions. Every one checks who is asking and saves the result. */
 export class Races {
   readonly #store: Store;
+  readonly #tracks: Tracks;
 
-  constructor(store: Store) {
+  constructor(store: Store, tracks: Tracks) {
     this.#store = store;
-    builtInTracks.forEach((track, i) => store.saveTrack(track, i));
+    this.#tracks = tracks;
   }
 
   get(code: string): RaceRecord {
@@ -70,8 +69,7 @@ export class Races {
   }
 
   create(token: string, trackId: string, laps: number, names: readonly string[]): RaceRecord {
-    const track = this.#store.tracks().find((t) => t.id === trackId);
-    if (!track) throw new UserError('That track does not exist.');
+    const track = this.#tracks.get(trackId);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
     const seats = toSeats(names, token);

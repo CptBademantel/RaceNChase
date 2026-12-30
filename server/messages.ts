@@ -1,8 +1,30 @@
 import { AI_LEVELS, type ClientMessage } from '../shared/protocol.ts';
+import { TRACK_LIMITS, type TrackDraft } from '../shared/rules/draft.ts';
+import type { Point } from '../shared/rules/geometry.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
 const isStep = (v: unknown): v is -1 | 0 | 1 => v === -1 || v === 0 || v === 1;
+
+const toPoint = (v: unknown): Point | null =>
+  isObject(v) && Number.isInteger(v.x) && Number.isInteger(v.y) ? { x: v.x as number, y: v.y as number } : null;
+
+function toPoints(v: unknown): Point[] | null {
+  if (!Array.isArray(v) || v.length > TRACK_LIMITS.corners) return null;
+  const points = v.map(toPoint).filter((p) => p !== null);
+  return points.length === v.length ? points : null;
+}
+
+/** Checks only the form. Whether the drawing makes a track is up to the draft rules. */
+function toDraft(v: unknown): TrackDraft | null {
+  if (!isObject(v) || typeof v.name !== 'string' || typeof v.width !== 'number' || typeof v.height !== 'number') return null;
+  const outer = toPoints(v.outer);
+  const inner = toPoints(v.inner);
+  const [from, to, ...rest] = toPoints(v.line) ?? [];
+  const forward = toPoint(v.forward);
+  if (!outer || !inner || !from || !to || rest.length > 0 || !forward) return null;
+  return { name: v.name, width: v.width, height: v.height, outer, inner, line: [from, to], forward };
+}
 
 /** Checks a message from a browser. Returns null for anything that is not exactly what the game sends. */
 export function parseMessage(text: string): ClientMessage | null {
@@ -34,6 +56,12 @@ export function parseMessage(text: string): ClientMessage | null {
     }
     case 'removeAi':
       return typeof m.seat === 'number' ? { type: 'removeAi', seat: m.seat } : null;
+    case 'saveTrack': {
+      const draft = toDraft(m.draft);
+      return draft && (m.id === null || typeof m.id === 'string') ? { type: 'saveTrack', id: m.id, draft } : null;
+    }
+    case 'deleteTrack':
+      return typeof m.id === 'string' ? { type: 'deleteTrack', id: m.id } : null;
     case 'undo':
       return typeof m.turn === 'number' ? { type: 'undo', turn: m.turn } : null;
     case 'close':

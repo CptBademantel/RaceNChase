@@ -1,0 +1,41 @@
+import { leavesTrackAt, type Point } from './geometry.ts';
+import { lineCrossing, type Track } from './track.ts';
+
+const NEIGHBOURS: readonly Point[] = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ x, y }))).filter((n) => n.x !== 0 || n.y !== 0);
+
+export const pointIndex = (track: Track, p: Point): number => p.y * (track.width + 1) + p.x;
+
+/**
+ * For every grid point, by `pointIndex`, the fewest single steps that take a
+ * car forwards over the line, or Infinity when it cannot get there. A car can
+ * always drive one step at a time, so a finite number means a real route.
+ */
+export function stepsToLine(track: Track): number[] {
+  const { width, height, outer, inner } = track;
+  const steps = new Array<number>((width + 1) * (height + 1)).fill(Infinity);
+  /** Points one clear step before p, with the way that step crosses the line. */
+  const before = (p: Point): { from: Point; crossing: -1 | 0 | 1 }[] =>
+    NEIGHBOURS.map((n) => ({ x: p.x + n.x, y: p.y + n.y }))
+      .filter((n) => n.x >= 0 && n.y >= 0 && n.x <= width && n.y <= height && leavesTrackAt(n, p, outer, inner) === null)
+      .map((from) => ({ from, crossing: lineCrossing(track, from, p) }));
+
+  let edge: Point[] = [];
+  const reach = (from: Point, count: number, next: Point[]): void => {
+    if (steps[pointIndex(track, from)] !== Infinity) return;
+    steps[pointIndex(track, from)] = count;
+    next.push(from);
+  };
+  // The last step always ends close to the line, so only look there.
+  const [s, e] = track.line;
+  for (let x = Math.max(0, Math.min(s.x, e.x) - 1); x <= Math.min(width, Math.max(s.x, e.x) + 1); x++) {
+    for (let y = Math.max(0, Math.min(s.y, e.y) - 1); y <= Math.min(height, Math.max(s.y, e.y) + 1); y++) {
+      for (const { from, crossing } of before({ x, y })) if (crossing === 1) reach(from, 1, edge);
+    }
+  }
+  for (let count = 2; edge.length > 0; count++) {
+    const next: Point[] = [];
+    for (const p of edge) for (const { from, crossing } of before(p)) if (crossing === 0) reach(from, count, next);
+    edge = next;
+  }
+  return steps;
+}

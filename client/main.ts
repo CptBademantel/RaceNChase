@@ -1,10 +1,13 @@
-import { AI_LEVELS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage } from '../shared/protocol.ts';
+import { AI_LEVELS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage, type TrackView } from '../shared/protocol.ts';
 import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { Board, drawTrack, PENS } from './board.ts';
 import { Connection } from './connection.ts';
 import { el } from './dom.ts';
+import { Editor, forgetDrawing } from './editor.ts';
 
+/** In the address, followed by the id of the track to change, or by "new". */
+const EDITOR = '#draw-';
 const NAMES_KEY = 'race-n-chase-names';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -12,14 +15,18 @@ const notice = el('div', { className: 'notice', role: 'status' });
 const page = el('div', { className: 'page' });
 app.append(notice, page);
 
-let tracks: readonly Track[] = [];
+let tracks: readonly TrackView[] = [];
+/** The track that is picked on the home page. */
+let chosenTrack = '';
+let editor: Editor | null = null;
 let race: RaceView | null = null;
 let raceState: RaceState | null = null;
 let board: { code: string; board: Board } | null = null;
 /** True between a click and the server's answer, so a second click does nothing. */
 let waiting = false;
 
-const codeInAddress = (): string => location.hash.slice(1).toUpperCase();
+const editorInAddress = (): boolean => location.hash.startsWith(EDITOR);
+const codeInAddress = (): string => (editorInAddress() ? '' : location.hash.slice(1).toUpperCase());
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- Messages from the server
@@ -37,9 +44,15 @@ function receive(message: ServerMessage): void {
   switch (message.type) {
     case 'welcome':
       tracks = message.tracks;
-      if (codeInAddress()) connection.send({ type: 'open', code: codeInAddress() });
-      else showHome();
-      return;
+      return followAddress();
+    case 'tracks':
+      tracks = message.tracks;
+      return updateTracks();
+    case 'trackSaved':
+      chosenTrack = message.id;
+      if (location.hash === `${EDITOR}new`) forgetDrawing();
+      goHome();
+      return showNotice('Your track is saved. Everyone on this server can race on it.');
     case 'races':
       return updateRaceList(message.races);
     case 'race':
@@ -66,13 +79,15 @@ function goHome(): void {
   showHome();
 }
 
-window.addEventListener('popstate', () => {
-  if (codeInAddress()) connection.send({ type: 'open', code: codeInAddress() });
-  else {
-    connection.send({ type: 'close' });
-    showHome();
-  }
-});
+/** Shows the page that the address asks for: a race, the editor or home. */
+function followAddress(): void {
+  if (codeInAddress()) return void connection.send({ type: 'open', code: codeInAddress() });
+  connection.send({ type: 'close' });
+  if (editorInAddress()) showEditor();
+  else showHome();
+}
+
+window.addEventListener('popstate', followAddress);
 
 // ---------- Home
 
@@ -123,6 +138,32 @@ function nameFields(names: string[], limit: number): { element: HTMLElement; rea
 
 const raceList = el('div', { className: 'race-list' });
 
+const trackList = el('div', { className: 'track-choices' });
+
+function updateTracks(): void {
+  if (!tracks.some((t) => t.track.id === chosenTrack)) chosenTrack = tracks[0]?.track.id ?? '';
+  trackList.replaceChildren(...tracks.map(({ track, yours }) => {
+    const input = el('input', { type: 'radio', name: 'track', value: track.id, checked: track.id === chosenTrack });
+    input.onchange = () => (chosenTrack = track.id);
+    const choice = el('label', { className: 'track-choice' }, input, drawTrackThumb(track), el('span', { textContent: track.name }));
+    if (!yours) return choice;
+    const change = el('button', { type: 'button', className: 'quiet', textContent: 'Change', ariaLabel: `Change ${track.name}` });
+    change.onclick = () => openEditor(track.id);
+    const remove = el('button', { type: 'button', className: 'quiet', textContent: 'Delete', ariaLabel: `Delete ${track.name}` });
+    // The first press asks, the second deletes.
+    remove.onclick = () => {
+      if (remove.classList.contains('sure')) return void connection.send({ type: 'deleteTrack', id: track.id });
+      remove.classList.add('sure');
+      remove.textContent = 'Really delete?';
+      setTimeout(() => {
+        remove.classList.remove('sure');
+        remove.textContent = 'Delete';
+      }, 4000);
+    };
+    return el('div', {}, choice, el('div', { className: 'track-actions' }, change, remove));
+  }));
+}
+
 function updateRaceList(races: readonly RaceSummary[]): void {
   const status = (r: RaceSummary): string => {
     if (r.status === 'racing') return r.yours ? 'Continue' : 'Watch';
@@ -145,21 +186,20 @@ function updateRaceList(races: readonly RaceSummary[]): void {
 }
 
 function showHome(): void {
+  editor = null;
   race = null;
   raceState = null;
   board = null;
   document.title = 'Race n Chase';
 
   const names = nameFields(savedNames(), MAX_PLAYERS);
-  const trackChoices = tracks.map((track, i) =>
-    el('label', { className: 'track-choice' },
-      el('input', { type: 'radio', name: 'track', value: track.id, checked: i === 0 }),
-      drawTrackThumb(track),
-      el('span', { textContent: track.name })));
+  updateTracks();
+  const draw = el('button', { type: 'button', textContent: 'Draw your own track' });
+  draw.onclick = () => openEditor('new');
   const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1) })));
   const form = el('form', { className: 'panel' },
     el('h2', { textContent: 'New race' }),
-    el('fieldset', {}, el('legend', { textContent: 'Track' }), el('div', { className: 'track-choices' }, ...trackChoices)),
+    el('fieldset', {}, el('legend', { textContent: 'Track' }), trackList, draw),
     el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps),
     el('fieldset', {},
       el('legend', { textContent: 'Players at this screen' }),
@@ -168,8 +208,7 @@ function showHome(): void {
     el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }));
   form.onsubmit = (event) => {
     event.preventDefault();
-    const trackId = String(new FormData(form).get('track'));
-    connection.send({ type: 'create', trackId, laps: Number(laps.value), names: names.read() });
+    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), names: names.read() });
   };
 
   const code = el('input', { id: 'code', maxLength: 4, required: true, autocomplete: 'off', className: 'code-input' });
@@ -193,6 +232,33 @@ function drawTrackThumb(track: Track): SVGSVGElement {
   thumb.classList.add('thumb');
   thumb.ariaHidden = 'true';
   return thumb;
+}
+
+// ---------- Track editor
+
+function openEditor(id: string): void {
+  history.pushState(null, '', EDITOR + id);
+  showEditor();
+}
+
+function showEditor(): void {
+  // Coming back online must not throw away what is on the paper.
+  if (editor?.paper.isConnected) return;
+  const id = location.hash.slice(EDITOR.length);
+  const track = tracks.find((t) => t.yours && t.track.id === id)?.track ?? null;
+  if (id !== 'new' && !track) return goHome();
+  race = null;
+  raceState = null;
+  board = null;
+  document.title = 'Draw a track';
+  editor = new Editor(track, {
+    onSave: (id, draft) => {
+      if (!connection.send({ type: 'saveTrack', id, draft })) showNotice('The server is out of reach. Your drawing is kept on this device.');
+    },
+    onClose: goHome,
+  });
+  page.className = 'page race';
+  page.replaceChildren(editor.paper, editor.tools);
 }
 
 // ---------- Lobby
@@ -379,6 +445,14 @@ function showRace(view: RaceView): void {
 }
 
 window.addEventListener('keydown', (event) => {
+  if (editor?.paper.isConnected) {
+    const typing = event.target instanceof HTMLInputElement;
+    if (!typing && (event.ctrlKey || event.metaKey) && event.key === 'z') {
+      event.preventDefault();
+      editor.undo();
+    }
+    return;
+  }
   if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || !raceState || isOver(raceState)) return;
   if (!race?.seats[raceState.current]?.yours || !/^[1-9]$/.test(event.key)) return;
   const key = Number(event.key) - 1;

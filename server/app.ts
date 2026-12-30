@@ -5,6 +5,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { serveLive } from './live.ts';
 import { Races } from './races.ts';
 import { Store } from './store.ts';
+import { Tracks } from './tracks.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -50,10 +51,11 @@ export interface AppOptions {
 
 export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
   const store = new Store(options.dataDir);
-  const races = new Races(store);
+  const tracks = new Tracks(store);
+  const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));
-  const live = serveLive(http, races, store, options.aiPause ?? 600);
+  const live = serveLive(http, races, tracks, store, options.aiPause ?? 600);
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {
