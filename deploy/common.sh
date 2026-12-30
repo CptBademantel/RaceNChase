@@ -22,4 +22,7 @@ $(awk '{print "  " $4 "  " $6}' <<< "$taken")
 Stop or remove it, then run this again. For nginx or Apache that is \"apt remove nginx apache2\". \"docker-proxy\" means another container, which \"docker ps\" shows."
 }
 
+# Which version this is goes into the game: the release, or the last release and the changes since then.
+build_game() { docker compose build --build-arg VERSION="${1:-$(git describe --tags --always)}" --pull; }
+
 in_database() { docker compose exec -T database "$@"; }

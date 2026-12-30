@@ -2,6 +2,9 @@ import { el } from './dom.ts';
 import { rulesWindow } from './rules.ts';
 import { themeSetting } from './theme.ts';
 
+/** Filled in by Vite, see vite.config.ts. */
+declare const __VERSION__: string;
+
 /** Everything in the settings menu, from top to bottom. A wide one is a group of controls below its name. A new setting only needs a line here. */
 const SETTINGS: readonly { readonly label: string; readonly control: () => HTMLElement; readonly wide?: true }[] = [
   { label: 'Theme', control: themeSetting, wide: true },
@@ -20,7 +23,8 @@ export function siteHeader(goHome: () => void, account: HTMLElement): HTMLElemen
   const menu = el('div', { id: 'settings', className: 'settings', popover: 'auto', role: 'group', ariaLabel: 'Settings' },
     ...SETTINGS.map(({ label, control, wide }) => (wide
       ? el('fieldset', { className: 'setting-group' }, el('legend', { textContent: label }), control())
-      : el('label', { className: 'setting' }, label, control()))));
+      : el('label', { className: 'setting' }, label, control()))),
+    el('p', { className: 'hint version', textContent: `Version ${__VERSION__}` }));
   const open = el('button', { type: 'button', textContent: 'Settings', popoverTargetElement: menu });
   const rules = rulesWindow();
   const openRules = el('button', { type: 'button', textContent: 'Rules' });
