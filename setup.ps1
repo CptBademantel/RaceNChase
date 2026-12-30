@@ -19,6 +19,20 @@ function Test-Program([scriptblock] $Program) {
     return $LASTEXITCODE -eq 0
 }
 
+# Tells whether Docker answers. While Docker Desktop starts, or when it is
+# stuck, the question itself can hang, so it gets ten seconds.
+function Test-Docker {
+    $info = New-Object System.Diagnostics.ProcessStartInfo 'docker', 'info --format {{.ServerVersion}}'
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    try { $process = [System.Diagnostics.Process]::Start($info) } catch { return $false }
+    if ($process.WaitForExit(10000)) { return $process.ExitCode -eq 0 }
+    try { $process.Kill() } catch { }
+    return $false
+}
+
 function Find-DockerDesktop {
     $places = @(
         (Join-Path $env:ProgramFiles 'Docker\Docker'),
@@ -37,6 +51,7 @@ function Add-DockerToPath {
 }
 
 function Install-Docker {
+    Say 'Docker is missing. Checking what it needs'
     if (-not (Test-Program { wsl.exe --status })) {
         Say 'Installing WSL, which Docker needs. Windows asks for permission.'
         try {
@@ -57,14 +72,17 @@ function Install-Docker {
 }
 
 function Start-Docker {
-    if (Test-Program { docker info }) { return }
+    Say 'Checking that Docker is running'
+    if (Test-Docker) { return }
     $desktop = Find-DockerDesktop
     if (-not $desktop) { Stop-Setup 'Docker is installed but not running. Start it, then run setup.bat again.' }
-    Say 'Starting Docker Desktop. Accept its terms if a window asks for it.'
+    Say 'Starting Docker Desktop. This can take a few minutes. Accept its terms if a window asks for it.'
     Start-Process -FilePath $desktop
-    for ($i = 0; $i -lt 100; $i++) {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($watch.Elapsed.TotalMinutes -lt 5) {
         Start-Sleep -Seconds 3
-        if (Test-Program { docker info }) { return }
+        if (Test-Docker) { return }
+        Write-Host ('  Waiting for Docker Desktop, {0} seconds so far' -f [int] $watch.Elapsed.TotalSeconds)
     }
     Stop-Setup 'Docker Desktop is not ready yet. Finish its setup window, then run setup.bat again. If it asks for a restart, do that first.'
 }
@@ -76,7 +94,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 }
 Start-Docker
 
-Say 'Building and starting the game'
+Say 'Building and starting the game. The first time takes a few minutes.'
 # Docker reports its progress on the error output, which must not stop the script.
 $ErrorActionPreference = 'Continue'
 docker compose up -d --build --wait
