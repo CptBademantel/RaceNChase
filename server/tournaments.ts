@@ -1,11 +1,12 @@
-import { CAR_COLORS, type AiLevel, type CarColor, type TournamentSummary, type TournamentView } from '../shared/protocol.ts';
+import { CAR_COLORS, type AiLevel, type CarColor, type InviteView, type TournamentSummary, type TournamentView } from '../shared/protocol.ts';
 import { MAX_LAPS, MAX_PLAYERS } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
 import {
   drawBracket, drawHeats, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, nextDuels, type Heat, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
+import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
-import { toSeats, type Races } from './races.ts';
+import type { Races } from './races.ts';
 import type { Entrant, RaceRecord, Seat, Store, TournamentHeat, TournamentRecord } from './store.ts';
 import type { Tracks } from './tracks.ts';
 
@@ -19,12 +20,6 @@ const isRunning = (heat: TournamentHeat): boolean => heat.code !== null && heat.
 
 /** The races of the current round that are not over. */
 export const openRaces = (t: TournamentRecord): string[] => (t.rounds.at(-1) ?? []).filter(isRunning).map((heat) => heat.code!);
-
-/** One player per device: races of a round run at the same time, and a device can only show one. */
-function toEntrant(names: readonly string[], owner: string): Entrant {
-  if (names.length > 1) throw new UserError('In a tournament every player needs their own device.');
-  return { name: toSeats(names, owner)[0]!.name, owner };
-}
 
 /** What a change did: the tournament, and the races that it opened or changed. */
 export interface Change {
@@ -48,9 +43,9 @@ export class Tournaments {
     return this.#store.tournament(code.toUpperCase());
   }
 
-  async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; player: string }): Promise<TournamentRecord> {
-    const { format, trackIds, laps, time } = options;
-    const host = toEntrant([options.player], token);
+  async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; rated: boolean; player: string }): Promise<TournamentRecord> {
+    const { format, trackIds, laps, time, rated } = options;
+    const host = await this.#toEntrant([options.player], token);
     const name = options.name.trim().replace(/\s+/g, ' ') || `${host.name}'s cup`;
     if (name.length > MAX_TOURNAMENT_NAME) throw new UserError(`The name can have at most ${MAX_TOURNAMENT_NAME} characters.`);
     if (trackIds.length < 1 || trackIds.length > MAX_ROUNDS) throw new UserError(`Choose 1 to ${MAX_ROUNDS} tracks.`);
@@ -58,13 +53,13 @@ export class Tournaments {
     if (time === 'none') throw new UserError('A tournament needs a time limit, so nobody can hold it up.');
     const tracks = [];
     for (const id of trackIds) tracks.push(await this.#tracks.get(id));
-    return this.#save({ code: await this.#races.freeCode(), name, format, status: 'lobby', tracks, laps, time, entrants: [host], rounds: [], updatedAt: 0 });
+    return this.#save({ code: await this.#races.freeCode(), name, format, status: 'lobby', tracks, laps, time, rated, entrants: [host], rounds: [], updatedAt: 0 });
   }
 
   async join(token: string, code: string, names: readonly string[]): Promise<TournamentRecord> {
     const t = await this.#lobby(code);
     if (t.entrants.some((e) => e.owner === token)) throw new UserError('You are already in this tournament.');
-    return this.#add(t, toEntrant(names, token));
+    return this.#add(t, await this.#toEntrant(names, token));
   }
 
   async addAi(token: string, code: string, level: AiLevel): Promise<TournamentRecord> {
@@ -74,6 +69,30 @@ export class Tournaments {
     let name = base;
     for (let n = 2; t.entrants.some((e) => e.name === name); n++) name = `${base} ${n}`;
     return this.#add(t, { name, owner: null, ai: level });
+  }
+
+  /** Asks a friend into the lobby. The caller makes sure that they are friends. */
+  async invite(token: string, code: string, from: string, account: number): Promise<void> {
+    const t = await this.#lobby(code);
+    if (!t.entrants.some((e) => e.owner === token)) throw new UserError('Join the tournament before you invite others.');
+    if (t.entrants.some((e) => accountOf(e.owner) === account)) throw new UserError('They are already in this tournament.');
+    if (t.entrants.length >= MAX_ENTRANTS) throw new UserError('That tournament is full.');
+    if (t.invites?.some((i) => i.account === account)) return;
+    await this.#save({ ...t, invites: [...(t.invites ?? []), { account, from }] });
+  }
+
+  async declineInvite(account: number, code: string): Promise<void> {
+    const t = await this.#store.tournament(code);
+    if (t?.status !== 'lobby' || !t.invites) return;
+    await this.#save({ ...t, invites: t.invites.map((i) => (i.account === account ? { ...i, declined: true } : i)) });
+  }
+
+  async invitesFor(account: number): Promise<InviteView[]> {
+    return (await this.#store.tournamentsInviting(account)).flatMap((t) => {
+      const invite = t.invites?.find((i) => i.account === account && !i.declined);
+      if (!invite || t.entrants.length >= MAX_ENTRANTS || t.entrants.some((e) => accountOf(e.owner) === account)) return [];
+      return [{ code: t.code, from: invite.from, tournament: t.name, trackName: '', laps: t.laps, time: t.time }];
+    });
   }
 
   /** Quits. Returns null when nobody was left to play and the tournament is gone. */
@@ -115,11 +134,13 @@ export class Tournaments {
       trackNames: t.tracks.map((track) => track.name),
       laps: t.laps,
       time: t.time,
+      rated: t.rated,
       entrants: t.entrants.map((e, i) => ({
         name: e.name,
         yours: e.owner === token,
         connected: e.owner === null || isConnected(e.owner),
         ai: e.ai ?? null,
+        account: accountOf(e.owner) !== null,
         color: colorOf(i),
         left: e.left === true,
       })),
@@ -147,6 +168,12 @@ export class Tournaments {
         yours: t.entrants.some((e) => e.owner === token),
       }))
       .filter((t) => t.yours || t.status !== 'over');
+  }
+
+  /** One player per device: races of a round run at the same time, and a device can only show one. */
+  async #toEntrant(names: readonly string[], owner: string): Promise<Entrant> {
+    if (names.length > 1) throw new UserError('In a tournament every player needs their own device.');
+    return { name: (await this.#races.seatsFor(names, owner))[0]!.name, owner };
   }
 
   async #get(code: string): Promise<TournamentRecord> {
@@ -217,7 +244,7 @@ export class Tournaments {
           heats.push({ ...heat, code: null });
           continue;
         }
-        const race = await this.#races.createForTournament({ code: t.code, name: t.name, round: t.rounds.length + 1 }, track, t.laps, t.time, this.#seats(t, heat.cars as number[]));
+        const race = await this.#races.createForTournament({ code: t.code, name: t.name, round: t.rounds.length + 1 }, track, t.laps, t.time, t.rated, this.#seats(t, heat.cars as number[]));
         opened.push(race);
         heats.push({ ...heat, code: race.code });
       }
@@ -240,7 +267,8 @@ export class Tournaments {
     }
     return cars.map((car, i) => {
       const { name, owner, ai } = t.entrants[car]!;
-      return { name, owner, ...(ai && { ai }), color: colors[i]! };
+      const account = accountOf(owner);
+      return { name, owner, ...(ai && { ai }), ...(account !== null && { account }), color: colors[i]! };
     });
   }
 

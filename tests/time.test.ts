@@ -86,7 +86,7 @@ describe('the clock', () => {
     pass(1);
     expect((await view(code)).clock).toMatchObject({ left: [5000, 10000], running: true });
     const restarted = new Races(store, await Tracks.open(store));
-    expect(restarted.view(await restarted.get(code), 'ana', () => true).clock).toMatchObject({ running: false });
+    expect((await restarted.view(await restarted.get(code), 'ana', () => true)).clock).toMatchObject({ running: false });
   });
   it('gives up after three rounds without anyone, until somebody moves', async () => {
     const code = await begin('bullet');

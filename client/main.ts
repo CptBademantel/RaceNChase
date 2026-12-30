@@ -1,29 +1,36 @@
-import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage, type TrackView } from '../shared/protocol.ts';
+import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type ClientMessage, type RaceSummary, type RaceView, type ServerMessage, type TournamentView, type TrackView } from '../shared/protocol.ts';
 import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
 import type { Track } from '../shared/rules/track.ts';
+import { AccountMenu, changeText, friendStatus, ratingText } from './account.ts';
 import { Board, drawTrack, penStyle } from './board.ts';
-import { Clocks, timeDetail, timeName } from './clock.ts';
+import { Clocks, countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { Connection } from './connection.ts';
-import { el } from './dom.ts';
+import { el, sureButton } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
 import { siteHeader } from './header.ts';
+import { tournamentForm, tournamentPage, tournamentRows } from './tournament.ts';
 
 /** In the address, followed by the id of the track to change, or by "new". */
 const EDITOR = '#draw-';
+const NEW_TOURNAMENT = '#new-tournament';
 const NAMES_KEY = 'race-n-chase-names';
+/** Who else plays at this screen while somebody is logged in. */
+const GUESTS_KEY = 'race-n-chase-guests';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const notice = el('div', { className: 'notice', role: 'status' });
 const page = el('div', { className: 'page' });
-app.append(siteHeader(goHome), notice, page);
+const account = new AccountMenu((message) => connection.send(message));
+app.append(siteHeader(goHome, account.button), account.invites, notice, page);
 
 let tracks: readonly TrackView[] = [];
 /** The track that is picked on the home page. */
 let chosenTrack = '';
 let editor: Editor | null = null;
 let race: RaceView | null = null;
+let tournament: TournamentView | null = null;
 let raceState: RaceState | null = null;
 let board: { code: string; board: Board; standings: Standings } | null = null;
 /** True between a click and the server's answer, so a second click does nothing. */
@@ -31,7 +38,7 @@ let waiting = false;
 const clocks = new Clocks();
 
 const editorInAddress = (): boolean => location.hash.startsWith(EDITOR);
-const codeInAddress = (): string => (editorInAddress() ? '' : location.hash.slice(1).toUpperCase());
+const codeInAddress = (): string => (editorInAddress() || location.hash === NEW_TOURNAMENT ? '' : location.hash.slice(1).toUpperCase());
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- Messages from the server
@@ -45,11 +52,28 @@ function showNotice(text: string, stay = false): void {
 }
 
 function receive(message: ServerMessage): void {
-  waiting = false;
+  // News about friends does not answer a click.
+  if (message.type !== 'me') waiting = false;
   switch (message.type) {
     case 'welcome':
       tracks = message.tracks;
+      account.update(message.me);
       return followAddress();
+    case 'me': {
+      const before = account.me?.name;
+      account.update(message.me);
+      if (race?.status === 'lobby') showLobby(race);
+      else if (tournament?.status === 'lobby') showTournament(tournament);
+      else if (page.classList.contains('home') && before !== message.me?.name) showHome();
+      else if (page.classList.contains('cup-setup') && before !== message.me?.name) {
+        page.className = 'page';
+        showNewTournament();
+      }
+      return;
+    }
+    case 'pinChanged':
+      account.say('Your PIN is changed.');
+      return;
     case 'tracks':
       tracks = message.tracks;
       return updateTracks();
@@ -60,8 +84,14 @@ function receive(message: ServerMessage): void {
       return showNotice('Your track is saved. Everyone on this server can race on it.');
     case 'races':
       return updateRaceList(message.races);
+    case 'tournaments':
+      return tournamentList.replaceChildren(...tournamentRows(message.tournaments, (code) => connection.send({ type: 'open', code })));
+    case 'tournament':
+      if (codeInAddress() !== message.tournament.code) history.pushState(null, '', `#${message.tournament.code}`);
+      return showTournament(message.tournament);
     case 'race':
       race = message.race;
+      tournament = null;
       if (codeInAddress() !== race.code) history.pushState(null, '', `#${race.code}`);
       return race.status === 'lobby' ? showLobby(race) : showRace(race);
     case 'closed':
@@ -69,7 +99,8 @@ function receive(message: ServerMessage): void {
       return showHome();
     case 'error':
       if (raceState && race && race.status !== 'lobby') showRace(race);
-      return showNotice(message.message);
+      if (!account.say(message.message)) showNotice(message.message);
+      return;
   }
 }
 
@@ -89,6 +120,7 @@ function followAddress(): void {
   if (codeInAddress()) return void connection.send({ type: 'open', code: codeInAddress() });
   connection.send({ type: 'close' });
   if (editorInAddress()) showEditor();
+  else if (location.hash === NEW_TOURNAMENT) showNewTournament();
   else showHome();
 }
 
@@ -96,18 +128,22 @@ window.addEventListener('popstate', followAddress);
 
 // ---------- Home
 
+/** The names to start with. Somebody who is logged in always comes first, under the name of the account. */
 function savedNames(): string[] {
+  const { me } = account;
   try {
-    const names: unknown = JSON.parse(localStorage.getItem(NAMES_KEY) ?? '');
+    const names: unknown = JSON.parse(localStorage.getItem(me ? GUESTS_KEY : NAMES_KEY) ?? '');
+    if (me && Array.isArray(names) && names.every((n) => typeof n === 'string')) return [me.name, ...names].slice(0, MAX_PLAYERS);
     if (Array.isArray(names) && names.length > 0 && names.every((n) => typeof n === 'string')) return names.slice(0, MAX_PLAYERS);
   } catch {
     // Nothing usable saved yet.
   }
-  return ['Player 1', 'Player 2'];
+  return me ? [me.name] : ['Player 1', 'Player 2'];
 }
 
 /** The list of people playing on this device, used for both creating and joining a race. */
 function nameFields(names: string[], limit: number): { element: HTMLElement; read: () => string[] } {
+  const { me } = account;
   const list = el('div', { className: 'names' });
   const add = el('button', { type: 'button', className: 'quiet', textContent: 'Add player at this screen' });
   const inputs = (): HTMLInputElement[] => [...list.querySelectorAll('input')];
@@ -120,7 +156,9 @@ function nameFields(names: string[], limit: number): { element: HTMLElement; rea
   const addRow = (name: string): HTMLInputElement => {
     const input = el('input', { value: name, maxLength: MAX_NAME_LENGTH, required: true, autocomplete: 'off' });
     const remove = el('button', { type: 'button', className: 'quiet', textContent: 'Remove' });
-    const row = el('div', { className: 'name-row' }, input, remove);
+    const isMe = me !== null && inputs().length === 0;
+    input.readOnly = isMe;
+    const row = el('div', { className: 'name-row' }, input, !isMe && remove);
     remove.onclick = () => {
       row.remove();
       refresh();
@@ -135,13 +173,14 @@ function nameFields(names: string[], limit: number): { element: HTMLElement; rea
     element: el('div', {}, list, add),
     read: () => {
       const result = inputs().map((i) => i.value.trim());
-      localStorage.setItem(NAMES_KEY, JSON.stringify(result));
+      localStorage.setItem(me ? GUESTS_KEY : NAMES_KEY, JSON.stringify(me ? result.slice(1) : result));
       return result;
     },
   };
 }
 
 const raceList = el('div', { className: 'race-list' });
+const tournamentList = el('div', { className: 'race-list' });
 
 const trackList = el('div', { className: 'track-choices' });
 
@@ -154,17 +193,8 @@ function updateTracks(): void {
     if (!yours) return choice;
     const change = el('button', { type: 'button', className: 'quiet', textContent: 'Change', ariaLabel: `Change ${track.name}` });
     change.onclick = () => openEditor(track.id);
-    const remove = el('button', { type: 'button', className: 'quiet', textContent: 'Delete', ariaLabel: `Delete ${track.name}` });
-    // The first press asks, the second deletes.
-    remove.onclick = () => {
-      if (remove.classList.contains('sure')) return void connection.send({ type: 'deleteTrack', id: track.id });
-      remove.classList.add('sure');
-      remove.textContent = 'Really delete?';
-      setTimeout(() => {
-        remove.classList.remove('sure');
-        remove.textContent = 'Delete';
-      }, 4000);
-    };
+    const remove = sureButton('Delete', 'Really delete?', () => connection.send({ type: 'deleteTrack', id: track.id }));
+    remove.ariaLabel = `Delete ${track.name}`;
     return el('div', {}, choice, el('div', { className: 'track-actions' }, change, remove));
   }));
 }
@@ -192,17 +222,12 @@ function updateRaceList(races: readonly RaceSummary[]): void {
 
 /** The time mode picked on the home page. */
 let chosenTime: TimeMode = 'none';
-
-function timeChoices(): HTMLElement {
-  return el('div', { className: 'time-choices' }, ...TIME_MODES.map((mode) => {
-    const input = el('input', { type: 'radio', name: 'time', value: mode, checked: mode === chosenTime });
-    input.onchange = () => (chosenTime = mode);
-    return el('label', { className: 'time-choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
-  }));
-}
+let chosenRated = true;
 
 function showHome(): void {
+  account.hideInvites(() => false);
   editor = null;
+  tournament = null;
   race = null;
   raceState = null;
   board = null;
@@ -212,6 +237,16 @@ function showHome(): void {
   updateTracks();
   const draw = el('button', { type: 'button', textContent: 'Draw your own track' });
   draw.onclick = () => openEditor('new');
+  const rated = el('input', { type: 'checkbox', checked: chosenRated });
+  rated.onchange = () => (chosenRated = rated.checked);
+  const ratedHint = el('p', { className: 'hint' });
+  const refreshRated = (): void => {
+    rated.disabled = chosenTime === 'none';
+    ratedHint.textContent = !account.me ? 'Log in to play rated races.'
+      : chosenTime === 'none' ? 'Only races with a time limit can be rated.'
+      : `Counts for your ${timeName(chosenTime)} rating when everyone plays with an account on their own device.`;
+  };
+  refreshRated();
   const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1) })));
   const form = el('form', { className: 'panel' },
     el('h1', { textContent: 'New race' }),
@@ -219,8 +254,13 @@ function showHome(): void {
     el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps),
     el('fieldset', {},
       el('legend', { textContent: 'Time' }),
-      timeChoices(),
-      el('p', { className: 'hint', textContent: 'When your time runs out, your car keeps its speed for that turn. The clock never fills above its starting time.' })),
+      timeChoices(TIME_MODES, chosenTime, (mode) => {
+        chosenTime = mode;
+        refreshRated();
+      }),
+      el('p', { className: 'hint', textContent: 'When your time runs out, your car keeps its speed for that turn. The clock never fills above its starting time.' }),
+      account.me && el('label', { className: 'check' }, rated, 'Rated'),
+      ratedHint),
     el('fieldset', {},
       el('legend', { textContent: 'Players at this screen' }),
       names.element,
@@ -228,21 +268,28 @@ function showHome(): void {
     el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }));
   form.onsubmit = (event) => {
     event.preventDefault();
-    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), time: chosenTime, names: names.read() });
+    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), time: chosenTime, rated: chosenRated, names: names.read() });
   };
 
   const code = el('input', { id: 'code', maxLength: 4, required: true, autocomplete: 'off', className: 'code-input' });
-  const joinForm = el('form', { className: 'field' }, el('label', { htmlFor: 'code', textContent: 'Race code' }), code, el('button', { type: 'submit', textContent: 'Open' }));
+  const joinForm = el('form', { className: 'field' }, el('label', { htmlFor: 'code', textContent: 'Code' }), code, el('button', { type: 'submit', textContent: 'Open' }));
   joinForm.onsubmit = (event) => {
     event.preventDefault();
     connection.send({ type: 'open', code: code.value.trim() });
+  };
+
+  const newTournament = el('button', { type: 'button', textContent: 'New tournament' });
+  newTournament.onclick = () => {
+    history.pushState(null, '', NEW_TOURNAMENT);
+    showNewTournament();
   };
 
   page.className = 'page home';
   page.replaceChildren(
     el('p', { className: 'intro', textContent: 'Your car keeps its speed. Each turn you can only nudge it by one square, so brake before the corner.' }),
     form,
-    el('section', { className: 'panel' }, el('h1', { textContent: 'Races on this server' }), raceList, joinForm));
+    el('section', { className: 'panel' }, el('h1', { textContent: 'Races on this server' }), raceList, joinForm,
+      el('h1', { textContent: 'Tournaments' }), tournamentList, el('div', {}, newTournament)));
 }
 
 function drawTrackThumb(track: Track): SVGSVGElement {
@@ -250,6 +297,46 @@ function drawTrackThumb(track: Track): SVGSVGElement {
   thumb.classList.add('thumb');
   thumb.ariaHidden = 'true';
   return thumb;
+}
+
+// ---------- Tournaments
+
+function showNewTournament(): void {
+  // News about the account must not throw away what is in the form.
+  if (page.classList.contains('cup-setup')) return;
+  race = null;
+  raceState = null;
+  board = null;
+  editor = null;
+  tournament = null;
+  document.title = 'New tournament';
+  page.className = 'page cup-setup';
+  page.replaceChildren(tournamentForm({
+    tracks, player: savedNames()[0]!, hasAccount: account.me !== null, onClose: goHome,
+    onCreate: (message) => {
+      if (!account.me) localStorage.setItem(NAMES_KEY, JSON.stringify([message.player, ...savedNames().slice(1)]));
+      connection.send(message);
+    },
+  }));
+}
+
+function showTournament(view: TournamentView): void {
+  account.hideInvites((code) => code === view.code);
+  tournament = view;
+  race = null;
+  raceState = null;
+  board = null;
+  editor = null;
+  document.title = view.name;
+  const isIn = view.entrants.some((e) => e.yours);
+  if (isIn || view.status !== 'lobby') joinForm = null;
+  else keepJoinForm(view.code, 1, 'Join this tournament');
+  const send = (message: ClientMessage): void => void connection.send(message);
+  page.className = 'page cup';
+  page.replaceChildren(...tournamentPage(view, {
+    send, goHome, joinForm: joinForm?.element ?? null, aiPicker, link: linkToJoin,
+    invites: inviteFriends(view.entrants),
+  }));
 }
 
 // ---------- Track editor
@@ -284,36 +371,52 @@ function showEditor(): void {
 let aiLevel: AiLevel = 'medium';
 
 /** Kept while the lobby redraws, so an update from the server does not wipe a half-typed name. */
-let joinForm: { code: string; room: number; element: HTMLElement } | null = null;
+let joinForm: { code: string; room: number; name: string | undefined; element: HTMLElement } | null = null;
+
+/** Makes a new form to join only when the old one no longer fits. */
+function keepJoinForm(code: string, room: number, title: string): void {
+  if (joinForm?.code === code && joinForm.room === room && joinForm.name === account.me?.name) return;
+  const names = nameFields(savedNames().slice(0, 1), room);
+  const form = el('form', {}, el('h3', { textContent: title }), names.element, el('button', { type: 'submit', className: 'primary', textContent: 'Join' }));
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    connection.send({ type: 'join', code, names: names.read() });
+  };
+  joinForm = { code, room, name: account.me?.name, element: form };
+}
+
+function aiPicker(): HTMLElement {
+  const level = el('select', { ariaLabel: 'AI strength' }, ...AI_LEVELS.map((l) => el('option', { value: l, textContent: l[0]!.toUpperCase() + l.slice(1), selected: l === aiLevel })));
+  level.onchange = () => (aiLevel = AI_LEVELS.find((l) => l === level.value) ?? aiLevel);
+  const add = el('button', { type: 'button', textContent: 'Add AI opponent' });
+  add.onclick = () => connection.send({ type: 'addAi', level: aiLevel });
+  return el('div', { className: 'field' }, level, add);
+}
+
+function linkToJoin(): (HTMLElement | false)[] {
+  const link = el('input', { value: location.href, readOnly: true, id: 'link' });
+  link.onclick = () => link.select();
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  return [
+    el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
+    local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
+  ];
+}
 
 function showLobby(view: RaceView): void {
+  account.hideInvites((code) => code === view.code);
   raceState = null;
   board = null;
   document.title = `Race ${view.code}`;
   const joined = view.seats.some((s) => s.yours);
   const room = Math.min(MAX_PLAYERS, view.track.starts.length) - view.seats.length;
-  const link = el('input', { value: location.href, readOnly: true, id: 'link' });
-  link.onclick = () => link.select();
 
   const actions: HTMLElement[] = [];
   if (joined || room === 0) joinForm = null;
-  else if (joinForm?.code !== view.code || joinForm.room !== room) {
-    const names = nameFields(savedNames().slice(0, 1), room);
-    const form = el('form', {}, el('h3', { textContent: 'Join this race' }), names.element, el('button', { type: 'submit', className: 'primary', textContent: 'Join' }));
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      connection.send({ type: 'join', code: view.code, names: names.read() });
-    };
-    joinForm = { code: view.code, room, element: form };
-  }
+  else keepJoinForm(view.code, room, 'Join this race');
   if (joinForm) actions.push(joinForm.element);
-  if (view.youHost && room > 0) {
-    const level = el('select', { ariaLabel: 'AI strength' }, ...AI_LEVELS.map((l) => el('option', { value: l, textContent: l[0]!.toUpperCase() + l.slice(1), selected: l === aiLevel })));
-    level.onchange = () => (aiLevel = AI_LEVELS.find((l) => l === level.value) ?? aiLevel);
-    const add = el('button', { type: 'button', textContent: 'Add AI opponent' });
-    add.onclick = () => connection.send({ type: 'addAi', level: aiLevel });
-    actions.push(el('div', { className: 'field' }, level, add));
-  }
+  if (joined && room > 0) actions.push(...inviteFriends(view.seats));
+  if (view.youHost && room > 0) actions.push(aiPicker());
   if (view.youHost) {
     const start = el('button', { type: 'button', className: 'primary', textContent: 'Start race', disabled: view.seats.length < MIN_PLAYERS });
     start.onclick = () => connection.send({ type: 'start' });
@@ -326,16 +429,15 @@ function showLobby(view: RaceView): void {
   back.onclick = () => (joined ? connection.send({ type: 'leave' }) : goHome());
   actions.push(back);
 
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   page.className = 'page lobby';
   page.replaceChildren(
     el('section', { className: 'panel' },
       el('h1', { textContent: `Race ${view.code}` }),
       el('p', { textContent: `${view.track.name}, ${plural(view.laps, 'lap')}` }),
       el('p', { textContent: view.time === 'none' ? 'No time limit' : `${timeName(view.time)}: ${timeDetail(view.time)}` }),
-      el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
-      el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
-      local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
+      view.time !== 'none' && el('p', { textContent: view.rated ? `Rated: the result changes your ${timeName(view.time)} rating.` : (view.unratedReason ?? 'Not rated') }),
+      el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, s.rating && el('span', { className: 'stat' }, el('b', { textContent: ratingText(s.rating) })), el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
+      ...linkToJoin(),
       ...actions),
     drawTrack(view.track));
 }
@@ -352,6 +454,20 @@ function colorPicker(view: RaceView, seat: number): HTMLElement[] {
   }))];
 }
 
+function inviteFriends(players: readonly { readonly name: string; readonly account: boolean }[]): HTMLElement[] {
+  const { me } = account;
+  const friends = (me?.friends ?? []).filter((f) => !players.some((p) => p.account && p.name === f.name));
+  if (!me || friends.length === 0) return [];
+  // Those who can come right now are first.
+  const order = [...friends.filter((f) => f.online), ...friends.filter((f) => !f.online)];
+  return [el('h3', { textContent: 'Invite friends' }), el('div', { className: 'names' }, ...order.map((f) => {
+    const invite = me.invited.find((i) => i.name === f.name);
+    const button = el('button', { type: 'button', textContent: invite?.declined ? 'Declined' : invite ? 'Invited' : 'Invite', disabled: invite !== undefined });
+    button.onclick = () => connection.send({ type: 'invite', name: f.name });
+    return el('div', { className: 'person' }, el('div', { className: f.online ? 'online' : '' }, el('strong', { textContent: f.name }), ' ', el('span', { className: 'hint', textContent: friendStatus(f) })), button);
+  }))];
+}
+
 function removeButton(view: RaceView, seat: number): HTMLElement[] {
   if (!view.youHost || !view.seats[seat]!.ai) return [];
   const button = el('button', { type: 'button', className: 'quiet remove', textContent: 'Remove', ariaLabel: `Remove ${view.seats[seat]!.name}` });
@@ -359,7 +475,7 @@ function removeButton(view: RaceView, seat: number): HTMLElement[] {
   return [button];
 }
 
-function seatLabel(view: RaceView, i: number, ...details: Node[]): HTMLElement {
+function seatLabel(view: RaceView, i: number, ...details: (Node | null)[]): HTMLElement {
   return el('div', { className: 'seat' },
     el('span', { className: 'pen', style: penStyle(view.seats[i]!.color), textContent: String(i + 1) }),
     el('strong', { textContent: view.seats[i]!.name }),
@@ -383,8 +499,13 @@ function describe(view: RaceView, event: RaceEvent): string {
 }
 
 function headline(view: RaceView, state: RaceState): { title: string; detail: string } {
+  if (view.waiting !== null) {
+    const missing = view.seats.filter((s) => !s.connected && !s.out).map((s) => s.name);
+    return { title: missing.length > 0 ? `Waiting for ${missing.join(' and ')}` : 'Waiting for the others', detail: 'The race starts as soon as everyone is here.' };
+  }
   if (isOver(state)) {
     const names = state.winners.map((i) => view.seats[i]!.name);
+    if (view.walkover) return { title: `${names[0]} wins`, detail: 'Everyone else is out of the race.' };
     return names.length === 1
       ? { title: `${names[0]} wins`, detail: `Finished in ${plural(state.cars[state.winners[0]!]!.turns, 'turn')}.` }
       : { title: 'A draw', detail: `${names.join(' and ')} finished equally far past the line.` };
@@ -412,12 +533,12 @@ function headline(view: RaceView, state: RaceState): { title: string; detail: st
  */
 function plannerOf(view: RaceView, state: RaceState): number | null {
   const mine = view.seats.flatMap((s, i) => (s.yours ? [i] : []));
-  return mine.length === 1 && movesLater(state, mine[0]!) ? mine[0]! : null;
+  return mine.length === 1 && view.waiting === null && !view.seats[mine[0]!]!.out && movesLater(state, mine[0]!) ? mine[0]! : null;
 }
 
 /** The car that a pick on this device steers now: the one that is up, or the one that plans ahead. */
 const moverOf = (view: RaceView, state: RaceState): number | null =>
-  !isOver(state) && view.seats[state.current]!.yours ? state.current : plannerOf(view, state);
+  !isOver(state) && view.waiting === null && view.seats[state.current]!.yours ? state.current : plannerOf(view, state);
 
 /** The second click of a double click must not plan or cancel anything. */
 const DOUBLE_CLICK = 250;
@@ -466,7 +587,7 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
     const car = state.cars[player]!;
     const seat = view.seats[player]!;
     const lap = Math.min(Math.max(car.laps + 1, 1), view.laps);
-    const status = car.finishedPast !== null ? 'Finished' : car.missing > 0 ? `Misses ${plural(car.missing, 'turn')}` : `Lap ${lap} of ${view.laps}`;
+    const status = seat.out ? 'Out' : car.finishedPast !== null ? 'Finished' : car.missing > 0 ? `Misses ${plural(car.missing, 'turn')}` : `Lap ${lap} of ${view.laps}`;
     const percent = Math.floor(progress * 100);
     const stat = (label: string, value: string, className = 'stat'): HTMLElement => el('span', { className }, `${label} `, el('b', { textContent: value }));
     const active = isOver(state) ? state.winners.includes(player) : player === state.current;
@@ -478,14 +599,15 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
         clocks.face(view, player, state.current)),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: seat.connected ? status : `${status}, disconnected` }),
-        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), stat('Wins', String(seat.wins), 'stat later')),
+        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), stat('Wins', String(seat.wins), 'stat later'),
+        seat.rating && stat('Rating', ratingText(seat.rating) + (seat.ratingChange === null ? '' : ` (${changeText(seat.ratingChange)})`), 'stat later')),
       el('div', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${percent}%` })));
   });
   return el('header', { className: isOver(state) ? 'info over' : 'info' },
     el('div', { className: 'race-facts' },
       el('strong', { textContent: view.track.name }),
-      el('span', { className: 'hint', textContent: `Race ${view.raceNumber}, round ${state.round}` }),
-      el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, ${view.time === 'none' ? '' : `${timeName(view.time)}, `}code ${view.code}` })),
+      el('span', { className: 'hint', textContent: view.tournament ? `${view.tournament.name}, round ${view.tournament.round}` : `Race ${view.raceNumber}, round ${state.round}` }),
+      el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, ${view.time === 'none' ? '' : `${timeName(view.time)}, `}${view.rated ? 'rated, ' : ''}code ${view.code}` })),
     el('ol', { className: 'cars' }, ...cards));
 }
 
@@ -497,10 +619,13 @@ function carToFollow(view: RaceView, state: RaceState): number | null {
 }
 
 function showRace(view: RaceView): void {
-  const state = replay({ track: view.track, laps: view.laps, players: view.seats.length }, view.moves);
+  const played = replay({ track: view.track, laps: view.laps, players: view.seats.length }, view.moves);
+  const state = view.walkover ? { ...played, winners: view.walkover } : played;
   raceState = state;
   if (board?.code !== view.code) board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
-  const myTurn = !isOver(state) && view.seats[state.current]!.yours;
+  // Nobody wants the board to jump in the middle of a race. The number in the header still tells about invites.
+  account.hideInvites(() => !isOver(state));
+  const myTurn = !isOver(state) && view.waiting === null && view.seats[state.current]!.yours;
   const colors = view.seats.map((s) => s.color);
   const mover = moverOf(view, state);
   board.board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, follow: carToFollow(view, state) });
@@ -521,14 +646,15 @@ function showRace(view: RaceView): void {
   };
   const canRematch = isOver(state) && view.youHost;
   const homeButton = (): HTMLButtonElement => {
-    const button = el('button', { type: 'button', className: 'quiet', textContent: 'All races' });
-    button.onclick = goHome;
+    const cup = view.tournament;
+    const button = el('button', { type: 'button', className: cup && isOver(state) ? 'primary' : 'quiet', textContent: cup ? 'Tournament' : 'All races' });
+    button.onclick = () => (cup ? connection.send({ type: 'open', code: cup.code }) : goHome());
     return button;
   };
 
   const color = colors[isOver(state) ? state.winners[0]! : state.current]!;
   const expired = isOver(state) ? [] : (view.clock?.expired ?? []);
-  const paused = view.clock !== null && !view.clock.running && !isOver(state) && !view.seats[state.current]!.ai;
+  const paused = view.clock !== null && !view.clock.running && view.waiting === null && !isOver(state) && !view.seats[state.current]!.ai;
   const watching = !view.seats.some((s) => s.yours);
   // A phone hides the arrows, the hint and this row, and shows the buttons that do something now next to the headline.
   const phoneButtons = [canRematch && rematchButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
@@ -540,11 +666,13 @@ function showRace(view: RaceView): void {
       el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [homeButton()]))),
     !watching && !isOver(state) && movePad(view, state, mover),
     el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
+      view.waiting !== null && countdown(view.waiting, (time) => `Missing players have ${time} left.`),
+      ...view.seats.filter((s) => s.out).map((s) => el('p', { textContent: `${s.name} is out of the race.` })),
       ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
     el('div', { className: 'buttons' }, canRematch && rematchButton(), !view.clock && undoButton('Undo last move'), homeButton()),
-    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }));
+    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';
   const info = raceInfo(view, state, board.standings);
@@ -555,8 +683,8 @@ function showRace(view: RaceView): void {
 }
 
 window.addEventListener('keydown', (event) => {
-  // Keys pressed in the settings menu or the rules are not moves.
-  if (event.target instanceof Element && event.target.closest('[popover], dialog')) return;
+  // Keys pressed in the settings menu are not moves, and neither are those pressed while a window is open.
+  if (document.querySelector('dialog[open]') || (event.target instanceof Element && event.target.closest('[popover]'))) return;
   if (editor?.paper.isConnected) {
     const typing = event.target instanceof HTMLInputElement;
     if (!typing && (event.ctrlKey || event.metaKey) && event.key === 'z') {

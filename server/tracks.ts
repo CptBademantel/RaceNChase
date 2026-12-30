@@ -56,6 +56,6 @@ export class Tracks {
   }
 
   async #requireOwner(id: string, token: string): Promise<void> {
-    if ((await this.#find(id)).owner !== token) throw new UserError('Only the device that drew a track can change it.');
+    if ((await this.#find(id)).owner !== token) throw new UserError('Only the device or account that drew a track can change it.');
   }
 }

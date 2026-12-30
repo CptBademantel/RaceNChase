@@ -14,6 +14,25 @@ export function timeDetail(mode: TimeMode): string {
   return limit ? `${limit.start} s + ${limit.perTurn} s a turn` : 'Think as long as you like';
 }
 
+/** The time modes to choose from, as a row of cards. */
+export function timeChoices(modes: readonly TimeMode[], chosen: TimeMode, onChoose: (mode: TimeMode) => void): HTMLElement {
+  return el('div', { className: 'time-choices' }, ...modes.map((mode) => {
+    const input = el('input', { type: 'radio', name: 'time', value: mode, checked: mode === chosen });
+    input.onchange = () => onChoose(mode);
+    return el('label', { className: 'time-choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
+  }));
+}
+
+/** A line of text with a time in it that counts down for as long as the line is on the page. */
+export function countdown(left: number, text: (time: string) => string): HTMLElement {
+  const end = performance.now() + left;
+  const line = el('p', { className: 'hint' });
+  const show = (): void => void (line.textContent = text(clockText(Math.max(0, end - performance.now()))));
+  show();
+  const timer = setInterval(() => (line.isConnected ? show() : clearInterval(timer)), 500);
+  return line;
+}
+
 function clockText(ms: number): string {
   const seconds = Math.ceil(ms / 1000);
   if (seconds <= LOW) return (Math.floor(ms / 100) / 10).toFixed(1);

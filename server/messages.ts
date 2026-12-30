@@ -47,14 +47,14 @@ export function parseMessage(text: string): ClientMessage | null {
     case 'create': {
       const time = TIME_MODES.find((t) => t === m.time);
       return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isNames(m.names)
-        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, names: m.names }
+        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, rated: m.rated === true, names: m.names }
         : null;
     }
     case 'createTournament': {
       const time = TIME_MODES.find((t) => t === m.time);
       const format = TOURNAMENT_FORMATS.find((f) => f === m.format);
-      return typeof m.name === 'string' && format && isTrackIds(m.trackIds) && typeof m.laps === 'number' && time && typeof m.player === 'string'
-        ? { type: 'createTournament', name: m.name, format, trackIds: m.trackIds, laps: m.laps, time, player: m.player }
+      return typeof m.name === 'string' && format && isTrackIds(m.trackIds) && typeof m.laps === 'number' && time && typeof m.rated === 'boolean' && typeof m.player === 'string'
+        ? { type: 'createTournament', name: m.name, format, trackIds: m.trackIds, laps: m.laps, time, rated: m.rated, player: m.player }
         : null;
     }
     case 'removeEntrant':
@@ -87,12 +87,24 @@ export function parseMessage(text: string): ClientMessage | null {
       const color = CAR_COLORS.find((c) => c === m.color);
       return color && typeof m.seat === 'number' ? { type: 'setColor', seat: m.seat, color } : null;
     }
+    case 'register':
+    case 'login':
+      return typeof m.name === 'string' && typeof m.pin === 'string' ? { type: m.type, name: m.name, pin: m.pin } : null;
+    case 'changePin':
+      return typeof m.old === 'string' && typeof m.pin === 'string' ? { type: 'changePin', old: m.old, pin: m.pin } : null;
+    case 'addFriend':
+    case 'removeFriend':
+    case 'invite':
+      return typeof m.name === 'string' ? { type: m.type, name: m.name } : null;
+    case 'declineInvite':
+      return typeof m.code === 'string' ? { type: 'declineInvite', code: m.code } : null;
     case 'undo':
       return typeof m.turn === 'number' ? { type: 'undo', turn: m.turn } : null;
     case 'close':
     case 'leave':
     case 'start':
     case 'rematch':
+    case 'logout':
       return { type: m.type };
     default:
       return null;
