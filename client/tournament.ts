@@ -4,9 +4,11 @@ import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
 import {
   duelWinner, knockoutRounds, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, pointsFor, tableOf, WAIT_MINUTES, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
+import { withZones, type Track } from '../shared/rules/track.ts';
 import { drawTrack, penStyle } from './board.ts';
 import { countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { el, sureButton } from './dom.ts';
+import { savedZoneKinds, saveZoneKinds, zoneChoices, zonesText } from './zones.ts';
 
 const FORMATS: readonly { readonly format: TournamentFormat; readonly name: string; readonly detail: string }[] = [
   { format: 'championship', name: 'Championship', detail: 'Everyone races in every round and collects points' },
@@ -51,6 +53,7 @@ export interface SetupOptions {
 export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }: SetupOptions): HTMLElement {
   let format: TournamentFormat = 'championship';
   let time: TimeMode = 'rapid';
+  let zones = savedZoneKinds();
   /** In the order in which they are raced. */
   let chosen = tracks.slice(0, 3).map((t) => t.track.id);
 
@@ -74,27 +77,30 @@ export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }
       choice.querySelector('.order')!.textContent = place >= 0 ? String(place + 1) : '';
     });
   };
+  const thumbOf = (track: Track): SVGElement => {
+    const thumb = drawTrack(withZones(track, zones));
+    thumb.classList.add('thumb');
+    thumb.ariaHidden = 'true';
+    return thumb;
+  };
   choices.append(...tracks.map(({ track }) => {
     const input = el('input', { type: 'checkbox' });
     input.onchange = () => {
       chosen = chosen.includes(track.id) ? chosen.filter((id) => id !== track.id) : [...chosen, track.id].slice(0, MAX_ROUNDS);
       refresh();
     };
-    const thumb = drawTrack(track);
-    thumb.classList.add('thumb');
-    thumb.ariaHidden = 'true';
-    const choice = el('label', { className: 'track-choice' }, input, thumb, el('span', { textContent: track.name }), el('b', { className: 'order' }));
+    const choice = el('label', { className: 'track-choice' }, input, thumbOf(track), el('span', { textContent: track.name }), el('b', { className: 'order' }));
     choice.dataset.track = track.id;
     return choice;
   }));
 
-  const formats = el('div', { className: 'time-choices' }, ...FORMATS.map((f) => {
+  const formats = el('div', { className: 'choices' }, ...FORMATS.map((f) => {
     const input = el('input', { type: 'radio', name: 'format', checked: f.format === format });
     input.onchange = () => {
       format = f.format;
       refresh();
     };
-    return el('label', { className: 'time-choice' }, input, el('span', {}, el('b', { textContent: f.name }), el('span', { className: 'hint', textContent: f.detail })));
+    return el('label', { className: 'choice' }, input, el('span', {}, el('b', { textContent: f.name }), el('span', { className: 'hint', textContent: f.detail })));
   }));
 
   const form = el('form', { className: 'panel' },
@@ -103,6 +109,14 @@ export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }
     el('fieldset', {}, el('legend', { textContent: 'Format' }), formats),
     el('fieldset', {}, el('legend', { textContent: 'Tracks' }), choices, trackHint),
     el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps),
+    el('fieldset', {},
+      el('legend', { textContent: 'Zones on the tracks' }),
+      zoneChoices(zones, (kinds) => {
+        zones = kinds;
+        saveZoneKinds(kinds);
+        tracks.forEach(({ track }) => choices.querySelector(`[data-track="${track.id}"] .thumb`)!.replaceWith(thumbOf(track)));
+      }),
+      el('p', { className: 'hint', textContent: 'They count in every race of the tournament. Switch off the ones you do not want.' })),
     el('fieldset', {},
       el('legend', { textContent: 'Time' }),
       timeChoices(TIME_MODES.filter((mode) => mode !== 'none'), time, (mode) => (time = mode)),
@@ -114,7 +128,7 @@ export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }
     el('div', { className: 'buttons' }, create, button('Back', onClose, 'quiet')));
   form.onsubmit = (event) => {
     event.preventDefault();
-    onCreate({ type: 'createTournament', name: name.value, format, trackIds: chosen, laps: Number(laps.value), time, rated: hasAccount && rated.checked, player: own.value.trim() });
+    onCreate({ type: 'createTournament', name: name.value, format, trackIds: chosen, laps: Number(laps.value), time, zones, rated: hasAccount && rated.checked, player: own.value.trim() });
   };
   refresh();
   return form;
@@ -237,7 +251,7 @@ export function tournamentPage(t: TournamentView, { send, goHome, joinForm, invi
   const isIn = own >= 0;
   const isFull = t.entrants.length >= MAX_ENTRANTS;
   const lost = t.format === 'knockout' && t.rounds.some((round) => round.some((h) => h.places && h.cars.includes(own) && duelWinner(h) !== own));
-  const facts = [formatName(t.format), plural(t.laps, 'lap'), `${timeName(t.time)} (${timeDetail(t.time)})`, ...(t.rated ? ['rated'] : [])].join(', ');
+  const facts = [formatName(t.format), plural(t.laps, 'lap'), `${timeName(t.time)} (${timeDetail(t.time)})`, zonesText(t.zones).toLowerCase(), ...(t.rated ? ['rated'] : [])].join(', ');
   const start = button('Start tournament', () => send({ type: 'start' }), 'primary');
   start.disabled = t.entrants.length < MIN_ENTRANTS;
   const leave = isLobby ? button('Leave tournament', () => send({ type: 'leave' }), 'quiet') : sureButton('Give up and leave', 'Really leave?', () => send({ type: 'leave' }));

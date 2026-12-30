@@ -1,4 +1,5 @@
 import { isOnSegment, leavesTrackAt, samePoint, type Point } from './geometry.ts';
+import { speedOf, steer, type Accel } from './steering.ts';
 import { lineCrossing, pastLine, type Track } from './track.ts';
 
 export const MIN_PLAYERS = 2;
@@ -11,8 +12,7 @@ export interface RaceConfig {
   readonly players: number;
 }
 
-/** A change of speed: -1, 0 or +1 in each direction. */
-export type Accel = Point;
+export { ACCELS, speedOf, type Accel } from './steering.ts';
 
 export type OptionKind = 'safe' | 'crash' | 'blocked';
 
@@ -61,10 +61,6 @@ export interface RaceState {
   readonly events: readonly RaceEvent[];
 }
 
-export const ACCELS: readonly Accel[] = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ x, y })));
-
-export const speedOf = (v: Point): number => Math.max(Math.abs(v.x), Math.abs(v.y));
-
 export const crashPenalty = (speed: number): number => Math.ceil(speed / 2);
 
 export const isOver = (state: RaceState): boolean => state.winners.length > 0;
@@ -93,7 +89,7 @@ export function startRace(config: RaceConfig): RaceState {
   };
 }
 
-/** The nine destinations of a car as things stand now. Without a player, of the car whose turn it is. */
+/** The destinations of a car as things stand now: nine, or fewer on oil and gravel. Without a player, of the car whose turn it is. */
 export function moveOptions(state: RaceState, player = state.current): MoveOption[] {
   if (isOver(state)) return [];
   const { track } = state.config;
@@ -101,8 +97,8 @@ export function moveOptions(state: RaceState, player = state.current): MoveOptio
   // A car that has finished has left the track and blocks nobody.
   const others = state.cars.filter((c, i) => i !== player && c.finishedPast === null);
 
-  const options = ACCELS.map((accel): MoveOption => {
-    const to = { x: car.pos.x + car.vel.x + accel.x, y: car.pos.y + car.vel.y + accel.y };
+  const options = steer(track, car.pos, car.vel).map(({ accel, vel }): MoveOption => {
+    const to = { x: car.pos.x + vel.x, y: car.pos.y + vel.y };
     let kind: OptionKind = 'safe';
     if (leavesTrackAt(car.pos, to, track.outer, track.inner) !== null) kind = 'crash';
     else if (others.some((o) => isOnSegment(o.pos, car.pos, to))) kind = 'blocked';
@@ -121,10 +117,10 @@ export function movesLater(state: RaceState, player: number): boolean {
   return !lastRound || (player > state.current && car.missing === 0);
 }
 
-/** What the current car does when nobody steers: it keeps its speed, or gives way when another car blocks that. */
+/** What the current car does when nobody steers: it keeps its speed, or slows down when another car or gravel rules that out. */
 export function rollOn(state: RaceState): Accel {
-  const { vel } = state.cars[state.current]!;
-  const speed = ({ accel }: MoveOption): number => speedOf({ x: vel.x + accel.x, y: vel.y + accel.y });
+  const { pos } = state.cars[state.current]!;
+  const speed = ({ to }: MoveOption): number => speedOf({ x: to.x - pos.x, y: to.y - pos.y });
   const free = moveOptions(state).filter((o) => o.kind !== 'blocked');
   const straight = free.find((o) => o.accel.x === 0 && o.accel.y === 0);
   const slowest = free.filter((o) => o.kind === 'safe').sort((a, b) => speed(a) - speed(b))[0];

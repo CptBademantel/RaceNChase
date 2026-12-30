@@ -1,6 +1,7 @@
 import { CAR_COLORS, type AiLevel, type CarColor, type InviteView, type TournamentSummary, type TournamentView } from '../shared/protocol.ts';
 import { MAX_LAPS, MAX_PLAYERS } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
+import { withZones, zoneKindsOf, type ZoneKind } from '../shared/rules/track.ts';
 import {
   drawBracket, drawHeats, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, nextDuels, type Heat, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
@@ -43,8 +44,8 @@ export class Tournaments {
     return this.#store.tournament(code.toUpperCase());
   }
 
-  async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; rated: boolean; player: string }): Promise<TournamentRecord> {
-    const { format, trackIds, laps, time, rated } = options;
+  async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; zones: readonly ZoneKind[]; rated: boolean; player: string }): Promise<TournamentRecord> {
+    const { format, trackIds, laps, time, zones, rated } = options;
     const host = await this.#toEntrant([options.player], token);
     const name = options.name.trim().replace(/\s+/g, ' ') || `${host.name}'s cup`;
     if (name.length > MAX_TOURNAMENT_NAME) throw new UserError(`The name can have at most ${MAX_TOURNAMENT_NAME} characters.`);
@@ -52,7 +53,7 @@ export class Tournaments {
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     if (time === 'none') throw new UserError('A tournament needs a time limit, so nobody can hold it up.');
     const tracks = [];
-    for (const id of trackIds) tracks.push(await this.#tracks.get(id));
+    for (const id of trackIds) tracks.push(withZones(await this.#tracks.get(id), zones));
     return this.#save({ code: await this.#races.freeCode(), name, format, status: 'lobby', tracks, laps, time, rated, entrants: [host], rounds: [], updatedAt: 0 });
   }
 
@@ -132,6 +133,7 @@ export class Tournaments {
       format: t.format,
       status: t.status,
       trackNames: t.tracks.map((track) => track.name),
+      zones: zoneKindsOf(t.tracks),
       laps: t.laps,
       time: t.time,
       rated: t.rated,

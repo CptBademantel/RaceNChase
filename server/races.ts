@@ -7,8 +7,8 @@ import {
 import { rateRace, type RatedMode, type Rating } from '../shared/rules/rating.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import { MISSED_TURNS_ALLOWED } from '../shared/rules/tournament.ts';
-import type { Track } from '../shared/rules/track.ts';
 import { TIME_LIMITS, type TimeLimit, type TimeMode } from '../shared/rules/time.ts';
+import { withZones, type Track, type ZoneKind } from '../shared/rules/track.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
 import type { Clock, RaceRecord, Seat, Store } from './store.ts';
@@ -134,8 +134,8 @@ export class Races {
     return race;
   }
 
-  async create(token: string, trackId: string, laps: number, time: TimeMode, names: readonly string[], rated = false): Promise<RaceRecord> {
-    const track = await this.#tracks.get(trackId);
+  async create(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], names: readonly string[], rated = false): Promise<RaceRecord> {
+    const track = withZones(await this.#tracks.get(trackId), zones);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     await this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
     const seats = await this.seatsFor(names, token);
@@ -263,7 +263,9 @@ export class Races {
     // The turn came while the message was on its way.
     if (state.current === seat) return accel ? this.#play(code, race.moves.length, accel, token) : race;
     if (accel && (race.seats[seat]!.out || !movesLater(state, seat))) throw new UserError('Your car has no more turns in this race.');
-    const crash = moveOptions(state, seat).some((o) => o.kind === 'crash' && accel !== null && same(o.accel, accel));
+    const option = moveOptions(state, seat).find((o) => accel !== null && same(o.accel, accel));
+    if (accel && !option) throw new UserError('That is not one of your moves.');
+    const crash = option?.kind === 'crash';
     return this.#save({ ...race, seats: race.seats.map((s, i) => (i !== seat ? s : { ...withoutPremove(s), ...(accel && { premove: { accel, crash } }) })) });
   }
 
@@ -375,7 +377,7 @@ export class Races {
     const state = stateOf(race);
     if (race.seats[state.current]?.owner !== owner) throw new UserError('It is not your turn.');
     const option = moveOptions(state).find((o) => same(o.accel, accel));
-    if (!option) throw new UserError('That is not one of your nine moves.');
+    if (!option) throw new UserError('That is not one of your moves.');
     if (option.kind === 'blocked') throw new UserError('Another car is in the way.');
     return this.#apply(race, state, option.accel, false);
   }

@@ -34,7 +34,7 @@ const NO_WATCHING = 'Only the players can see this race.';
 export function serveLive(
   http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, store: Store, aiPause: number,
 ): { close: () => Promise<void> } {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const clients = new Set<Client>();
 
   const send = (client: Client, message: ServerMessage): void => {
@@ -342,7 +342,7 @@ export function serveLive(
 
     switch (message.type) {
       case 'create':
-        return show(await races.create(token, message.trackId, message.laps, message.time, message.names, message.rated));
+        return show(await races.create(token, message.trackId, message.laps, message.time, message.zones, message.names, message.rated));
       case 'createTournament':
         return showTournament(await tournaments.create(token, message));
       case 'join':
