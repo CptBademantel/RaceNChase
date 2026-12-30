@@ -84,122 +84,41 @@ These settings are for running it without Docker:
 
 Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. With Docker, put `INVITE_ONLY=yes` in `.env`. Open the game to the internet only with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
-## Rules
+## Playing
 
-Players find these under "Rules" in the header bar. That text is in `client/rules.ts`.
-
-- Each turn a car repeats its last move, changed by -1, 0 or +1 across and down.
-- A move that crosses a wall is a crash. Touching a wall is fine. The car goes back to where it was, stops, and misses half its crash speed in turns, rounded up.
-- Oil, gravel and turbo zones change the next move of a car whose move ended in them. See [Zones](#zones).
-- A car cannot land on or pass exactly through a point that another car is on.
-- AI opponents play by the same rules. Easy and medium keep to a top speed of 3 and 4, and hard takes the quickest route it can find. Perfect knows the fewest turns to the finish from every point at every speed, and looks several moves ahead to block other cars and avoid being blocked.
-- Crossing the line backwards takes a lap away.
-- When a car finishes, the round is played out. The car farthest past the line wins.
-
-## Zones
-
-A zone counts when a move ends in it, edge included. Driving through one has no effect. Where zones overlap, the one on top counts.
-
-| Zone | The next move |
+| About | In short |
 | --- | --- |
-| Oil | Is the same as the last one. A car that stands still can set off as usual. |
-| Gravel | Has to be at least one square slower, down to speed 1. |
-| Turbo | Is pushed one square along the arrows, on top of the usual change by -1, 0 or +1. |
-
-Oil and gravel only take choices away, so they never make a lap quicker. A slide into another car is a crash, just like being boxed in.
-
-Each kind can be switched off when you create a race. All built-in tracks have all three. The rules are in `shared/rules/steering.ts`, and the server, the browser and the AI all use them from there.
-
-## Time
-
-Pick a time mode when you create a race:
-
-| Mode | Clock at the start | Added after every turn |
-| --- | --- | --- |
-| No limit | | |
-| Rapid | 60 seconds | 10 seconds |
-| Blitz | 30 seconds | 5 seconds |
-| Bullet | 10 seconds | 2 seconds |
-
-- The clock never fills above its starting time, so a mode feels the same on short and long tracks.
-- When your time runs out, your car keeps its speed for that turn, even into a wall. If another car or gravel rules that out, it takes the slowest safe move instead.
-- AI cars have no clock. People who share a screen each have their own.
-- A disconnected player's clock keeps running while somebody else in the race is there. It pauses when all players have left the race page or everyone has run out of time for three rounds in a row.
-- Moves cannot be taken back in a race against the clock.
-
-While you wait for the others you can plan your next move, in every mode. It is made as soon as your turn comes. Pick it again to cancel. If another car is in the way by then, the plan is dropped and you choose as usual. This needs a device with one player on it.
-
-The times are in `shared/rules/time.ts`.
-
-## Accounts, friends and ratings
-
-"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional, except on an invite-only server. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
-
-- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to a day. A device that was logged in to the account before has a count of its own, so strangers cannot lock its owner out. An address can send 20 wrong PINs an hour if the server knows addresses, and the server checks at most 30 PINs a minute from new devices.
-- **Admins** find "Invites and players" in the account window. They make and cancel invite links, which work once within 7 days, and block accounts.
-- **A forgotten PIN** is replaced with a link from an admin, "New PIN" next to the name. It also helps somebody who is locked out. The person who runs the server can also print a new PIN: `docker compose exec game node server/reset-pin.ts "Name"`
-- **Friends** are added by name and have to accept. They see each other's ratings and whether they are online or in a race, and can invite each other from the lobby.
-- **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
-- **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
-
-## Best runs
-
-Every finish is a run. The best one of each account, or of each device for guests, is saved and can be raced as a ghost from the start page. Friends can race each other's.
-
-- **What is compared:** the drawing of the track, the zones that were on, and the laps. A track that is changed later starts without best runs.
-- **What decides:** the fewest turns, then the distance past the line.
-- **What counts:** every finish, in any time mode, with or without other cars and undo. Other cars can only cost turns, and the same moves always lead to the same place, so an undo gains no more than starting again. Guests who share the screen of an account and AI cars are not saved.
-- **Starting points:** whoever races a ghost starts from the same point as the ghost, because on some tracks that is worth a turn.
-
-Finished races against a ghost are not listed, and unfinished ones are deleted after a week without a move.
-
-## Tournaments
-
-"New tournament" on the start page sets one up, for 2 to 16 players. Others join with the link or the code, or by invite from a friend, and the host can add AI cars.
-
-- **Championship:** everyone races in every round, one round per track. A race gives 5, 3, 2 and 1 points by place. With more than four players a round is split into several races, drawn so that everyone meets as many others as possible. The most points win, then the most races won. Players who are still level share the place.
-- **Knockout:** duels, and the winner goes on. The draw is random, and players without an opponent get a free pass in the first round. After a draw the car that started second goes on.
-- Every player needs their own device, because the races of a round run at the same time.
-- The host picks which [zones](#zones) are on the tracks. They are the same in every race.
-- There is always a time limit. The clocks run while any player of the tournament is there, and rest when all have gone, so it can go on another day.
-- The host starts each round. While the host is away, any other player can.
-- A race starts when all its players are there, or after 3 minutes without the missing ones. Whoever runs out of time three turns in a row is out of that race, and the car rolls on by itself. When one car is left, it wins.
-- Whoever leaves keeps their points but does not race again. The host can remove players.
-- Races between accounts can be rated. A race that somebody missed from the start does not count, but giving up in the middle of one does.
-
-The rules are in `shared/rules/tournament.ts`, and `server/tournaments.ts` runs them.
-
-## Watching
-
-Races that somebody is playing right now are listed on the start page under "Watch live". Opening the link or code of a running race works too. While a friend is racing, your friends list has a "Watch" button.
-
-The host chooses in the lobby who can watch: everyone, friends of the players, or only the players. Once it starts, the race is hidden from everyone else. Friends of any player count, and they have to be logged in.
-
-Players see how many are watching. Spectators never see planned moves, and they have no effect on turns, clocks or the pause when all players have left.
-
-## Colors and scores
-
-Everyone picks a color for their cars in the lobby. The bar above the board lists the cars in running order, with lap, speed, turns, how much of the race is done, and wins. Wins add up over rematches, and a draw counts for everyone in it.
-
-## Tracks
-
-Twelve tracks come with the game. Big Oval, First Loop and Twin Hairpins are made up. Martinsville and Daytona Oval are NASCAR ovals, and Monaco, Monza, Silverstone, Bathurst, Le Mans, Spa-Francorchamps and the Nürburgring Nordschleife are road circuits. They follow the shape of the real ones loosely, not to scale. A lap of the Nordschleife takes about 90 turns, three times as many as Big Oval.
-
-"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. After that you can add oil, gravel and turbo zones, which may reach over the walls. Click a zone to change it, remove it or turn its arrows. Saved tracks are on the server, so everyone can race on them, but only the account or browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
-
-The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, tracks no car can get around, and zones that could trap a car.
-
-## Themes
-
-Each browser picks its own theme under "Settings" in the header bar, where every theme shows a small preview. There are twelve, each with its own moving background. The backgrounds stand still when the system asks for reduced motion.
-
-To add a theme, copy a block in `client/themes.css` and give it a new name, add a scene with that name to `client/scenes.css`, and add the name to the list in `client/theme.ts`. The pictures in the scenes are in `client/scenes/`. The tests check that the colors are readable and that scenes only move in ways that are cheap to draw. Other settings go into the list in `client/header.ts`.
+| [Rules](docs/rules.md) | How cars move, crash and win, and what the AI levels do |
+| [Zones](docs/zones.md) | Oil, gravel and turbo |
+| [Time](docs/time.md) | Time limits, clocks and planning ahead |
+| [Accounts, friends and ratings](docs/accounts.md) | PINs, admins, invites and rated races |
+| [Best runs](docs/best-runs.md) | Racing against ghosts |
+| [Tournaments](docs/tournaments.md) | Championship and knockout |
+| [Watching](docs/watching.md) | Who can watch a race |
+| [Colors and scores](docs/colors.md) | Car colors and wins |
+| [Tracks](docs/tracks.md) | The built-in tracks and the editor |
+| [Themes](docs/themes.md) | Looks, and how to add one |
 
 ## Code
 
 - `shared/` holds the rules, the tracks and the message types. Server and browser run the same rules.
 - `server/` checks every move, stores races and keeps all devices in step.
 - `client/` draws the page.
+
+Each feature has its own files, so that two people can work on different features without getting in each other's way. A new feature gets a new file in these folders, plus a line in the file that puts them together:
+
+| Folder | Holds | Put together in |
+| --- | --- | --- |
+| `shared/protocol/` | The messages between browser and server | `shared/protocol.ts` |
+| `server/messages/` | The checks on messages from a browser | `server/messages.ts` |
+| `server/store/` | The tables in the database | `server/store.ts` |
+| `server/races/` | Everything about a race except driving it | `server/races.ts` |
+| `server/live/` | What each message does, and who gets to see it | `server/live.ts`, `server/live/messages.ts` |
+| `client/home/`, `client/lobby/`, `client/race/` | The pages | `client/main.ts` |
+| `client/styles/` | The styles | `client/style.css` |
+| `docs/` | What players and hosts should know | this file |
+
+On an invite-only server only the messages in `loginMessages` in `server/live/accounts.ts` work without a login. Everything else is refused before it reaches its feature.
 
 `npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
 

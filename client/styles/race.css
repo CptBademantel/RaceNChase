@@ -1,0 +1,43 @@
+/* Text outside the panels gets a backing, so that it stays readable on every moving background. */
+.intro, .race-facts, .side > .hint, .side > .buttons .quiet { background: color-mix(in srgb, var(--panel) 85%, transparent); border-radius: var(--radius-small); padding: 0.4rem 0.6rem; }
+.intro { justify-self: start; }
+
+.info { grid-column: 1 / -1; display: flex; gap: 0.75rem; }
+.race-facts { flex: 0 0 9.5rem; display: grid; align-content: center; overflow-wrap: anywhere; }
+.cars { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.5rem; }
+.car-card { min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius-small); padding: 0.45rem 0.6rem; display: grid; gap: 0.3rem; align-content: space-between; }
+.car-card.active { outline: 2px solid var(--pen); outline-offset: -1px; box-shadow: 0 0 var(--card-glow) var(--pen); }
+.car-name { display: flex; align-items: center; gap: 0.4rem; }
+.car-name strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-name .pen { flex: none; }
+.clock { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.clock.ticking { color: var(--text); }
+.clock.low { color: var(--danger); }
+.headline .clock { font-size: 2rem; line-height: 1; }
+.place { font-weight: 700; font-variant-numeric: tabular-nums; }
+.car-stats { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 0.7rem; }
+.stat { white-space: nowrap; }
+.progress { height: 4px; border-radius: 2px; background: var(--progress); }
+.progress div { height: 100%; border-radius: 2px; background: var(--pen); }
+.pad { display: grid; grid-template-columns: repeat(3, 3.25rem); gap: 0.35rem; justify-content: center; }
+.pad button { height: 2.75rem; padding: 0; font-size: 1.25rem; line-height: 1; }
+.pad .crash { color: var(--danger); border-style: dashed; background: var(--danger-soft); }
+.pad .later:not(:disabled) { opacity: 0.65; }
+.pad .later[aria-pressed='true'] { opacity: 1; border: 2px solid var(--highlight); }
+
+.race { grid-template-columns: minmax(0, 1fr) 320px; padding: 0.75rem; }
+.race .board { max-height: calc(100vh - 4.75rem); }
+.info + .board { max-height: calc(100vh - 12rem); }
+.side { display: grid; gap: 1rem; }
+.phone-buttons, .phone-detail { display: none; }
+.live > .board { touch-action: none; }
+.live > .board:active { cursor: grabbing; }
+.map { padding: 0; border-radius: var(--radius-small); line-height: 0; justify-self: end; }
+.map .board { width: auto; height: 4.5rem; max-width: 7.5rem; }
+.map:disabled { opacity: 1; }
+.headline-text { display: grid; gap: 0.3rem; }
+.headline { border-top: 6px solid var(--pen, var(--primary)); background: var(--panel); padding: 0.8rem; display: grid; gap: 0.3rem; min-height: 6.5rem; align-content: start; }
+.live .headline { grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: start; }
+.live .headline-text { grid-area: 1 / 1; }
+.log { min-height: 2.6rem; display: grid; gap: 0.2rem; align-content: start; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }

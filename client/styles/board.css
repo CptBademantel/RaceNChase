@@ -1,0 +1,53 @@
+.board { display: block; width: 100%; background: var(--off-track); border-radius: var(--radius-small); user-select: none; touch-action: manipulation; }
+.surface { fill: var(--track); }
+/* Zones mix their colors from those of the theme. The outline is part of the zone, so points on its edge lie visibly inside. */
+.zone { stroke-width: 0.5; stroke-linejoin: round; }
+.zone.oil, .on-oil .dot { fill: color-mix(in srgb, var(--car-purple) 32%, var(--track)); }
+.zone.oil { stroke: color-mix(in srgb, var(--car-purple) 32%, var(--track)); }
+.zone.gravel, .on-gravel .dot { fill: color-mix(in srgb, var(--car-orange) 28%, var(--track)); }
+.zone.gravel { stroke: color-mix(in srgb, var(--car-orange) 28%, var(--track)); }
+.zone.turbo, .on-turbo .dot { fill: color-mix(in srgb, var(--car-teal) 24%, var(--track)); }
+.zone.turbo { stroke: color-mix(in srgb, var(--car-teal) 24%, var(--track)); }
+.zone-mark { fill: none; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; }
+.zone-mark.oil { stroke: color-mix(in srgb, var(--car-purple) 65%, var(--track)); }
+.zone-mark.gravel { stroke-width: 0.26; stroke: color-mix(in srgb, var(--car-orange) 65%, var(--track)); }
+.zone-mark.turbo { stroke-width: 0.22; stroke: color-mix(in srgb, var(--car-teal) 75%, var(--track)); }
+.zone-chosen { fill: none; stroke: var(--highlight); stroke-width: 0.2; stroke-dasharray: 0.5 0.3; }
+.grid { stroke: var(--grid); stroke-width: 0.04; fill: none; }
+/* Inside the board one pixel is one square of the grid, so glows are given in fractions. */
+.wall { fill: none; stroke: var(--wall); stroke-width: 0.2; stroke-linejoin: round; filter: var(--wall-glow); }
+.arrow { fill: none; stroke: var(--arrow); stroke-width: 0.2; stroke-linecap: round; stroke-linejoin: round; }
+.line-base { stroke: var(--line-gap); stroke-width: 0.5; }
+.line-dash { stroke: var(--line-mark); stroke-width: 0.5; stroke-dasharray: 0.5; }
+.trails { stroke: var(--pen); fill: var(--pen); filter: drop-shadow(0 0 var(--trail-glow) var(--pen)); }
+.trail-point { stroke: none; }
+.trail { stroke-width: 0.17; stroke-linecap: round; }
+.crashed { stroke-dasharray: 0.3 0.35; opacity: 0.7; }
+.hit { stroke-width: 0.2; stroke-linecap: round; fill: none; }
+.ghost { pointer-events: none; opacity: 0.75; }
+.ghost .trail { stroke-dasharray: 0.1 0.35; stroke-width: 0.24; }
+.ghost-car { fill: color-mix(in srgb, var(--pen) 30%, transparent); stroke: var(--pen); stroke-width: 0.2; stroke-dasharray: 0.35 0.2; }
+.ghost-dot { fill: none; stroke: var(--pen); stroke-width: 0.8; }
+.car { pointer-events: none; }
+.car text { font: 700 0.62px 'Segoe UI', system-ui, sans-serif; fill: var(--on-car); text-anchor: middle; }
+.car-body { fill: var(--pen); }
+.halo { fill: none; stroke: var(--pen); stroke-width: 0.12; }
+.option { cursor: pointer; }
+.option.blocked { cursor: not-allowed; }
+.option.later { cursor: pointer; }
+.option.later:not(.chosen) { opacity: 0.5; }
+.option.chosen .dot { fill: var(--highlight); }
+.option.chosen .cross, .option.chosen .bar { stroke: var(--highlight); opacity: 1; }
+.target { fill: transparent; }
+.dot { fill: var(--track); stroke: var(--pen); stroke-width: 0.14; }
+.option.safe:hover .dot { fill: var(--highlight); }
+.cross { stroke: var(--cross); stroke-width: 0.13; stroke-linecap: round; opacity: 0.6; }
+.option.crash:hover .cross { opacity: 1; stroke-width: 0.2; }
+.bar { fill: none; stroke: var(--muted); stroke-width: 0.12; stroke-dasharray: 0.2; }
+.preview { pointer-events: none; }
+.planned { stroke: var(--pen); stroke-width: 0.14; stroke-dasharray: 0.35 0.25; }
+.planned.crashing { stroke: var(--cross); }
+.reach { fill: none; stroke: var(--pen); stroke-width: 0.1; stroke-dasharray: 0.3 0.2; opacity: 0.8; }
+
+/* In a race the moving background shows faintly around the track. The track itself stays solid. */
+.race > .board:not(.paper) { background: color-mix(in srgb, var(--off-track) 65%, transparent); }

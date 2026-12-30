@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { CAR_COLORS } from '../shared/protocol.ts';
 
 const read = (file: string) => readFileSync(new URL(`../client/${file}`, import.meta.url), 'utf8');
+/** The layout styles of every part of the game. */
+const layout = readdirSync(new URL('../client/styles/', import.meta.url)).map((file) => read(`styles/${file}`)).join('\n');
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
 
 const blocks = read('themes.css').split(/^\}/m).filter((b) => b.includes('data-theme'));
@@ -13,13 +15,13 @@ it('has a style block for every theme in the menu', () => {
 });
 
 it('sets every value in every theme', () => {
-  const used = all(read('style.css'), /var\((--[\w-]+)/g).filter((name) => name !== '--pen');
+  const used = all(layout, /var\((--[\w-]+)/g).filter((name) => name !== '--pen');
   const needed = [...new Set([...used, ...CAR_COLORS.map((c) => `--car-${c}`)])].sort();
   for (const { names } of values) expect(names).toEqual(needed);
 });
 
 it('keeps colors out of the layout styles', () => {
-  expect(all(read('style.css'), /(#[0-9a-f]{3,8}\b(?=[;\s,)]))/gi)).toEqual([]);
+  expect(all(layout, /(#[0-9a-f]{3,8}\b(?=[;\s,)]))/gi)).toEqual([]);
 });
 
 it('has a moving background for every theme', () => {

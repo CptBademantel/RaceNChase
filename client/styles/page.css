@@ -1,0 +1,9 @@
+.page { margin: 0 auto; padding: 1.25rem; display: grid; gap: 1.25rem; align-items: start; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1.25rem; display: grid; gap: 1rem; }
+.home { max-width: 1080px; grid-template-columns: 3fr 2fr; }
+.home h1 { font-size: 1.25rem; }
+.intro { grid-column: 1 / -1; }
+.lobby { max-width: 1200px; grid-template-columns: minmax(300px, 380px) 1fr; }
+.lobby .panel button { justify-self: start; }
+.remove { margin-left: auto; padding-block: 0; }
+.lobby form { display: grid; gap: 0.75rem; }

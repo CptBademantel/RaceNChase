@@ -1,0 +1,14 @@
+.theme-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100% / 2 - 0.4rem), 1fr)); gap: 0.75rem; width: 44rem; max-width: 100%; }
+.theme-choice { position: relative; display: grid; cursor: pointer; overflow: hidden; border: 2px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--text); }
+.theme-choice input { position: absolute; opacity: 0; }
+.theme-choice:hover { border-color: var(--control-border); }
+.theme-choice:has(:checked) { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.theme-choice:has(:focus-visible) { outline: 3px solid var(--highlight); outline-offset: 3px; }
+.theme-name { padding: 0.4rem 0.6rem; font: 700 0.875rem/1.2 var(--title-font); }
+.theme-choice :checked ~ .theme-name { background: var(--primary); color: var(--on-primary); }
+.theme-preview { position: relative; display: block; overflow: hidden; aspect-ratio: 8 / 5; }
+/* The scene is drawn four times as large and shrunk, so that it looks like the page from afar. */
+.theme-preview .scene { position: absolute; inset: 0 auto auto 0; z-index: 0; width: 400%; height: 400%; transform: scale(0.25); transform-origin: 0 0; }
+.theme-preview .board { position: absolute; inset: 14% 16%; width: 68%; background: none; }
+/* Only the chosen theme and the one under the mouse move, which saves battery. */
+.theme-choice:not(:hover, :has(:checked, :focus-visible)) .scene i { animation-play-state: paused; }
