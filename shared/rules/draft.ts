@@ -6,13 +6,13 @@ import type { Track } from './track.ts';
 /** A track as somebody draws it. The starting points follow from the line. */
 export type TrackDraft = Pick<Track, 'name' | 'width' | 'height' | 'outer' | 'inner' | 'line' | 'forward'>;
 
-/** The AI searches the whole track, so the paper stops at a size where hard AI still moves within a few seconds. */
+/** The AI looks at the whole track, so the paper stops at a size where it still gets going within a few seconds. */
 export const TRACK_LIMITS = {
   name: 24,
   minSize: 10,
-  maxWidth: 64,
-  maxHeight: 40,
-  corners: 60,
+  maxWidth: 120,
+  maxHeight: 80,
+  corners: 120,
 } as const;
 
 const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));

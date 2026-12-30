@@ -15,16 +15,18 @@ interface Node {
  * get it there. With `allowCrashes` it may also crash on purpose.
  */
 export function solve(track: Track, start: Point, laps: number, allowCrashes = false): { turns: number; moves: Accel[] } {
-  const exits = new Map<string, boolean>();
+  const point = (p: Point): number => p.y * (track.width + 1) + p.x;
+  /** Far-off targets get a wide margin, so two different moves never share a number. */
+  const exits = new Map<number, boolean>();
   const crashes = (a: Point, b: Point): boolean => {
-    const key = `${a.x},${a.y},${b.x},${b.y}`;
+    const key = (point(a) * 1024 + b.x - a.x + 512) * 1024 + b.y - a.y + 512;
     let result = exits.get(key);
     if (result === undefined) exits.set(key, (result = leavesTrackAt(a, b, track.outer, track.inner) !== null));
     return result;
   };
   const zero = { x: 0, y: 0 };
   const buckets: Node[][] = [[{ pos: start, vel: zero, laps: 0, parent: null, accel: zero }]];
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   for (let turns = 0; turns < buckets.length; turns++) {
     for (const node of buckets[turns] ?? []) {
       if (node.laps >= laps) {
@@ -32,7 +34,7 @@ export function solve(track: Track, start: Point, laps: number, allowCrashes = f
         for (let n: Node = node; n.parent; n = n.parent) moves.unshift(n.accel);
         return { turns, moves };
       }
-      const key = `${node.pos.x},${node.pos.y},${node.vel.x},${node.vel.y},${node.laps}`;
+      const key = ((point(node.pos) * 128 + node.vel.x + 64) * 128 + node.vel.y + 64) * 16 + node.laps;
       if (seen.has(key)) continue;
       seen.add(key);
       for (const accel of ACCELS) {
