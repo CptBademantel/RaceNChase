@@ -36,10 +36,11 @@ export function raceScreens(live: Live): RaceScreens {
   /** Shows a race to every device that looks at it, or only to the one given. */
   const sendRace = async (before: RaceRecord, only?: string): Promise<void> => {
     const race = await keepTime(before);
+    live.checkPlayers(race);
     await live.sendAway(race);
     const watchers = live.watchersOf(race);
     for (const c of clients) {
-      if (c.token && c.code === race.code && (!only || c.token === only)) live.send(c, { type: 'race', race: await races.view(race, c.token, live.isConnected, watchers, live.waitLeft(race.tournament?.code ?? '') ?? WAIT) });
+      if (c.token && c.code === race.code && (!only || c.token === only)) live.send(c, { type: 'race', race: await races.view(race, c.token, live.isConnected, watchers, live.waitLeft(race.tournament?.code ?? '') ?? WAIT, live.outIn(race)) });
     }
   };
 

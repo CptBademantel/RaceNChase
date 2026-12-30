@@ -5,8 +5,6 @@ import type { RaceRecord, Seat } from '../store.ts';
 import type { RaceBook } from './book.ts';
 import { freshClock } from './clock.ts';
 import { ratingObstacle } from './rating.ts';
-import { withoutPremove } from './seats.ts';
-import { stateOf } from './state.ts';
 
 /** What only happens to the races of a tournament. */
 export class TournamentRaces {
@@ -33,11 +31,7 @@ export class TournamentRaces {
   }
 
   /** Takes a player out of a tournament race. A car that has already finished keeps its place. */
-  async retire(code: string, owner: string): Promise<RaceRecord> {
-    const race = await this.#book.get(code);
-    if (race.status !== 'racing') return race;
-    const { cars } = stateOf(race);
-    const seats = race.seats.map((s, i) => (s.owner === owner && cars[i]!.finishedPast === null ? { ...withoutPremove(s), out: true } : s));
-    return this.#races.playOn({ ...race, seats });
+  retire(code: string, owner: string): Promise<RaceRecord> {
+    return this.#races.dropOut(code, owner);
   }
 }

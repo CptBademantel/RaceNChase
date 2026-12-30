@@ -45,7 +45,7 @@ export function raceInfo(view: RaceView, state: RaceState, standings: Standings,
     const car = state.cars[player]!;
     const seat = view.seats[player]!;
     const lap = Math.min(Math.max(car.laps + 1, 1), view.laps);
-    const status = seat.out ? 'Out' : car.finishedPast !== null ? 'Finished' : car.missing > 0 ? `Misses ${plural(car.missing, 'turn')}` : `Lap ${lap} of ${view.laps}`;
+    const status = seat.out ? 'DNF' : car.finishedPast !== null ? 'Finished' : car.missing > 0 ? `Misses ${plural(car.missing, 'turn')}` : `Lap ${lap} of ${view.laps}`;
     const percent = Math.floor(progress * 100);
     const stat = (label: string, value: string, className = 'stat'): HTMLElement => el('span', { className }, `${label} `, el('b', { textContent: value }));
     const active = isOver(state) ? state.winners.includes(player) : player === state.current;
@@ -56,7 +56,7 @@ export function raceInfo(view: RaceView, state: RaceState, standings: Standings,
         el('strong', { textContent: seat.name, title: seat.name }),
         clocks.face(view, player, state.current)),
       el('div', { className: 'car-stats' },
-        el('span', { className: 'hint', textContent: seat.connected ? status : `${status}, disconnected` }),
+        el('span', { className: 'hint', textContent: !seat.connected ? `${status}, disconnected` : seat.outIn !== null ? `${status}, away` : status }),
         stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), !view.solo && stat('Wins', String(seat.wins), 'stat later'),
         seat.rating && stat('Rating', ratingText(seat.rating) + (seat.ratingChange === null ? '' : ` (${changeText(seat.ratingChange)})`), 'stat later')),
       el('div', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${percent}%` })));

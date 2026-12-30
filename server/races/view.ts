@@ -8,7 +8,7 @@ import { firstStartOf, lastHumanMove, stateOf } from './state.ts';
 import { mayWatch } from './watching.ts';
 
 /** The race as one device gets to see it. */
-export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0, waitLeft = 0): Promise<RaceView> {
+export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0, waitLeft = 0, outIn: (owner: string) => number | null = () => null): Promise<RaceView> {
   const winners = race.status === 'over' ? stateOf(race).winners : [];
   const mode = race.time ?? 'none';
   const obstacle = race.status === 'lobby' && race.rated ? ratingObstacle(race) : null;
@@ -36,6 +36,7 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
       premove: s.owner === token ? (s.premove?.accel ?? null) : null,
       premoveLost: s.owner === token && s.premoveLost === true,
       out: s.out === true,
+      outIn: s.owner === null || s.out ? null : outIn(s.owner),
       account: s.account !== undefined,
       rating: race.results?.[i]?.rating ?? ratingNow(s.account),
       ratingChange: race.results?.[i]?.change ?? null,

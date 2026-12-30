@@ -11,6 +11,7 @@ import type { Tracks } from '../tracks.ts';
 import type { AccountScreens } from './accounts.ts';
 import type { AdminScreens } from './admin.ts';
 import type { FriendScreens } from './friends.ts';
+import type { LeavingScreens } from './leaving.ts';
 import type { ListScreens } from './lists.ts';
 import type { Presence } from './presence.ts';
 import type { RaceScreens } from './races.ts';
@@ -52,11 +53,13 @@ export interface LiveBase {
   readonly drawings: Drawings;
   readonly accounts: Accounts;
   readonly store: Store;
+  /** How long a player who has left a race can take to come back, in milliseconds. */
+  readonly comeBackTime: number;
 }
 
 /** What the features do for each other. */
 export interface LiveParts extends
-  AccountScreens, AdminScreens, FriendScreens, ListScreens, Presence, RaceScreens, TournamentScreens, TrackScreens, WatchScreens {}
+  AccountScreens, AdminScreens, FriendScreens, LeavingScreens, ListScreens, Presence, RaceScreens, TournamentScreens, TrackScreens, WatchScreens {}
 
 /**
  * The live connection as each feature sees it. While the parts are being made, only what is in

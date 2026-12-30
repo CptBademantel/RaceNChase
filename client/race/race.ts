@@ -10,6 +10,7 @@ import { ghostNow, newBests } from '../ghost.ts';
 import { goHome } from '../navigation.ts';
 import { describe, headline } from './headline.ts';
 import { clocks, raceInfo } from './info.ts';
+import { missingLines } from './leaving.ts';
 import { movePad, moverOf, pick } from './moves.ts';
 
 /** The car this device moves now or next, or null for somebody who only watches. */
@@ -87,6 +88,7 @@ export function showRace(view: RaceView): void {
     el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
       view.waiting !== null && countdown(view.waiting, (time) => `Missing players have ${time} left.`),
       ...view.seats.filter((s) => s.out).map((s) => el('p', { textContent: `${s.name} is out of the race.` })),
+      ...(isOver(state) ? [] : missingLines(view)),
       ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
       ...newBests(view).map((textContent) => el('p', { textContent })),

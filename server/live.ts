@@ -9,6 +9,7 @@ import { UserError } from './errors.ts';
 import { accountScreens } from './live/accounts.ts';
 import { adminScreens } from './live/admin.ts';
 import { friendScreens } from './live/friends.ts';
+import { leavingScreens } from './live/leaving.ts';
 import { MessageLimits } from './live/limits.ts';
 import { listScreens } from './live/lists.ts';
 import type { Client, Live, LiveBase, LiveParts } from './live/live.ts';
@@ -35,6 +36,7 @@ function connectParts(base: LiveBase): Live {
     ...accountScreens(live),
     ...adminScreens(live),
     ...friendScreens(live),
+    ...leavingScreens(live),
     ...listScreens(live),
     ...presence(live),
     ...raceScreens(live),
@@ -48,7 +50,7 @@ function connectParts(base: LiveBase): Live {
 /** Keeps every open browser in step with the races on the server. */
 export function serveLive(
   http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, store: Store,
-  { aiPause, behindProxy, development }: { aiPause: number; behindProxy: boolean; development: boolean },
+  { aiPause, comeBackTime, behindProxy, development }: { aiPause: number; comeBackTime: number; behindProxy: boolean; development: boolean },
 ): { close: () => Promise<void> } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const clients = new Set<Client>();
@@ -76,7 +78,7 @@ export function serveLive(
   };
   const ai: AiDriver = new AiDriver(races, aiPause, (race) => live.update(race), inTurn);
   const drawings = new Drawings();
-  const live: Live = connectParts({ clients, send, sendError, isConnected, inTurn, report, ai, races, tournaments, tracks, drawings, accounts, store });
+  const live: Live = connectParts({ clients, send, sendError, isConnected, inTurn, report, ai, races, tournaments, tracks, drawings, accounts, store, comeBackTime });
   const handle = messageHandler(live);
   const limits = new MessageLimits();
 
@@ -143,6 +145,7 @@ export function serveLive(
       await live.stopRefreshing();
       live.stopClocks();
       live.stopWaiting();
+      live.stopLeaving();
     },
   };
 }

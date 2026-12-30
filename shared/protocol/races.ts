@@ -28,8 +28,10 @@ export interface SeatView {
   readonly premove: Accel | null;
   /** Whether another car got in the way of the planned move, so this turn has to be played by hand. */
   readonly premoveLost: boolean;
-  /** Whether this player gave up or dropped out of a tournament. The car rolls on by itself. */
+  /** Whether this player gave up, stayed away or dropped out of a tournament. The car rolls on by itself. */
   readonly out: boolean;
+  /** Milliseconds until a player who has left the race is out, or null while they are not missing. */
+  readonly outIn: number | null;
   /** Whether the player is logged in. Anyone else can type any name. */
   readonly account: boolean;
   /** The rating of the player's account in this time mode. Null for guests, AI cars and races without a limit. */
@@ -78,7 +80,7 @@ export interface RaceView {
   readonly tournament: { readonly code: string; readonly name: string; readonly round: number } | null;
   /** While the race waits on the grid: milliseconds until it starts without the players who are missing. */
   readonly waiting: number | null;
-  /** The winner, when everyone else is out. Such a race ends before anyone reaches the finish. */
+  /** The winner, when everyone else is out, or the AI cars in front when no person is left. Such a race ends before anyone reaches the finish. */
   readonly walkover: readonly number[] | null;
   /** Whether this device made the last move, not counting AI cars, and can take it back. */
   readonly canUndo: boolean;

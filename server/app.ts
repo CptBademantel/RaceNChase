@@ -3,6 +3,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream';
+import { COME_BACK_MINUTES } from '../shared/rules/leaving.ts';
 import { Accounts } from './accounts.ts';
 import type { Database } from './database.ts';
 import { importSqlite } from './import-sqlite.ts';
@@ -55,6 +56,8 @@ export interface AppOptions {
   readonly pageDir?: string;
   /** How long an AI car waits before it moves, in milliseconds. */
   readonly aiPause?: number;
+  /** How long a player who has left a race can take to come back, in milliseconds. */
+  readonly comeBackTime?: number;
   /** Whether nobody gets in without an account, and nobody gets an account without an invite. */
   readonly inviteOnly?: boolean;
   /** Whether every connection comes through a proxy of our own, which says where it really comes from. */
@@ -70,6 +73,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   const http = createServer((request, response) => listener(request, response));
   const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store, { inviteOnly: options.inviteOnly === true }), store, {
     aiPause: options.aiPause ?? 600,
+    comeBackTime: options.comeBackTime ?? COME_BACK_MINUTES * 60_000,
     behindProxy: options.behindProxy === true,
     development: !options.pageDir,
   });
