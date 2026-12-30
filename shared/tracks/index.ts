@@ -1,5 +1,5 @@
 import type { Point } from '../rules/geometry.ts';
-import type { Track } from '../rules/track.ts';
+import type { Track, Zone } from '../rules/track.ts';
 import bathurst from './bathurst.json' with { type: 'json' };
 import bigOval from './big-oval.json' with { type: 'json' };
 import daytona from './daytona.json' with { type: 'json' };
@@ -24,12 +24,26 @@ export interface TrackFile {
   line: number[][];
   forward: number[];
   starts: number[][];
+  zones?: ZoneFile[];
+}
+
+interface ZoneFile {
+  kind: string;
+  area: number[][];
+  push?: number[];
 }
 
 function toPoint(pair: number[]): Point {
   const [x, y] = pair;
   if (!Number.isInteger(x) || !Number.isInteger(y)) throw new Error('Track points must be pairs of whole numbers');
   return { x: x!, y: y! };
+}
+
+function parseZone({ kind, area: corners, push }: ZoneFile): Zone {
+  const area = corners.map(toPoint);
+  if (kind === 'turbo' && push) return { kind, area, push: toPoint(push) };
+  if (kind === 'oil' || kind === 'gravel') return { kind, area };
+  throw new Error(`Unknown zone: ${kind}`);
 }
 
 export function parseTrack(file: TrackFile): Track {
@@ -45,6 +59,7 @@ export function parseTrack(file: TrackFile): Track {
     line: [from, to],
     forward: toPoint(file.forward),
     starts: file.starts.map(toPoint),
+    ...(file.zones && { zones: file.zones.map(parseZone) }),
   };
 }
 
@@ -52,10 +67,11 @@ export const firstLoop = parseTrack(firstLoopFile);
 
 export function toTrackFile(track: Track): TrackFile {
   const pair = (p: Point): number[] => [p.x, p.y];
-  const { id, name, width, height, outer, inner, line, forward, starts } = track;
+  const { id, name, width, height, outer, inner, line, forward, starts, zones } = track;
   return {
     id, name, width, height,
     outer: outer.map(pair), inner: inner.map(pair), line: line.map(pair), forward: pair(forward), starts: starts.map(pair),
+    ...(zones && { zones: zones.map((z) => ({ kind: z.kind, area: z.area.map(pair), ...(z.kind === 'turbo' && { push: pair(z.push) }) })) }),
   };
 }
 

@@ -8,6 +8,7 @@ import { Store, type TournamentRecord } from '../server/store.ts';
 import { Tournaments } from '../server/tournaments.ts';
 import { Tracks } from '../server/tracks.ts';
 import type { ClientMessage, ServerMessage, TournamentView } from '../shared/protocol.ts';
+import { zoneKindsOf } from '../shared/rules/track.ts';
 import { championshipTable, drawBracket, drawHeats, duelWinner, knockoutTable, nextDuels, type Heat } from '../shared/rules/tournament.ts';
 import { firstLoop } from '../shared/tracks/index.ts';
 import { TestDatabase } from './database.ts';
@@ -80,7 +81,7 @@ describe('the server side', () => {
     races = new Races(store, tracks);
     tournaments = new Tournaments(store, races, tracks);
   });
-  const options = { name: '', format: 'championship', trackIds: ['first-loop', 'big-oval'], laps: 1, time: 'rapid', rated: true, player: 'ana' } as const;
+  const options = { name: '', format: 'championship', trackIds: ['first-loop', 'big-oval'], laps: 1, time: 'rapid', zones: ['oil', 'gravel', 'turbo'], rated: true, player: 'ana' } as const;
   const everyone = () => true;
   async function setUp(owners: string[], more: object = {}): Promise<string> {
     const { code } = await tournaments.create(owners[0]!, { ...options, ...more });
@@ -120,6 +121,18 @@ describe('the server side', () => {
     const end = await giveUp(second!, 'ana');
     expect(end.status).toBe('over');
     expect(championshipTable(3, end.rounds).map((r) => r.points)).toEqual([5, 5, 0]);
+  });
+  it('races with the chosen zones only, in every round', async () => {
+    const code = await setUp(['ana', 'ben'], { zones: ['turbo'] });
+    expect(tournaments.view((await tournaments.find(code))!, 'ana', everyone, null).zones).toEqual(['turbo']);
+    for (let round = 0; round < 2; round++) {
+      const [race] = await begin(code);
+      expect(zoneKindsOf([(await races.get(race!)).track])).toEqual(['turbo']);
+      await giveUp(race!, 'ben');
+    }
+    const plain = await setUp(['ana', 'ben'], { zones: [] });
+    const [race] = await begin(plain);
+    expect((await races.get(race!)).track.zones).toBeUndefined();
   });
   it('plays a knockout with a free pass, and a winner who quits lets the other one through', async () => {
     const code = await setUp(['ana', 'ben', 'cy'], { format: 'knockout' });
@@ -242,7 +255,7 @@ describe('devices in a tournament', () => {
     await start();
   });
   afterEach(() => app.close());
-  const create = { type: 'createTournament', name: 'Cup', format: 'championship', trackIds: ['first-loop'], laps: 1, time: 'rapid', rated: false, player: 'Ana' } as const;
+  const create = { type: 'createTournament', name: 'Cup', format: 'championship', trackIds: ['first-loop'], laps: 1, time: 'rapid', zones: ['oil', 'gravel', 'turbo'], rated: false, player: 'Ana' } as const;
 
   it('go to their race by themselves, and see the result in the table', async () => {
     const [ana, ben] = [await Device.connect(app.port, 1), await Device.connect(app.port, 2)];
@@ -349,6 +362,6 @@ describe('devices in a tournament', () => {
   });
   it('cannot send nonsense', () => {
     expect(parseMessage(JSON.stringify(create))).toEqual(create);
-    for (const bad of [{ format: 'league' }, { trackIds: 'x' }, { trackIds: Array(11).fill('x') }, { rated: 1 }, { player: 3 }]) expect(parseMessage(JSON.stringify({ ...create, ...bad }))).toBeNull();
+    for (const bad of [{ format: 'league' }, { trackIds: 'x' }, { trackIds: Array(11).fill('x') }, { rated: 1 }, { zones: undefined }, { zones: ['lava'] }, { player: 3 }]) expect(parseMessage(JSON.stringify({ ...create, ...bad }))).toBeNull();
   });
 });

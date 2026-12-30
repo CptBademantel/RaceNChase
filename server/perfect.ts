@@ -1,5 +1,6 @@
 import { isOnSegment, leavesTrackAt, type Point } from '../shared/rules/geometry.ts';
-import { ACCELS, crashPenalty, speedOf, type Accel, type RaceState } from '../shared/rules/race.ts';
+import { crashPenalty, speedOf, type Accel, type RaceState } from '../shared/rules/race.ts';
+import { mostGain, speedIndex, steer, steerTables, zoneAt, type Steer, type SteerTable } from '../shared/rules/steering.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
 
 /** Positions looked at per move. A count instead of a clock makes the same race always play out the same. */
@@ -16,8 +17,19 @@ const UNKNOWN = 0x7fffffff;
 
 export const roundsOf = (result: number): number => Math.ceil(result / ROUND);
 
-/** The highest speed a car can reach in one direction before the paper ends: 1 + 2 + ... + speed has to fit. */
-const topSpeed = (length: number): number => Math.floor((Math.sqrt(8 * length + 1) - 1) / 2);
+/**
+ * How much room a car needs behind it to have sped up, by speed and up to the
+ * highest speed that fits: 1 + 2 + ... + speed, or bigger steps with a turbo.
+ */
+function roomFor(length: number, gain: number): number[] {
+  const rooms = [0];
+  for (;;) {
+    const speed = rooms.length;
+    const room = speed + (rooms[speed - gain] ?? 0);
+    if (room > length) return rooms;
+    rooms.push(room);
+  }
+}
 
 /**
  * The best possible result for one car alone, from every point, at every
@@ -27,8 +39,12 @@ const topSpeed = (length: number): number => Math.floor((Math.sqrt(8 * length + 
 export class RaceTable {
   /** Lines of points: the index of a point is `y * across + x`. */
   readonly across: number;
+  /** The most speed a car can gain in one turn. */
+  readonly gain: number;
   readonly #track: Track;
   readonly #points: number;
+  readonly #roomX: readonly number[];
+  readonly #roomY: readonly number[];
   readonly #maxX: number;
   readonly #maxY: number;
   readonly #speeds: number;
@@ -38,6 +54,8 @@ export class RaceTable {
   readonly #onTrack: readonly number[];
   /** The place of each point in that list, or -1 off the track. */
   readonly #place: Int32Array;
+  /** What steering does at each place, which depends on its zone. */
+  readonly #steering: readonly SteerTable[];
   /** For each point and new speed: 0 is a crash, otherwise 2 plus the way the move crosses the line. */
   readonly #moves: Uint8Array;
   readonly #best: Int32Array;
@@ -46,8 +64,12 @@ export class RaceTable {
     this.#track = track;
     this.across = track.width + 1;
     this.#points = this.across * (track.height + 1);
-    this.#maxX = topSpeed(track.width);
-    this.#maxY = topSpeed(track.height);
+    const gain = mostGain(track);
+    this.gain = Math.max(gain.x, gain.y);
+    this.#roomX = roomFor(track.width, gain.x);
+    this.#roomY = roomFor(track.height, gain.y);
+    this.#maxX = this.#roomX.length - 1;
+    this.#maxY = this.#roomY.length - 1;
     this.#speeds = (2 * this.#maxX + 1) * (2 * this.#maxY + 1);
     this.#mostLaps = laps + 1;
     this.#onTrack = Array.from({ length: this.#points }, (_, point) => point).filter((point) => {
@@ -56,6 +78,8 @@ export class RaceTable {
     });
     this.#place = new Int32Array(this.#points).fill(-1);
     this.#onTrack.forEach((point, place) => (this.#place[point] = place));
+    const tables = steerTables({ x: this.#maxX, y: this.#maxY });
+    this.#steering = this.#onTrack.map((point) => tables(zoneAt(track, { x: point % this.across, y: Math.floor(point / this.across) })));
     this.#moves = new Uint8Array(this.#onTrack.length * this.#speeds);
     this.#best = new Int32Array(this.#onTrack.length * this.#speeds * this.#mostLaps).fill(UNKNOWN);
     this.#findMoves();
@@ -78,7 +102,7 @@ export class RaceTable {
   }
 
   #speed(vx: number, vy: number): number {
-    return (vy + this.#maxY) * (2 * this.#maxX + 1) + vx + this.#maxX;
+    return speedIndex({ x: this.#maxX, y: this.#maxY }, vx, vy);
   }
 
   #state(lapsLeft: number, point: number, speed: number): number {
@@ -90,7 +114,7 @@ export class RaceTable {
     if (Math.abs(vx) > this.#maxX || Math.abs(vy) > this.#maxY) return false;
     const roomX = vx > 0 ? x : this.#track.width - x;
     const roomY = vy > 0 ? y : this.#track.height - y;
-    return (Math.abs(vx) * (Math.abs(vx) + 1)) / 2 <= roomX && (Math.abs(vy) * (Math.abs(vy) + 1)) / 2 <= roomY;
+    return this.#roomX[Math.abs(vx)]! <= roomX && this.#roomY[Math.abs(vy)]! <= roomY;
   }
 
   /** Calls back for every speed that is possible at a point. */
@@ -135,7 +159,7 @@ export class RaceTable {
     /** Passes a result back to every position that can make the move `vx, vy` to get to it. */
     const stepBack = (lapsLeft: number, x: number, y: number, vx: number, vy: number, result: number): void => {
       const point = y * this.across + x;
-      for (const a of ACCELS) improve(lapsLeft, point, x, y, vx - a.x, vy - a.y, result);
+      for (const v of this.#steering[this.#place[point]!]!.before[this.#speed(vx, vy)]!) improve(lapsLeft, point, x, y, v.x, v.y, result);
     };
 
     this.#eachPoint((x, y, point) => {
@@ -168,10 +192,11 @@ export class RaceTable {
         }
         // A car standing here may also have crashed here.
         if (vx === 0 && vy === 0) {
+          const { after } = this.#steering[this.#place[point]!]!;
           this.#eachSpeed(x, y, (ux, uy) => {
             let penalty = Infinity;
-            for (const a of ACCELS) {
-              if (this.move(point, ux + a.x, uy + a.y) === 0) penalty = Math.min(penalty, crashPenalty(speedOf({ x: ux + a.x, y: uy + a.y })));
+            for (const v of after[this.#speed(ux, uy)]!) {
+              if (this.move(point, v.x, v.y) === 0) penalty = Math.min(penalty, crashPenalty(speedOf(v)));
             }
             if (penalty !== Infinity) improve(lapsLeft, point, x, y, ux, uy, result + (1 + penalty) * ROUND);
           });
@@ -208,6 +233,7 @@ class OutOfTime extends Error {}
  * their own quickest way.
  */
 class Duel {
+  readonly #track: Track;
   readonly #table: RaceTable;
   readonly #cars: Racer[];
   readonly #me: number;
@@ -215,6 +241,7 @@ class Duel {
   #left: number;
 
   constructor(table: RaceTable, state: RaceState, positions: number) {
+    this.#track = state.config.track;
     this.#table = table;
     this.#left = positions;
     this.#me = state.current;
@@ -317,7 +344,7 @@ class Duel {
   /** Whether any car can get in the way of these two within this many moves. If not, the table already knows the outcome. */
   #canMeet(rival: number, depth: number): boolean {
     const moves = Math.ceil(depth / 2) + 1;
-    const reach = (c: Racer): number => moves * Math.max(Math.abs(c.vx), Math.abs(c.vy)) + (moves * (moves + 1)) / 2;
+    const reach = (c: Racer): number => moves * Math.max(Math.abs(c.vx), Math.abs(c.vy)) + (this.#table.gain * moves * (moves + 1)) / 2;
     return [this.#me, rival].some((i) => {
       const a = this.#cars[i]!;
       return this.#cars.some((b, j) => j !== i && !b.finished && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= reach(a) + reach(b));
@@ -332,16 +359,16 @@ class Duel {
     const add = (accel: Accel, after: Racer): void => {
       found.push({ accel, after, result: this.#result(after) });
     };
-    const crash = (accel: Accel): void => {
-      const missing = crashPenalty(speedOf({ x: car.vx + accel.x, y: car.vy + accel.y }));
+    const ways = steer(this.#track, car, { x: car.vx, y: car.vy });
+    const crash = ({ accel, vel }: Steer): void => {
+      const missing = crashPenalty(speedOf(vel));
       add(accel, { ...car, vx: 0, vy: 0, rounds: car.rounds + 1, missing });
     };
-    for (const accel of ACCELS) {
-      const vx = car.vx + accel.x;
-      const vy = car.vy + accel.y;
+    for (const way of ways) {
+      const { accel, vel: { x: vx, y: vy } } = way;
       const move = this.#table.move(point, vx, vy);
       if (move === 0) {
-        crash(accel);
+        crash(way);
         continue;
       }
       const to = { x: car.x + vx, y: car.y + vy };
@@ -352,7 +379,7 @@ class Duel {
       add(accel, { ...to, vx, vy, lapsLeft, rounds, missing: 0, finished });
     }
     // Fully boxed in by other cars: every move is a crash.
-    if (found.length === 0) ACCELS.forEach(crash);
+    if (found.length === 0) ways.forEach(crash);
     return found.sort((a, b) => a.result - b.result);
   }
 
