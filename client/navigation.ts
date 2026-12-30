@@ -22,18 +22,22 @@ export function goHome(): void {
   if (warning) showNotice(warning);
   history.pushState(null, '', location.pathname + location.search);
   // Somebody who goes home from the result has never seen the lobby that the others wait in.
-  send({ type: state.nextLobby?.seats.some((s) => s.yours) ? 'leave' : 'close' });
+  if (state.nextLobby?.seats.some((s) => s.yours)) send({ type: 'leave' });
+  send({ type: 'close' });
   pages.showHome();
 }
 
 /** Opens the editor with one of this browser's own tracks, or with empty paper for "new". */
 export function openEditor(id: string): void {
   history.pushState(null, '', EDITOR + id);
+  // The answer to a click just before must not take the page away again.
+  send({ type: 'close' });
   pages.showEditor();
 }
 
 export function openNewTournament(): void {
   history.pushState(null, '', NEW_TOURNAMENT);
+  send({ type: 'close' });
   pages.showNewTournament();
 }
 

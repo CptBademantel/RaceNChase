@@ -22,7 +22,7 @@ export const trackMessages = (live: Live): Handlers<'saveTrack' | 'deleteTrack'>
     void live.drawings.check(token, id, m.draft).then((track) => live.inTurn(async () => {
       await live.tracks.save(token, track, m.id === null);
       await live.sendTracks();
-      live.send(client, { type: 'trackSaved', id });
+      live.send(client, { type: 'trackSaved', id, ...(m.save !== undefined && { save: m.save }) });
     })).catch((error: unknown) => live.sendError(client, error));
   },
   deleteTrack: async (m, { token }) => {

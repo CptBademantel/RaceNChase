@@ -1,10 +1,9 @@
 import type { ServerMessage } from '../shared/protocol.ts';
 import { RULES_VERSION } from '../shared/rules/version.ts';
 import { linkInAddress } from './account.ts';
-import { codeInAddress, EDITOR } from './address.ts';
+import { codeInAddress } from './address.ts';
 import { account, connect, notice, page, showNotice, state } from './app.ts';
-import { showEditor } from './editor-page.ts';
-import { forgetDrawing } from './editor.ts';
+import { showEditor, trackSaved } from './editor-page.ts';
 import { showGate } from './gate.ts';
 import { siteHeader } from './header.ts';
 import { askForBestRuns, showBestRuns } from './home/best-runs.ts';
@@ -15,12 +14,13 @@ import { updateRaceList, updateTournamentList } from './home/race-lists.ts';
 import { updateTracks } from './home/tracks.ts';
 import { showLobby } from './lobby/lobby.ts';
 import { followAddress, goHome, setPages } from './navigation.ts';
-import { receiveChat } from './race/chat.ts';
+import { heard, receiveChat, unlockChat } from './race/chat.ts';
 import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
 import { announceResult, hasJustEnded, keepResult } from './race/result.ts';
 import { restoreSettings, settingsSaved } from './settings.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
+import { isPast } from './visits.ts';
 
 // Starts the page and passes each message from the server on to the part that it is about.
 
@@ -31,9 +31,11 @@ function receive(message: ServerMessage): void {
   // Must not get in the way of a move that is on its way to the server.
   if (message.type === 'watchers') return updateWatchers(message.code, message.watchers);
   if (message.type === 'chat' || message.type === 'said') return receiveChat(message);
+  if (message.type === 'heard') return heard(message.code);
   if (message.type === 'settingsSaved') return settingsSaved();
   // News about friends does not answer a click.
   if (message.type !== 'me' && message.type !== 'bestRuns') state.waiting = false;
+  if (isPast(message)) return;
   switch (message.type) {
     case 'locked':
       state.locked = true;
@@ -46,6 +48,7 @@ function receive(message: ServerMessage): void {
       state.tracks = message.tracks;
       account.update(message.me);
       restoreSettings(message.me, true);
+      unlockChat();
       return followAddress();
     case 'link':
       return account.showLink(message);
@@ -77,9 +80,7 @@ function receive(message: ServerMessage): void {
       return updateTracks();
     case 'trackSaved':
       choice.track = message.id;
-      if (location.hash === `${EDITOR}new`) forgetDrawing();
-      goHome();
-      return showNotice('Your track is saved. Everyone on this server can race on it.');
+      return trackSaved(message.save);
     case 'races':
       return updateRaceList(message.races);
     case 'bestRuns':
@@ -106,6 +107,7 @@ function receive(message: ServerMessage): void {
       history.replaceState(null, '', location.pathname + location.search);
       return showHome();
     case 'error':
+      unlockChat();
       if (state.raceState && state.race && state.race.status !== 'lobby') showRace(state.race);
       if (!account.say(message.message)) showNotice(message.message);
       return;

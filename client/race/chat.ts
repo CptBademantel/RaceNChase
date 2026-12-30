@@ -7,6 +7,11 @@ import { el } from '../dom.ts';
 let code: string | null = null;
 let newest = 0;
 let seen = 0;
+/** What was written at other races, and not sent. */
+const drafts = new Map<string, string>();
+/** The message that the server gets right now. Its text stays in the box until the server has it. */
+let sent: { readonly code: string; readonly text: string } | null = null;
+let isLocked = false;
 
 const list = el('ol', { className: 'chat-lines', role: 'log', ariaLabel: 'Chat', tabIndex: 0 });
 const input = el('input', { type: 'text', maxLength: MAX_CHAT_LENGTH, placeholder: 'Write something', ariaLabel: 'Message', autocomplete: 'off', enterKeyHint: 'send' });
@@ -52,9 +57,28 @@ new ResizeObserver(() => {
 
 form.onsubmit = (event) => {
   event.preventDefault();
+  if (input.value.trim() === '') input.value = '';
+  if (isLocked || code === null || input.value === '') return;
+  const message = { code, text: input.value };
   // Out of reach of the server the text stays, to send it later.
-  if (input.value.trim() === '' || send({ type: 'say', text: input.value })) input.value = '';
+  if (!send({ type: 'say', ...message })) return;
+  sent = message;
+  isLocked = true;
 };
+
+/** Takes the text away that has arrived. What was typed since then stays. */
+export function heard(race: string): void {
+  isLocked = false;
+  if (sent?.code !== race) return;
+  const { text } = sent;
+  sent = null;
+  const rest = (all: string): string => (all.startsWith(text) ? all.slice(text.length) : all);
+  if (race === code) input.value = rest(input.value);
+  else drafts.set(race, rest(drafts.get(race) ?? ''));
+}
+
+/** Lets a message be sent again that may not have arrived. */
+export const unlockChat = (): void => void (isLocked = false);
 box.onkeydown = (event) => {
   // Numbers written here must not steer the car.
   event.stopPropagation();
@@ -74,7 +98,7 @@ function lineOf({ id, name, color, text, at }: ChatLine): HTMLElement {
   return line;
 }
 
-export function receiveChat(message: ChatNews): void {
+export function receiveChat(message: Exclude<ChatNews, { type: 'heard' }>): void {
   if (message.code !== code) return;
   const lines = message.type === 'chat' ? message.lines : [message.line];
   // Whoever reads further up stays there.
@@ -100,10 +124,11 @@ export function updateChat(view: RaceView): void {
 export function showWithChat(view: RaceView, ...parts: Node[]): void {
   if (view.solo) return page.replaceChildren(...parts);
   if (code !== view.code) {
+    if (code !== null) drafts.set(code, input.value);
     code = view.code;
     newest = 0;
     seen = Number(sessionStorage.getItem(seenKey()) ?? 0);
-    input.value = '';
+    input.value = drafts.get(code) ?? '';
     list.replaceChildren();
     box.classList.remove('open');
     toggle.setAttribute('aria-expanded', 'false');

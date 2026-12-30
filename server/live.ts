@@ -101,10 +101,18 @@ export function serveLive(
     socket.on('message', (data) => {
       const verdict = limits.check(client);
       if (verdict === 'hang up') return socket.terminate();
-      if (verdict === 'too much') return send(client, { type: 'error', message: 'That was too much at once. Wait a minute.' });
       const message = parseMessage(String(data));
+      /** The browser ignores news about races until this comes, so it has to come whatever happens to the message. */
+      const answerVisit = (): void => {
+        if ((message?.type === 'open' || message?.type === 'close') && message.visit !== undefined) send(client, { type: 'visit', visit: message.visit });
+      };
+      if (verdict === 'too much') {
+        answerVisit();
+        return send(client, { type: 'error', message: 'That was too much at once. Wait a minute.' });
+      }
       if (!message) return send(client, { type: 'error', message: 'The server did not understand that. Reload the page.' });
       void inTurn(async () => {
+        answerVisit();
         await handle(client, message);
         // A move, a line in the chat or a look at best runs changes nothing about friends, and the end of a race is covered by update.
         if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'say' && message.type !== 'bestRuns') live.refreshMe();

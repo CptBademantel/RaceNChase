@@ -4,7 +4,7 @@ import { RaceReplay } from '../../shared/rules/replay.ts';
 import { Standings, winnersWithout } from '../../shared/rules/standings.ts';
 import { account, page, send, state as screen } from '../app.ts';
 import { Board, penStyle } from '../board.ts';
-import { countdown } from '../clock.ts';
+import { ageOf, countdown } from '../clock.ts';
 import { el, sureButton } from '../dom.ts';
 import { ghostNow, newBests } from '../ghost.ts';
 import { goHome } from '../navigation.ts';
@@ -44,7 +44,7 @@ export function showRace(view: RaceView): void {
   const colors = view.seats.map((s) => s.color);
   const mover = moverOf(view, state);
   board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, ghost, follow: carToFollow(view, state) });
-  clocks.reset();
+  clocks.reset(view);
 
   const { title, detail } = headline(view, state);
   document.title = myTurn ? `Your turn: ${view.seats[state.current]!.name}` : `Race ${view.code}`;
@@ -93,7 +93,7 @@ export function showRace(view: RaceView): void {
       el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [quitter !== null ? giveUpButton() : homeButton()]))),
     !watching && !isOver(state) && movePad(view, state, mover),
     el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
-      view.waiting !== null && countdown(view.waiting, (time) => `Missing players have ${time} left.`),
+      view.waiting !== null && countdown(view.waiting - ageOf(view), (time) => `Missing players have ${time} left.`),
       ...view.seats.filter((s) => s.out).map((s) => el('p', { textContent: `${s.name} is out of the race.` })),
       ...(isOver(state) ? [] : missingLines(view)),
       ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),

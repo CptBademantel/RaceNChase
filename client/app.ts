@@ -5,6 +5,7 @@ import { AccountMenu } from './account.ts';
 import type { Board } from './board.ts';
 import { Connection } from './connection.ts';
 import { el } from './dom.ts';
+import { forgetVisits, sendVisit } from './visits.ts';
 
 /** What all pages share. */
 interface State {
@@ -31,12 +32,13 @@ export const account = new AccountMenu((message) => send(message));
 let connection: Connection;
 
 /** Returns false when the message could not be sent because the server is out of reach. */
-export const send = (message: ClientMessage): boolean => connection.send(message);
+export const send = (message: ClientMessage): boolean => sendVisit(message, (m) => connection.send(m));
 
 /** Call once, when everything is ready for messages from the server. */
 export function connect(receive: (message: ServerMessage) => void): void {
   connection = new Connection(receive, (online) => {
     state.waiting = false;
+    forgetVisits();
     showNotice(online ? '' : 'Lost the connection to the server. Trying again…', true);
   });
 }

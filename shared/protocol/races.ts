@@ -109,8 +109,9 @@ export type RaceRequest =
   /** `zones` are the kinds to race with. The others are left off the track. */
   | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly rated?: boolean; readonly names: readonly string[] }
   /** Opens a race or a tournament. `join`, `leave`, `addAi`, `invite` and `start` also work for both. */
-  | { readonly type: 'open'; readonly code: string }
-  | { readonly type: 'close' }
+  | { readonly type: 'open'; readonly code: string; readonly visit?: number }
+  /** Nothing is on the screen any more. The browser counts how often it goes to another page with `visit`. */
+  | { readonly type: 'close'; readonly visit?: number }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
   | { readonly type: 'leave' }
   | { readonly type: 'addAi'; readonly level: AiLevel }
@@ -136,5 +137,7 @@ export type RaceRequest =
 export type RaceNews =
   | { readonly type: 'races'; readonly races: readonly RaceSummary[] }
   | { readonly type: 'race'; readonly race: RaceView }
+  /** Comes before everything that follows from an `open` or a `close`. What came earlier is about the page before. */
+  | { readonly type: 'visit'; readonly visit: number }
   /** The race this device was looking at is no longer there. */
   | { readonly type: 'closed' };

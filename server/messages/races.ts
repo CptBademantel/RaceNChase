@@ -1,12 +1,14 @@
 import { AI_LEVELS, CAR_COLORS, type RaceRequest } from '../../shared/protocol.ts';
 import type { Accel } from '../../shared/rules/race.ts';
 import { TIME_MODES } from '../../shared/rules/time.ts';
-import { isObject, isZoneKinds, type ParsersOf } from './form.ts';
+import { isObject, isZoneKinds, type Fields, type ParsersOf } from './form.ts';
 
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
 const isStep = (v: unknown): v is -1 | 0 | 1 => v === -1 || v === 0 || v === 1;
 
 const toAccel = (v: unknown): Accel | null => (isObject(v) && isStep(v.x) && isStep(v.y) ? { x: v.x, y: v.y } : null);
+
+const visitOf = (m: Fields): { visit?: number } => (typeof m.visit === 'number' ? { visit: m.visit } : {});
 
 export const racesParsers: ParsersOf<RaceRequest> = {
   create: (m) => {
@@ -15,8 +17,8 @@ export const racesParsers: ParsersOf<RaceRequest> = {
       ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, rated: m.rated === true, names: m.names }
       : null;
   },
-  open: (m) => typeof m.code === 'string' ? { type: 'open', code: m.code } : null,
-  close: () => ({ type: 'close' }),
+  open: (m) => typeof m.code === 'string' ? { type: 'open', code: m.code, ...visitOf(m) } : null,
+  close: (m) => ({ type: 'close', ...visitOf(m) }),
   join: (m) => typeof m.code === 'string' && isNames(m.names) ? { type: 'join', code: m.code, names: m.names } : null,
   leave: () => ({ type: 'leave' }),
   addAi: (m) => {

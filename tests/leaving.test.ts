@@ -126,10 +126,10 @@ describe('leaving a race', () => {
   });
 
   it('does not count while somebody only writes or reads in the chat', async () => {
-    const { devices: [ana, ben] } = await running(2, 1);
+    const { code, devices: [ana, ben] } = await running(2, 1);
     // Nobody moves for longer than the time to come back. Ana writes, and Ben only reads.
     for (let i = 0; i < 6; i++) {
-      ana!.send({ type: 'say', text: `Line ${i}` });
+      ana!.send({ type: 'say', code, text: `Line ${i}` });
       await later(COME_BACK / 3);
     }
     ana!.send({ type: 'move', turn: 0, accel: { x: 0, y: 0 } });
