@@ -58,6 +58,14 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
       'This only works when you are the only player on your device.',
     ],
   },
+  {
+    title: 'Watching',
+    rules: [
+      'Running races are listed on the start page under "Watch live". A race code or link works too.',
+      'The host can limit a race to its players before the start. Otherwise everyone can watch.',
+      'Players see how many are watching. Planned moves stay hidden from spectators.',
+    ],
+  },
 ];
 
 /** A car that went three across and one up, with the nine points it can go to next. */
