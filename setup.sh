@@ -45,13 +45,14 @@ setup_mac() {
   fi
   if ! docker info >/dev/null 2>&1; then
     [ -d /Applications/Docker.app ] || fail 'Docker is installed but not running. Start it, then run this again.'
-    say 'Starting Docker Desktop. Accept its terms if a window asks for it.'
+    say 'Starting Docker Desktop. This can take a few minutes. Accept its terms if a window asks for it.'
     open -a Docker
     local tries=0
     until docker info >/dev/null 2>&1; do
       tries=$((tries + 1))
       [ "$tries" -le 100 ] || fail 'Docker Desktop is not ready yet. Finish its setup window, then run this again.'
       sleep 3
+      echo "  Waiting for Docker Desktop, $((tries * 3)) seconds so far"
     done
   fi
 }
@@ -80,7 +81,7 @@ esac
 
 "${DOCKER[@]}" compose version >/dev/null 2>&1 || fail 'Docker Compose is missing. Install it, then run this again.'
 
-say 'Building and starting the game'
+say 'Building and starting the game. The first time takes a few minutes.'
 "${DOCKER[@]}" compose up -d --build --wait || fail 'The game did not start. The message above says why.'
 
 port=$("${DOCKER[@]}" compose port game 3000 | sed -n '1s/.*://p')
