@@ -1,15 +1,23 @@
 import type { Point } from '../rules/geometry.ts';
 import type { Track, Zone } from '../rules/track.ts';
+import baku from './baku.json' with { type: 'json' };
 import bathurst from './bathurst.json' with { type: 'json' };
 import bigOval from './big-oval.json' with { type: 'json' };
+import cota from './cota.json' with { type: 'json' };
 import daytona from './daytona.json' with { type: 'json' };
 import firstLoopFile from './first-loop.json' with { type: 'json' };
+import hockenheim from './hockenheim.json' with { type: 'json' };
+import interlagos from './interlagos.json' with { type: 'json' };
+import lagunaSeca from './laguna-seca.json' with { type: 'json' };
 import leMans from './le-mans.json' with { type: 'json' };
 import martinsville from './martinsville.json' with { type: 'json' };
 import monaco from './monaco.json' with { type: 'json' };
 import monza from './monza.json' with { type: 'json' };
 import nordschleife from './nordschleife.json' with { type: 'json' };
+import nurburgringGp from './nurburgring-gp.json' with { type: 'json' };
+import redBullRing from './red-bull-ring.json' with { type: 'json' };
 import silverstone from './silverstone.json' with { type: 'json' };
+import singapore from './singapore.json' with { type: 'json' };
 import spa from './spa.json' with { type: 'json' };
 import twinHairpins from './twin-hairpins.json' with { type: 'json' };
 
@@ -78,5 +86,8 @@ export function toTrackFile(track: Track): TrackFile {
 /** The tracks that come with the game: the original three, then two ovals and the road circuits, shorter laps first. */
 export const builtInTracks: readonly Track[] = [
   parseTrack(bigOval), firstLoop, parseTrack(twinHairpins),
-  ...[martinsville, daytona, monaco, monza, silverstone, bathurst, leMans, spa, nordschleife].map(parseTrack),
+  ...[
+    martinsville, daytona, monaco, monza, silverstone, bathurst, lagunaSeca, leMans, spa,
+    nurburgringGp, hockenheim, redBullRing, baku, cota, interlagos, nordschleife, singapore,
+  ].map(parseTrack),
 ];

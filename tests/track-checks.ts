@@ -81,7 +81,7 @@ export function checkTrack(id: string, plain: Crashes = {}, zoned: Crashes = {})
       const allowed = level === 'medium' ? 0 : crashes[level] ?? 0;
       expect(state.cars.flatMap((c) => c.path).filter((step) => step.kind === 'crash').length).toBeLessThanOrEqual(allowed);
       expect(Math.max(...state.cars.map((c) => c.turns))).toBeLessThan(lapSteps(track, stepsToLine(track)));
-    }, 60_000);
+    }, 120_000); // Four perfect cars think for most of a minute on the longest tracks.
 
     it('is driven in the fewest possible turns by hard AI on an open track', () => {
       let state = startRace({ track, laps: 1, players: 2 });
