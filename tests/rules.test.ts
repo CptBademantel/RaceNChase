@@ -170,7 +170,8 @@ describe('winning', () => {
 
 describe('race setup', () => {
   it('rejects unsupported players and laps', () => {
-    expect(() => race(1)).toThrow();
+    expect(() => race(0)).toThrow();
+    expect(() => race(1)).not.toThrow();
     expect(() => race(5)).toThrow();
     expect(() => race(2, 0)).toThrow();
   });

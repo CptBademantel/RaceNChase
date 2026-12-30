@@ -142,6 +142,17 @@ The times are in `shared/rules/time.ts`.
 - **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
 - **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
 
+## Best runs
+
+Every finish is a run. The best one of each account, or of each device for guests, is saved and can be raced as a ghost from the start page. Friends can race each other's.
+
+- **What is compared:** the drawing of the track, the zones that were on, and the laps. A track that is changed later starts without best runs.
+- **What decides:** the fewest turns, then the distance past the line.
+- **What counts:** every finish, in any time mode, with or without other cars and undo. Other cars can only cost turns, and the same moves always lead to the same place, so an undo gains no more than starting again. Guests who share the screen of an account and AI cars are not saved.
+- **Starting points:** whoever races a ghost starts from the same point as the ghost, because on some tracks that is worth a turn.
+
+Finished races against a ghost are not listed, and unfinished ones are deleted after a week without a move.
+
 ## Tournaments
 
 "New tournament" on the start page sets one up, for 2 to 16 players. Others join with the link or the code, or by invite from a friend, and the host can add AI cars.

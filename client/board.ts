@@ -1,6 +1,6 @@
 import type { CarColor } from '../shared/protocol.ts';
 import type { Point, Polygon } from '../shared/rules/geometry.ts';
-import { isOver, moveOptions, type Accel, type MoveOption, type RaceState } from '../shared/rules/race.ts';
+import { isOver, moveOptions, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import { steer, zoneAt } from '../shared/rules/steering.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { el, svg } from './dom.ts';
@@ -49,6 +49,8 @@ export function drawTrack(track: Pick<Track, 'width' | 'height' | 'outer' | 'inn
     svg('path', { d: surface, class: 'wall' }),
   );
 }
+
+export const GHOST_COLOR: CarColor = 'gray';
 
 /** Phones get a board that fills the screen and starts zoomed in on the car. Bigger screens start with the whole track. style.css uses the same condition. */
 export const phone = matchMedia('(max-width: 820px), (pointer: coarse) and (max-height: 500px)');
@@ -102,6 +104,8 @@ export interface BoardMoves {
   /** The destination that is planned for the mover's next turn, when it is not up yet. */
   readonly planned: Accel | null;
   readonly onPick: (accel: Accel) => void;
+  /** The car of a saved run, which is only there to look at. */
+  readonly ghost: Car | null;
   /** The car to zoom in on, or null for the whole track. */
   readonly follow: number | null;
 }
@@ -278,11 +282,12 @@ export class Board {
     };
   }
 
-  render(state: RaceState, { colors, mover, planned, onPick, follow }: BoardMoves): void {
+  render(state: RaceState, { colors, mover, planned, onPick, ghost, follow }: BoardMoves): void {
     const before = this.#focus;
     const followed = follow === null ? null : state.cars[follow]!;
     this.#focus = followed && around([followed.pos, ...reachOf(this.#track, followed.pos, followed.vel)], 0.8);
     this.#dots.replaceChildren(...state.cars.map((car, i) => svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 1.3, class: 'car-body', style: penStyle(colors[i]!) })));
+    if (ghost) this.#dots.prepend(svg('circle', { cx: ghost.pos.x, cy: ghost.pos.y, r: 1.5, class: 'ghost-dot', style: penStyle(GHOST_COLOR) }));
     // While the others move the player can go on looking around, but a new turn never starts with the points out of sight.
     const moved = JSON.stringify(this.#focus) !== JSON.stringify(before);
     const myTurn = mover === state.current;
@@ -291,6 +296,7 @@ export class Board {
     if (!this.#byHand || moved || hidden) this.#look(true);
     this.#preview.replaceChildren();
     this.#layer.replaceChildren(
+      ...(ghost ? [this.#ghost(ghost)] : []),
       ...state.cars.map((car, i) => this.#trail(car.path, colors[i]!)),
       this.#preview,
       ...state.cars.map((car, i) => this.#car(car.pos, i, colors[i]!, i === state.current && !isOver(state))),
@@ -303,6 +309,13 @@ export class Board {
     const plan = options.find((o) => planned && o.accel.x === planned.x && o.accel.y === planned.y);
     if (plan) this.#layer.append(svg('line', { x1: pos.x, y1: pos.y, x2: plan.to.x, y2: plan.to.y, class: 'planned', style: penStyle(color) }));
     this.#layer.append(...options.map((option) => this.#option(option, pos, color, onPick, later, option === plan)));
+  }
+
+  /** A ring that stays visible around a car on the same point. */
+  #ghost(car: Car): SVGElement {
+    return svg('g', { class: 'ghost', style: penStyle(GHOST_COLOR) },
+      this.#trail(car.path, GHOST_COLOR),
+      svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 0.62, class: 'ghost-car' }));
   }
 
   #trail(steps: RaceState['cars'][number]['path'], color: CarColor): SVGElement {

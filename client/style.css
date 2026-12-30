@@ -172,6 +172,9 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .bracket .heats { grid-template-columns: minmax(0, 1fr); align-content: space-around; }
 
 .race-list { display: grid; }
+.best-runs { border-top: 1px solid var(--rule); padding-top: 1rem; display: grid; gap: 0.6rem; }
+.drive-alone { margin-top: 0.75rem; }
+.car-card.is-ghost { border-style: dashed; }
 .race-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.65rem 0; border-bottom: 1px solid var(--rule); }
 .race-row > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .race-row button { flex: none; }
@@ -257,6 +260,10 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .trail { stroke-width: 0.17; stroke-linecap: round; }
 .crashed { stroke-dasharray: 0.3 0.35; opacity: 0.7; }
 .hit { stroke-width: 0.2; stroke-linecap: round; fill: none; }
+.ghost { pointer-events: none; opacity: 0.75; }
+.ghost .trail { stroke-dasharray: 0.1 0.35; stroke-width: 0.24; }
+.ghost-car { fill: color-mix(in srgb, var(--pen) 30%, transparent); stroke: var(--pen); stroke-width: 0.2; stroke-dasharray: 0.35 0.2; }
+.ghost-dot { fill: none; stroke: var(--pen); stroke-width: 0.8; }
 .car { pointer-events: none; }
 .car text { font: 700 0.62px 'Segoe UI', system-ui, sans-serif; fill: var(--on-car); text-anchor: middle; }
 .car-body { fill: var(--pen); }

@@ -1,4 +1,4 @@
-import { AI_LEVELS, CAR_COLORS, WATCH_MODES, type ClientMessage } from '../shared/protocol.ts';
+import { AI_LEVELS, CAR_COLORS, WATCH_MODES, type ClientMessage, type Rival } from '../shared/protocol.ts';
 import { TRACK_LIMITS, type TrackDraft } from '../shared/rules/draft.ts';
 import type { Point } from '../shared/rules/geometry.ts';
 import type { Accel } from '../shared/rules/race.ts';
@@ -53,6 +53,11 @@ function toDraft(v: unknown): TrackDraft | null {
   return { name: v.name, width: v.width, height: v.height, outer, inner, line: [from, to], forward, zones };
 }
 
+function toRival(v: unknown): Rival | null {
+  if (v === 'nobody' || v === 'own') return v;
+  return isObject(v) && typeof v.friend === 'string' ? { friend: v.friend } : null;
+}
+
 /** Checks a message from a browser. Returns null for anything that is not exactly what the game sends. */
 export function parseMessage(text: string): ClientMessage | null {
   let m: unknown;
@@ -69,6 +74,17 @@ export function parseMessage(text: string): ClientMessage | null {
       const time = TIME_MODES.find((t) => t === m.time);
       return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && isNames(m.names)
         ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, rated: m.rated === true, names: m.names }
+        : null;
+    }
+    case 'bestRuns':
+      return typeof m.trackId === 'string' && typeof m.laps === 'number' && isZoneKinds(m.zones)
+        ? { type: 'bestRuns', trackId: m.trackId, laps: m.laps, zones: m.zones }
+        : null;
+    case 'solo': {
+      const time = TIME_MODES.find((t) => t === m.time);
+      const against = toRival(m.against);
+      return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && typeof m.name === 'string' && against
+        ? { type: 'solo', trackId: m.trackId, laps: m.laps, time, zones: m.zones, name: m.name, against }
         : null;
     }
     case 'createTournament': {

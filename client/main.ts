@@ -1,15 +1,16 @@
-import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type ClientMessage, type RaceSummary, type RaceView, type ServerMessage, type TournamentView, type TrackView, type WatchMode } from '../shared/protocol.ts';
-import { ACCELS, isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
+import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type ClientMessage, type RaceSummary, type RaceView, type Rival, type ServerMessage, type TournamentView, type TrackView, type WatchMode } from '../shared/protocol.ts';
+import { ACCELS, isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type Car, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
 import { zoneAt } from '../shared/rules/steering.ts';
 import { withZones, zoneKindsOf, type Track } from '../shared/rules/track.ts';
 import { AccountMenu, changeText, friendStatus, linkInAddress, ratingText } from './account.ts';
-import { Board, drawTrack, penStyle } from './board.ts';
+import { Board, drawTrack, GHOST_COLOR, penStyle } from './board.ts';
 import { Clocks, countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { Connection } from './connection.ts';
 import { el, sureButton } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
+import { bestRunRows, ghostNow, newBests, soloResult } from './ghost.ts';
 import { siteHeader } from './header.ts';
 import { tournamentForm, tournamentPage, tournamentRows } from './tournament.ts';
 import { savedZoneKinds, saveZoneKinds, zoneChoices, zonesText } from './zones.ts';
@@ -59,7 +60,7 @@ function receive(message: ServerMessage): void {
   // Must not get in the way of a move that is on its way to the server.
   if (message.type === 'watchers') return updateWatchers(message.code, message.watchers);
   // News about friends does not answer a click.
-  if (message.type !== 'me') waiting = false;
+  if (message.type !== 'me' && message.type !== 'bestRuns') waiting = false;
   switch (message.type) {
     case 'locked':
       locked = true;
@@ -79,7 +80,10 @@ function receive(message: ServerMessage): void {
       if (linkInAddress() && message.me) followAddress();
       else if (race?.status === 'lobby') showLobby(race);
       else if (tournament?.status === 'lobby') showTournament(tournament);
-      else if (page.classList.contains('home') && before !== message.me?.name) showHome();
+      else if (page.classList.contains('home')) {
+        if (before !== message.me?.name) showHome();
+        else askForBestRuns();
+      }
       else if (page.classList.contains('cup-setup') && before !== message.me?.name) {
         page.className = 'page';
         showNewTournament();
@@ -99,6 +103,8 @@ function receive(message: ServerMessage): void {
       return showNotice('Your track is saved. Everyone on this server can race on it.');
     case 'races':
       return updateRaceList(message.races);
+    case 'bestRuns':
+      return showBestRuns(message);
     case 'tournaments':
       return tournamentList.replaceChildren(...tournamentRows(message.tournaments, (code) => connection.send({ type: 'open', code })));
     case 'tournament':
@@ -227,11 +233,30 @@ const watchList = el('div', { className: 'race-list' });
 
 const trackList = el('div', { className: 'track-choices' });
 
+/** The laps picked on the home page. */
+let chosenLaps = 1;
+const bestRunList = el('div', { className: 'race-list' });
+/** Starts a race of one car with what is picked on the home page. */
+let raceAgainst: (rival: Rival) => void = () => {};
+
+function askForBestRuns(): void {
+  if (chosenTrack) connection.send({ type: 'bestRuns', trackId: chosenTrack, laps: chosenLaps, zones: chosenZones });
+}
+
+function showBestRuns({ trackId, laps, zones, runs }: Extract<ServerMessage, { type: 'bestRuns' }>): void {
+  // The player may have picked something else in the meantime.
+  if (trackId !== chosenTrack || laps !== chosenLaps || zones.join() !== chosenZones.join()) return;
+  bestRunList.replaceChildren(...bestRunRows(runs, account.me !== null, raceAgainst));
+}
+
 function updateTracks(): void {
   if (!tracks.some((t) => t.track.id === chosenTrack)) chosenTrack = tracks[0]?.track.id ?? '';
   trackList.replaceChildren(...tracks.map(({ track, yours }) => {
     const input = el('input', { type: 'radio', name: 'track', value: track.id, checked: track.id === chosenTrack });
-    input.onchange = () => (chosenTrack = track.id);
+    input.onchange = () => {
+      chosenTrack = track.id;
+      askForBestRuns();
+    };
     const choice = el('label', { className: 'track-choice' }, input, drawTrackThumb(withZones(track, chosenZones)), el('span', { textContent: track.name }));
     if (!yours) return choice;
     const change = el('button', { type: 'button', className: 'quiet', textContent: 'Change', ariaLabel: `Change ${track.name}` });
@@ -240,6 +265,7 @@ function updateTracks(): void {
     remove.ariaLabel = `Delete ${track.name}`;
     return el('div', {}, choice, el('div', { className: 'track-actions' }, change, remove));
   }));
+  askForBestRuns();
 }
 
 function updateRaceList(races: readonly RaceSummary[]): void {
@@ -292,7 +318,12 @@ function showHome(): void {
       : `Counts for your ${timeName(chosenTime)} rating when everyone plays with an account on their own device.`;
   };
   refreshRated();
-  const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1) })));
+  const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1), selected: i + 1 === chosenLaps })));
+  laps.onchange = () => {
+    chosenLaps = Number(laps.value);
+    askForBestRuns();
+  };
+  raceAgainst = (against) => connection.send({ type: 'solo', trackId: chosenTrack, laps: chosenLaps, time: chosenTime, zones: chosenZones, name: names.read()[0]!, against });
   const form = el('form', { className: 'panel' },
     el('h1', { textContent: 'New race' }),
     el('fieldset', {}, el('legend', { textContent: 'Track' }), trackList, draw),
@@ -318,10 +349,14 @@ function showHome(): void {
       el('legend', { textContent: 'Players at this screen' }),
       names.element,
       el('p', { className: 'hint', textContent: 'After you create the race, you can add AI opponents, and others can join from their own device.' })),
-    el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }));
+    el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }),
+    el('section', { className: 'best-runs' },
+      el('h2', { textContent: 'Or race a best run' }),
+      el('p', { className: 'hint', textContent: 'Drive alone against the ghost of a saved run, with the track, laps, zones and time picked above. The fewest turns win.' }),
+      bestRunList));
   form.onsubmit = (event) => {
     event.preventDefault();
-    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), time: chosenTime, rated: chosenRated, zones: chosenZones, names: names.read() });
+    connection.send({ type: 'create', trackId: chosenTrack, laps: chosenLaps, time: chosenTime, rated: chosenRated, zones: chosenZones, names: names.read() });
   };
 
   const code = el('input', { id: 'code', maxLength: 4, required: true, autocomplete: 'off', className: 'code-input' });
@@ -558,6 +593,7 @@ function headline(view: RaceView, state: RaceState): { title: string; detail: st
     const missing = view.seats.filter((s) => !s.connected && !s.out).map((s) => s.name);
     return { title: missing.length > 0 ? `Waiting for ${missing.join(' and ')}` : 'Waiting for the others', detail: 'The race starts as soon as everyone is here.' };
   }
+  if (isOver(state) && view.solo) return soloResult(view, state);
   if (isOver(state)) {
     const names = state.winners.map((i) => view.seats[i]!.name);
     if (view.walkover) return { title: `${names[0]} wins`, detail: 'Everyone else is out of the race.' };
@@ -654,9 +690,27 @@ function updateWatchers(code: string, watchers: number): void {
   if (shown) shown.textContent = watcherText(watchers);
 }
 
+function ghostCard(view: RaceView, car: Car, place: number, progress: number): HTMLElement {
+  const name = `${view.ghost!.name}, best run`;
+  const percent = Math.floor(progress * 100);
+  const status = car.finishedPast !== null ? 'Finished' : car.missing > 0 ? `Misses ${plural(car.missing, 'turn')}` : `Lap ${Math.min(Math.max(car.laps + 1, 1), view.laps)} of ${view.laps}`;
+  const stat = (label: string, value: number | string, className = 'stat later'): HTMLElement => el('span', { className }, `${label} `, el('b', { textContent: String(value) }));
+  return el('li', { className: 'car-card is-ghost', style: penStyle(GHOST_COLOR) },
+    el('div', { className: 'car-name' },
+      el('span', { className: 'place', textContent: `${place}.` }),
+      el('span', { className: 'pen', textContent: '★' }),
+      el('strong', { textContent: name, title: name })),
+    el('div', { className: 'car-stats' },
+      el('span', { className: 'hint', textContent: status }),
+      stat('Speed', speedOf(car.vel), 'stat'), stat('Turns', car.turns), stat('Done', `${percent}%`)),
+    el('div', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${percent}%` })));
+}
+
 /** The bar above the board: the race itself, then every car in the order they are running. */
-function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLElement {
-  const cards = standings.of(state).map(({ player, place, progress }) => {
+function raceInfo(view: RaceView, state: RaceState, standings: Standings, ghost: Car | null): HTMLElement {
+  const cars = ghost ? [...state.cars, ghost] : state.cars;
+  const cards = standings.of({ ...state, cars }).map(({ player, place, progress }) => {
+    if (!view.seats[player]) return ghostCard(view, ghost!, place, progress);
     const car = state.cars[player]!;
     const seat = view.seats[player]!;
     const lap = Math.min(Math.max(car.laps + 1, 1), view.laps);
@@ -672,7 +726,7 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
         clocks.face(view, player, state.current)),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: seat.connected ? status : `${status}, disconnected` }),
-        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), stat('Wins', String(seat.wins), 'stat later'),
+        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), !view.solo && stat('Wins', String(seat.wins), 'stat later'),
         seat.rating && stat('Rating', ratingText(seat.rating) + (seat.ratingChange === null ? '' : ` (${changeText(seat.ratingChange)})`), 'stat later')),
       el('div', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${percent}%` })));
   });
@@ -693,8 +747,9 @@ function carToFollow(view: RaceView, state: RaceState): number | null {
 }
 
 function showRace(view: RaceView): void {
-  const played = replay({ track: view.track, laps: view.laps, players: view.seats.length }, view.moves);
+  const played = replay({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart }, view.moves);
   const state = view.walkover ? { ...played, winners: view.walkover } : played;
+  const ghost = ghostNow(view, state);
   raceState = state;
   if (board?.code !== view.code) board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
   // Nobody wants the board to jump in the middle of a race. The number in the header still tells about invites.
@@ -702,7 +757,7 @@ function showRace(view: RaceView): void {
   const myTurn = !isOver(state) && view.waiting === null && view.seats[state.current]!.yours;
   const colors = view.seats.map((s) => s.color);
   const mover = moverOf(view, state);
-  board.board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, follow: carToFollow(view, state) });
+  board.board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, ghost, follow: carToFollow(view, state) });
   clocks.reset();
 
   const { title, detail } = headline(view, state);
@@ -714,7 +769,7 @@ function showRace(view: RaceView): void {
     return button;
   };
   const rematchButton = (): HTMLButtonElement => {
-    const button = el('button', { type: 'button', className: 'primary', textContent: 'Rematch' });
+    const button = el('button', { type: 'button', className: 'primary', textContent: view.solo ? 'Race again' : 'Rematch' });
     button.onclick = () => connection.send({ type: 'rematch' });
     return button;
   };
@@ -744,12 +799,13 @@ function showRace(view: RaceView): void {
       ...view.seats.filter((s) => s.out).map((s) => el('p', { textContent: `${s.name} is out of the race.` })),
       ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
+      ...newBests(view).map((textContent) => el('p', { textContent })),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
     el('div', { className: 'buttons' }, canRematch && rematchButton(), !watching && !view.clock && undoButton('Undo last move'), homeButton()),
     el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';
-  const info = raceInfo(view, state, board.standings);
+  const info = raceInfo(view, state, board.standings, ghost);
   if (board.board.element.isConnected) {
     page.querySelector('.info')!.replaceWith(info);
     page.querySelector('.side')!.replaceWith(side);

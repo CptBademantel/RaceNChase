@@ -59,6 +59,15 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
     ],
   },
   {
+    title: 'Best runs',
+    rules: [
+      'Every finish is a run. Your best one is saved for each track, number of laps and set of zones, whoever else was in the race. Without an account it is saved for your device.',
+      'Fewer turns are better. With equal turns the run that ended farther past the line is.',
+      'On the start page you can race alone against your own best run or that of a friend. Its ghost makes a move whenever you do, starts where you start, and is never in your way.',
+      'Runs count with any time mode, and with moves taken back: the same moves always lead to the same place, so an undo gains no more than starting again.',
+    ],
+  },
+  {
     title: 'Playing against the clock',
     picture: timeTable,
     rules: [

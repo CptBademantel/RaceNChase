@@ -8,8 +8,10 @@ import { AiDriver, type InTurn } from './ai-driver.ts';
 import { parseMessage } from './messages.ts';
 import { UserError } from './errors.ts';
 import { mayWatch, playsIn, type Races } from './races.ts';
+import { bestRuns } from './runs.ts';
 import type { RaceRecord, Store, TournamentRecord } from './store.ts';
 import { openRaces, type Change, type Tournaments } from './tournaments.ts';
+import { withZones } from '../shared/rules/track.ts';
 import type { Tracks } from './tracks.ts';
 
 interface Client {
@@ -434,6 +436,19 @@ export function serveLive(
     switch (message.type) {
       case 'create':
         return show(await races.create(token, message.trackId, message.laps, message.time, message.zones, message.names, message.rated));
+      case 'bestRuns': {
+        const { trackId, laps, zones } = message;
+        const friends = account === null ? [] : (await accounts.friends(account)).friends;
+        const runs = await bestRuns(store, token, friends, withZones(await tracks.get(trackId), zones), laps);
+        return send(client, { type: 'bestRuns', trackId, laps, zones, runs });
+      }
+      case 'solo': {
+        const { against } = message;
+        const friend = typeof against === 'string' ? null : (await accounts.friends(requireAccount())).friends.find((f) => f.name === against.friend);
+        if (friend === undefined) throw new UserError('You can only race the best runs of friends.');
+        const rival = friend ? ownerKey(friend.id) : against === 'own' ? token : null;
+        return show(await races.solo(token, message.trackId, message.laps, message.time, message.zones, message.name, rival));
+      }
       case 'createTournament':
         return showTournament(await tournaments.create(token, message));
       case 'join':
@@ -603,8 +618,8 @@ export function serveLive(
       if (!message) return send(client, { type: 'error', message: 'The server did not understand that. Reload the page.' });
       void inTurn(async () => {
         await handle(client, message);
-        // A move changes nothing about friends, and the end of a race is covered by update.
-        if (message.type !== 'move' && message.type !== 'premove') await sendMe();
+        // A move or a look at best runs changes nothing about friends, and the end of a race is covered by update.
+        if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'bestRuns') await sendMe();
       }).catch((error: unknown) => {
         if (error instanceof UserError) return send(client, { type: 'error', message: error.message });
         report(error);
