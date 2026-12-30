@@ -74,6 +74,8 @@ export interface RaceView {
   readonly bests: readonly { readonly seat: number; readonly turns: number; readonly before: number | null }[];
   /** Every choice so far. The browser rebuilds the race from it with the shared rules. */
   readonly moves: readonly Accel[];
+  /** The version of the rules on the server. A page that is still open from before an update may have older ones. */
+  readonly rules: number;
   /** Whether this device may start the race and call a rematch. */
   readonly youHost: boolean;
   /** The tournament this race belongs to. */
