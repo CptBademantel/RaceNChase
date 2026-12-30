@@ -1,14 +1,14 @@
 import { isOnSegment, type Point } from '../shared/rules/geometry.ts';
 import type { AiLevel } from '../shared/protocol.ts';
 import { moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
-import { lapSteps, pointIndex, stepsToLine } from '../shared/rules/route.ts';
+import { pointIndex } from '../shared/rules/route.ts';
 import { mostGain, steer, zoneAt } from '../shared/rules/steering.ts';
-import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
+import type { Track } from '../shared/rules/track.ts';
 import { OpenGround } from './open-ground.ts';
 import { perfectMove, prepareTable, resultAfter, roundsOf } from './perfect.ts';
 
 /** How fast each level dares to drive. */
-const TOP_SPEED = { easy: 3, medium: 4, hard: Infinity } as const;
+const TOP_SPEED = { easy: 3, medium: 4, hard: Infinity, perfect: Infinity } as const;
 
 /** Remembered moves per track. The limit keeps big custom tracks from filling the memory. */
 const MOVES_KEPT = 500_000;
@@ -16,10 +16,6 @@ const MOVES_KEPT = 500_000;
 /** What the search needs to know about a track, worked out once and reused every turn. */
 class TrackMap {
   readonly track: Track;
-  /** Fewest single steps from each point to the finish line, or Infinity off the track. */
-  readonly toLine: number[];
-  /** Single steps for one whole lap. */
-  readonly lapSteps: number;
   readonly #ground: OpenGround;
   /** The most speed a car can gain in one turn. */
   readonly gain: number;
@@ -28,8 +24,6 @@ class TrackMap {
 
   constructor(track: Track) {
     this.track = track;
-    this.toLine = stepsToLine(track);
-    this.lapSteps = lapSteps(track, this.toLine);
     this.#ground = new OpenGround(track);
     const gain = mostGain(track);
     this.gain = Math.max(gain.x, gain.y);
@@ -45,7 +39,7 @@ class TrackMap {
 
   isClear(a: Point, b: Point): boolean {
     if (!this.contains(b)) return false;
-    const key = this.index(a) * this.toLine.length + this.index(b);
+    const key = this.index(a) * (this.track.width + 1) * (this.track.height + 1) + this.index(b);
     let clear = this.#clear.get(key);
     if (clear === undefined) {
       clear = this.#ground.isClear(a.x, a.y, b.x - a.x, b.y - a.y);
@@ -75,18 +69,6 @@ class TrackMap {
     }
     return result;
   }
-
-  /** A number of turns that the rest of the race takes at the very least. */
-  turnsLeft(pos: Point, speed: number, lapsLeft: number, topSpeed: number): number {
-    let steps = this.toLine[this.index(pos)]! + (lapsLeft - 1) * this.lapSteps;
-    let turns = 0;
-    while (steps > 0) {
-      speed = Math.min(speed + this.gain, topSpeed);
-      steps -= speed;
-      turns++;
-    }
-    return turns;
-  }
 }
 
 const maps = new Map<string, TrackMap>();
@@ -108,90 +90,42 @@ function mapOf(track: Track): TrackMap {
  */
 export function prepare(config: RaceConfig, level: AiLevel, time: number): boolean {
   if (level !== 'perfect') mapOf(config.track);
-  return level === 'easy' || level === 'medium' || prepareTable(config, time);
-}
-
-interface Node {
-  readonly pos: Point;
-  readonly vel: Point;
-  readonly laps: number;
-  readonly turns: number;
-  /** The choice this turn that leads here. */
-  readonly first: Accel;
+  return prepareTable(config, TOP_SPEED[level], time);
 }
 
 /**
  * Picks a move for the car whose turn it is: the first step of the quickest
- * route to the finish. Easy and medium stay under a top speed and search for
- * theirs, hard has no limit and reads it from the table of perfect. Other cars only
- * matter for the step right now, since they will have moved by the next one.
+ * route to the finish, as fast as the level dares. Other cars only matter for
+ * the step right now, since they will have moved by the next one.
  */
 export function chooseMove(state: RaceState, level: AiLevel): Accel {
   if (level === 'perfect') return perfectMove(state);
   const { track } = state.config;
   const car = state.cars[state.current]!;
-  // Looking past the lap after this one changes nothing about the next move, but takes far longer.
-  const lapsToWin = Math.min(state.config.laps, car.laps + 2);
   const options = moveOptions(state);
   const map = mapOf(track);
+  const topSpeed = TOP_SPEED[level];
   const speedFor = (to: Point): number => speedOf({ x: to.x - car.pos.x, y: to.y - car.pos.y });
-  // A car that is somehow above its level's limit must still be allowed to slow down.
-  const topSpeed = Math.max(TOP_SPEED[level], speedOf(car.vel));
   const safe = options.filter((o) => o.kind === 'safe' && speedFor(o.to) <= topSpeed);
   const others = state.cars.filter((c, i) => i !== state.current && c.finishedPast === null);
   if (safe.length === 0) return leastBad(state, speedFor);
   const free = safe.filter((o) => cannotBeTrapped(map, car, o, others));
   const canStop = safe.filter((o) => map.canStop(o.to, { x: o.to.x - car.pos.x, y: o.to.y - car.pos.y }));
   const choices = [free, canStop].find((some) => some.length > 0) ?? safe;
-  if (level === 'hard') {
-    // Only the turns count, and among equally quick moves it simply takes the last one.
-    // How far past the line it ends matters for the finishing move alone. Planning for that is what perfect does better.
-    const results = choices.map((o) => resultAfter(state, o.to)).map((result) => (result > 0 ? roundsOf(result) : result));
-    return choices[results.lastIndexOf(Math.min(...results))]!.accel;
-  }
-
-  // An A* search: nodes wait in the list for the shortest total race they could still lead to.
-  const waiting: Node[][] = [];
-  /** The fewest turns that reached each position, speed and lap so far. */
-  const reached = new Map<number, number>();
-  const keyOf = (node: Node): number => ((map.index(node.pos) * 128 + node.vel.x + 64) * 128 + node.vel.y + 64) * 16 + node.laps + 8;
-  const add = (node: Node): void => {
-    if (node.laps < lapsToWin) {
-      const key = keyOf(node);
-      if (node.turns >= (reached.get(key) ?? Infinity)) return;
-      reached.set(key, node.turns);
-    }
-    const total = node.laps >= lapsToWin ? node.turns : node.turns + map.turnsLeft(node.pos, speedOf(node.vel), lapsToWin - node.laps, topSpeed);
-    if (total !== Infinity) (waiting[total] ??= []).push(node);
-  };
-  const step = (pos: Point, nextVel: Point, laps: number, turns: number, first: Accel): void => {
-    if (speedOf(nextVel) > topSpeed) return;
-    const next = { x: pos.x + nextVel.x, y: pos.y + nextVel.y };
-    if (!map.isClear(pos, next)) return;
-    add({ pos: next, vel: nextVel, laps: laps + lineCrossing(track, pos, next), turns: turns + 1, first });
-  };
-
-  for (const option of choices) step(car.pos, { x: option.to.x - car.pos.x, y: option.to.y - car.pos.y }, car.laps, 0, option.accel);
-
-  for (let total = 0; total < waiting.length; total++) {
-    const list = waiting[total] ?? [];
-    let best: Node | null = null;
-    // The list can grow while it is being worked through.
-    for (let i = 0; i < list.length; i++) {
-      const node = list[i]!;
-      if (node.laps >= lapsToWin) {
-        // Among equally quick finishes the one farthest past the line wins the race.
-        if (!best || pastLine(track, node.pos) > pastLine(track, best.pos)) best = node;
-        continue;
-      }
-      // A quicker way to the same spot turned up while this one was waiting.
-      if (node.turns > reached.get(keyOf(node))!) continue;
-      for (const { vel } of steer(track, node.pos, node.vel)) step(node.pos, vel, node.laps, node.turns, node.first);
-    }
-    if (best) return best.first;
-  }
-  return leastBad(state, speedFor);
+  // Only the turns count, and among equally quick moves hard simply takes the last one.
+  // How far past the line it ends matters for the finishing move alone. Planning for that is what perfect does better.
+  const results = choices.map((o) => resultAfter(state, o.to, topSpeed)).map((result) => (result > 0 ? roundsOf(result) : result));
+  const quickest = choices.filter((_, i) => results[i] === Math.min(...results));
+  if (level === 'hard') return quickest.at(-1)!.accel;
+  // The careful levels keep as many ways on open as they can, and give up speed for that where others could trap them.
+  const careful = free.length > 0 ? quickest : choices;
+  const ways = careful.map((o) => openWays(map, car, o));
+  return careful[ways.lastIndexOf(Math.max(...ways))]!.accel;
 }
+
+/** How many ways on a move leaves, other cars aside. */
+const openWays = (map: TrackMap, car: Car, { to }: MoveOption): number =>
+  waysFrom(map, to, { x: to.x - car.pos.x, y: to.y - car.pos.y }).length;
 
 /**
  * Whether the car still has a way on next turn wherever a nearby car goes in

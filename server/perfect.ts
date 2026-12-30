@@ -1,6 +1,6 @@
-import { isOnSegment, type Point } from '../shared/rules/geometry.ts';
-import { crashPenalty, speedOf, type Accel, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
-import { mostGain, speedIndex, steer, steerTables, zoneAt, type Steer, type SteerTable } from '../shared/rules/steering.ts';
+import type { Point } from '../shared/rules/geometry.ts';
+import { crashPenalty, speedOf, waysOn, type Accel, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
+import { mostGain, speedIndex, steerTables, zoneAt, type SteerTable } from '../shared/rules/steering.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
 import { OpenGround } from './open-ground.ts';
 
@@ -36,6 +36,7 @@ function roomFor(length: number, gain: number): number[] {
  * The best possible result for one car alone, from every point, at every
  * speed, with any number of laps left. It is worked out backwards from the
  * finish, so there is no guessing: every entry is exact, crashes included.
+ * With a top speed it only knows of moves up to that speed.
  * On a big track that takes a while, so it is done in pieces: call `work`
  * until it says that the table is finished, and only then ask it anything.
  */
@@ -45,6 +46,7 @@ export class RaceTable {
   /** The most speed a car can gain in one turn. */
   readonly gain: number;
   readonly #track: Track;
+  readonly #topSpeed: number;
   readonly #points: number;
   readonly #roomX: readonly number[];
   readonly #roomY: readonly number[];
@@ -66,16 +68,17 @@ export class RaceTable {
   /** The work that is still to be done, which pauses at every `yield`. */
   readonly #steps: Iterator<void>;
 
-  constructor(track: Track, laps: number) {
+  constructor(track: Track, laps: number, topSpeed = Infinity) {
     this.#track = track;
+    this.#topSpeed = topSpeed;
     this.across = track.width + 1;
     this.#points = this.across * (track.height + 1);
     const gain = mostGain(track);
     this.gain = Math.max(gain.x, gain.y);
     this.#roomX = roomFor(track.width, gain.x);
     this.#roomY = roomFor(track.height, gain.y);
-    this.#maxX = this.#roomX.length - 1;
-    this.#maxY = this.#roomY.length - 1;
+    this.#maxX = Math.min(this.#roomX.length - 1, topSpeed);
+    this.#maxY = Math.min(this.#roomY.length - 1, topSpeed);
     this.#speeds = (2 * this.#maxX + 1) * (2 * this.#maxY + 1);
     this.#mostLaps = laps + 1;
     this.#ground = new OpenGround(track);
@@ -218,7 +221,7 @@ export class RaceTable {
           this.#eachSpeed(x, y, (ux, uy) => {
             let penalty = Infinity;
             for (const v of after[this.#speed(ux, uy)]!) {
-              if (this.move(point, v.x, v.y) === 0) penalty = Math.min(penalty, crashPenalty(speedOf(v)));
+              if (speedOf(v) <= this.#topSpeed && this.move(point, v.x, v.y) === 0) penalty = Math.min(penalty, crashPenalty(speedOf(v)));
             }
             if (penalty !== Infinity) improve(lapsLeft, point, x, y, ux, uy, result + (1 + penalty) * ROUND);
           });
@@ -375,40 +378,26 @@ class Duel {
     });
   }
 
-  /** What a car can do now, the best for itself first. Follows the same rules as `moveOptions` and `playMove`. */
+  /** What a car can do now, the best for itself first. */
   #choices(index: number): Choice[] {
     const car = this.#cars[index]!;
     const point = car.y * this.#table.across + car.x;
-    const found: Choice[] = [];
-    const add = (accel: Accel, after: Racer): void => {
-      found.push({ accel, after, result: this.#result(after) });
-    };
-    const ways = steer(this.#track, car, { x: car.vx, y: car.vy });
-    const crash = ({ accel, vel }: Steer): void => {
-      const missing = crashPenalty(speedOf(vel));
-      add(accel, { ...car, vx: 0, vy: 0, rounds: car.rounds + 1, missing });
-    };
-    for (const way of ways) {
-      const { accel, vel: { x: vx, y: vy } } = way;
-      const move = this.#table.move(point, vx, vy);
-      if (move === 0) {
-        crash(way);
-        continue;
-      }
-      const to = { x: car.x + vx, y: car.y + vy };
-      if (this.#isBlocked(index, car, to)) continue;
-      const lapsLeft = car.lapsLeft - (move - 2);
-      const rounds = car.rounds + 1;
-      const finished = lapsLeft <= 0 ? rounds * ROUND - this.#table.past(to.y * this.#table.across + to.x) : 0;
-      add(accel, { ...to, vx, vy, lapsLeft, rounds, missing: 0, finished });
-    }
-    // Fully boxed in by other cars: every move is a crash.
-    if (found.length === 0) ways.forEach(crash);
-    return found.sort((a, b) => a.result - b.result);
-  }
-
-  #isBlocked(index: number, from: Point, to: Point): boolean {
-    return this.#cars.some((other, i) => i !== index && !other.finished && isOnSegment(other, from, to));
+    const others = this.#cars.filter((other, i) => i !== index && !other.finished);
+    const rounds = car.rounds + 1;
+    return waysOn(this.#track, car, { x: car.vx, y: car.vy }, others, (_, vel) => this.#table.move(point, vel.x, vel.y) === 0)
+      .filter((way) => way.kind !== 'blocked')
+      .map(({ accel, to, kind }): Choice => {
+        const vx = to.x - car.x;
+        const vy = to.y - car.y;
+        let after: Racer = { ...car, vx: 0, vy: 0, rounds, missing: crashPenalty(speedOf({ x: vx, y: vy })) };
+        if (kind === 'safe') {
+          const lapsLeft = car.lapsLeft - (this.#table.move(point, vx, vy) - 2);
+          const finished = lapsLeft <= 0 ? rounds * ROUND - this.#table.past(to.y * this.#table.across + to.x) : 0;
+          after = { x: to.x, y: to.y, vx, vy, lapsLeft, rounds, missing: 0, finished };
+        }
+        return { accel, after, result: this.#result(after) };
+      })
+      .sort((a, b) => a.result - b.result);
   }
 }
 
@@ -417,9 +406,9 @@ const tables = new Map<string, RaceTable>();
 const ROOM_FOR_TABLES = 256 * 1024 * 1024;
 
 /** The table for a race, which may not be finished yet. The ones not needed for the longest time make room for new ones. */
-function tableFor(track: Track, laps: number): RaceTable {
-  const key = JSON.stringify([track, laps]);
-  const table = tables.get(key) ?? new RaceTable(track, laps);
+function tableFor(track: Track, laps: number, topSpeed: number): RaceTable {
+  const key = JSON.stringify([track, laps, topSpeed]);
+  const table = tables.get(key) ?? new RaceTable(track, laps, topSpeed);
   tables.delete(key);
   let size = table.size;
   for (const other of tables.values()) size += other.size;
@@ -432,20 +421,20 @@ function tableFor(track: Track, laps: number): RaceTable {
   return table;
 }
 
-function tableOf(track: Track, laps: number): RaceTable {
-  const table = tableFor(track, laps);
+function tableOf(track: Track, laps: number, topSpeed: number): RaceTable {
+  const table = tableFor(track, laps, topSpeed);
   table.work();
   return table;
 }
 
-/** Works ahead on what hard and perfect need for a race, for about this many milliseconds. Returns whether it is finished. */
-export const prepareTable = ({ track, laps }: RaceConfig, time: number): boolean => tableFor(track, laps).work(time);
+/** Works ahead on what a race with this top speed needs, for about this many milliseconds. Returns whether it is finished. */
+export const prepareTable = ({ track, laps }: RaceConfig, topSpeed: number, time: number): boolean => tableFor(track, laps, topSpeed).work(time);
 
 /** The best result the current car can still reach after a safe move, if nobody gets in its way. Lower is better. */
-export function resultAfter(state: RaceState, { x, y }: Point): number {
+export function resultAfter(state: RaceState, { x, y }: Point, topSpeed: number): number {
   const { track, laps } = state.config;
   const { pos, laps: done } = state.cars[state.current]!;
-  const table = tableOf(track, laps);
+  const table = tableOf(track, laps, topSpeed);
   const point = y * table.across + x;
   const lapsLeft = laps - done - lineCrossing(track, pos, { x, y });
   return lapsLeft <= 0 ? -table.past(point) : table.best(lapsLeft, point, x - pos.x, y - pos.y);
@@ -457,5 +446,5 @@ export function resultAfter(state: RaceState, { x, y }: Point): number {
  * their way or into it, and counts on them to do the same.
  */
 export function perfectMove(state: RaceState, positions = POSITIONS_PER_MOVE): Accel {
-  return new Duel(tableOf(state.config.track, state.config.laps), state, positions).chooseMove();
+  return new Duel(tableOf(state.config.track, state.config.laps, Infinity), state, positions).chooseMove();
 }
