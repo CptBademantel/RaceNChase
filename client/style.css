@@ -29,6 +29,9 @@ button:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
 .site-header { height: 3.25rem; padding: 0 1.25rem; display: flex; align-items: center; gap: 0.5rem; background: var(--panel); border-bottom: 1px solid var(--rule); }
 .brand { margin-right: auto; white-space: nowrap; font: 700 1.5rem/1.15 Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif; color: var(--text); text-decoration: none; text-shadow: var(--title-glow); }
 .site-header button { padding-block: 0.35rem; }
+.account-button { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.account-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { flex: none; min-width: 1.3rem; padding: 0 0.35rem; border-radius: 1rem; background: var(--primary); color: var(--on-primary); font-size: 0.85rem; text-align: center; }
 .settings { position: absolute; inset: 3.25rem 1.25rem auto auto; margin: 0.4rem 0 0; min-width: 15rem; max-width: calc(100vw - 2.5rem); padding: 1rem; background: var(--panel); color: var(--text); border: 1px solid var(--control-border); border-radius: 10px; }
 .setting { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .setting + .setting { margin-top: 0.75rem; }
@@ -55,6 +58,31 @@ button:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
 .remove { margin-left: auto; padding-block: 0; }
 .lobby form { display: grid; gap: 0.75rem; }
 
+.invites:not(:empty) { max-width: 1080px; margin: 0 auto; padding: 0.75rem 1.25rem 0; display: grid; gap: 0.5rem; }
+.invites .person { background: var(--panel); border: 1px solid var(--primary); border-radius: 10px; padding: 0.6rem 1rem; }
+.account { width: min(28rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; background: var(--panel); color: var(--text); border: 1px solid var(--control-border); border-radius: 10px; }
+.account::backdrop { background: var(--background); opacity: 0.75; }
+.account-body, .account form, .account-lists { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+.account-body { padding: 1.25rem; }
+.account-body > button { justify-self: start; }
+.account-title { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; overflow-wrap: anywhere; }
+.account h1 { font-size: 1.4rem; min-width: 0; }
+.account h2 { font-size: 1.05rem; margin-top: 0.5rem; }
+.account details form { margin-top: 0.75rem; }
+.account summary { cursor: pointer; }
+.account .add-friend { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.account-problem { color: var(--danger); font-weight: 600; }
+.account-problem:empty { display: none; }
+.stacked { display: grid; gap: 0.3rem; font-weight: 600; }
+.stacked input { min-width: 0; font-weight: 400; }
+.person { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
+.person > :first-child { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
+.online strong::before { content: ''; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.4rem; border-radius: 50%; background: var(--car-green); }
+.ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.ratings > div { display: grid; justify-items: center; text-align: center; border: 1px solid var(--rule); border-radius: 6px; padding: 0.5rem 0.2rem; }
+.ratings b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.check { margin-top: 0.75rem; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .field { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
@@ -64,6 +92,7 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .names { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .name-row { display: flex; gap: 0.5rem; }
 .name-row input { flex: 1; min-width: 0; max-width: 18rem; }
+.name-row input:read-only { border-color: transparent; background: none; font-weight: 600; }
 
 .track-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; align-items: start; }
 .track-choice { position: relative; display: grid; gap: 0.4rem; cursor: pointer; text-align: center; }
@@ -84,7 +113,7 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 
 .track-choices + button { margin-top: 0.75rem; }
 .track-actions { display: flex; justify-content: center; flex-wrap: wrap; font-size: 0.875rem; }
-.track-actions .sure { color: var(--danger); font-weight: 600; }
+.sure { color: var(--danger); font-weight: 600; }
 
 .race-list { display: grid; }
 .race-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.65rem 0; border-bottom: 1px solid var(--rule); }
@@ -188,6 +217,13 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
   .race-facts { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
   .cars { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
   .home, .lobby, .race { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .site-header { padding: 0 0.6rem; gap: 0.35rem; }
+  .site-header button { padding-inline: 0.5rem; }
+  .brand { font-size: 1.15rem; }
+  .account-button { min-width: 4rem; justify-content: center; }
 }
 
 /* A race on a phone: the board fills what the bars leave free. board.ts uses the same condition to zoom in. */

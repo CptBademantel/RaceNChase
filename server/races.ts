@@ -1,10 +1,13 @@
 import { randomInt } from 'node:crypto';
-import { CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type CarColor, type RaceSummary, type RaceView } from '../shared/protocol.ts';
+import { CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type CarColor, type InviteView, type RaceSummary, type RaceView } from '../shared/protocol.ts';
 import {
   isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, playMove, replay, rollOn, startRace,
   type Accel, type RaceConfig, type RaceState,
 } from '../shared/rules/race.ts';
+import { rateRace, type RatedMode, type Rating } from '../shared/rules/rating.ts';
+import { Standings } from '../shared/rules/standings.ts';
 import { TIME_LIMITS, type TimeLimit, type TimeMode } from '../shared/rules/time.ts';
+import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
 import type { Clock, RaceRecord, Seat, Store } from './store.ts';
 import type { Tracks } from './tracks.ts';
@@ -69,6 +72,13 @@ function toSeats(names: readonly string[], owner: string): Seat[] {
   });
 }
 
+/** Why a race cannot be rated with the cars in it, or null when it can. Every car has to be an account on a device of its own. */
+function ratingObstacle(race: RaceRecord): string | null {
+  const seat = race.seats.find((s) => s.account === undefined);
+  if (!seat) return null;
+  return seat.ai ? 'Not rated, because there is an AI car in it.' : `Not rated, because ${seat.name} plays as a guest.`;
+}
+
 const colorOf = (seats: readonly Seat[], i: number): CarColor => seats[i]!.color ?? CAR_COLORS[i]!;
 
 /** Adds seats and gives each the first color that is still free. */
@@ -102,12 +112,12 @@ export class Races {
     return race;
   }
 
-  async create(token: string, trackId: string, laps: number, time: TimeMode, names: readonly string[]): Promise<RaceRecord> {
+  async create(token: string, trackId: string, laps: number, time: TimeMode, names: readonly string[], rated = false): Promise<RaceRecord> {
     const track = await this.#tracks.get(trackId);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     await this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
-    const seats = toSeats(names, token);
-    const race: RaceRecord = { code: await this.#freeCode(), status: 'lobby', track, laps, time, seats: [], moves: [], updatedAt: 0 };
+    const seats = await this.#toSeats(names, token);
+    const race: RaceRecord = { code: await this.#freeCode(), status: 'lobby', track, laps, time, rated: rated && time !== 'none' && accountOf(token) !== null, seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
     return this.#save({ ...race, seats: seated([], seats) });
   }
@@ -115,12 +125,49 @@ export class Races {
   async join(token: string, code: string, names: readonly string[]): Promise<RaceRecord> {
     const race = await this.get(code);
     if (race.status !== 'lobby') throw new UserError('That race has already started. You can still watch it.');
-    const seats = toSeats(names, token);
+    const account = accountOf(token);
+    if (account !== null && race.seats.some((s) => s.account === account)) throw new UserError('You are already in this race.');
+    const seats = await this.#toSeats(names, token);
     const room = roomFor(race);
     if (seats.length > room) {
       throw new UserError(room === 0 ? 'That race is full.' : `There is room for ${room} more ${room === 1 ? 'player' : 'players'}.`);
     }
     return this.#save({ ...race, seats: seated(race.seats, seats) });
+  }
+
+  /** The seats of one device. When it is logged in, the first seat is the account itself. */
+  async #toSeats(names: readonly string[], owner: string): Promise<Seat[]> {
+    const id = accountOf(owner);
+    const account = id === null ? null : await this.#store.account(id);
+    if (!account) return toSeats(names, owner);
+    const [own, ...guests] = toSeats(names.length === 0 ? [] : [account.name, ...names.slice(1)], owner);
+    return [{ ...own!, account: account.id }, ...guests];
+  }
+
+  /** Asks a friend into the lobby. The caller makes sure that they are friends. */
+  async invite(token: string, code: string, from: string, account: number): Promise<void> {
+    const race = await this.get(code);
+    if (race.status !== 'lobby') throw new UserError('The race has already started.');
+    if (!race.seats.some((s) => s.owner === token)) throw new UserError('Join the race before you invite others.');
+    if (race.seats.some((s) => s.account === account)) throw new UserError('They are already in this race.');
+    if (roomFor(race) === 0) throw new UserError('That race is full.');
+    if (race.invites?.some((i) => i.account === account)) return;
+    await this.#save({ ...race, invites: [...(race.invites ?? []), { account, from }] });
+  }
+
+  async declineInvite(account: number, code: string): Promise<void> {
+    const race = await this.#store.race(code);
+    if (race?.status !== 'lobby' || !race.invites) return;
+    await this.#save({ ...race, invites: race.invites.map((i) => (i.account === account ? { ...i, declined: true } : i)) });
+  }
+
+  /** The lobbies an account is invited to and can still join. */
+  async invitesFor(account: number): Promise<InviteView[]> {
+    return (await this.#store.lobbiesInviting(account)).flatMap((race) => {
+      const invite = race.invites?.find((i) => i.account === account && !i.declined);
+      if (!invite || roomFor(race) === 0 || race.seats.some((s) => s.account === account)) return [];
+      return [{ code: race.code, from: invite.from, trackName: race.track.name, laps: race.laps, time: race.time ?? 'none' }];
+    });
   }
 
   /** Gives up this device's seats before the start. Returns null when nobody is left and the race is gone. */
@@ -168,7 +215,7 @@ export class Races {
     this.#requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (race.seats.length < MIN_PLAYERS) throw new UserError(`A race needs at least ${MIN_PLAYERS} players.`);
-    return this.#save({ ...race, ...freshClock(race), status: 'racing' });
+    return this.#save({ ...race, ...freshClock(race), rated: race.rated === true && ratingObstacle(race) === null, status: 'racing' });
   }
 
   async move(token: string, code: string, turn: number, accel: Accel): Promise<RaceRecord> {
@@ -271,7 +318,23 @@ export class Races {
     this.#ticking.delete(race.code);
     const seats = race.seats.map((s, i) => (i === player ? withoutPremove(s) : s));
     const moved: RaceRecord = { ...race, seats, moves: [...race.moves, accel], ...(clock && { clock }), status: isOver(next) ? 'over' : 'racing' };
+    if (isOver(next) && race.rated) return this.#saveRated(moved, next);
     return (await this.#playPremove(moved, next)) ?? this.#save(moved);
+  }
+
+  /** Saves a finished race together with the new ratings. The clock rules out undo, so this happens once per race. */
+  async #saveRated(race: RaceRecord, state: RaceState): Promise<RaceRecord> {
+    const mode = race.time as RatedMode;
+    const accounts = race.seats.map((s) => s.account!);
+    const standings = new Standings(race.track).of(state);
+    const before = (await this.#store.ratings(accounts)).map((r) => r[mode]);
+    const after = rateRace(before.map((rating, i) => ({ rating, place: standings.find((s) => s.player === i)!.place })));
+    const saved = { ...race, results: after.map((rating, i) => ({ rating, change: rating.value - before[i]!.value })), updatedAt: Date.now() };
+    await this.#store.together(async (inside) => {
+      for (const [i, rating] of after.entries()) await inside.saveRating(accounts[i]!, mode, rating);
+      await inside.saveRace(saved);
+    });
+    return saved;
   }
 
   /** Makes the planned move of the car that is up now, if it has one. A plan that another car got in the way of is dropped. */
@@ -300,19 +363,28 @@ export class Races {
     if (race.status !== 'over') throw new UserError('Finish this race first.');
     const { winners } = stateOf(race);
     const seats = race.seats.map((s, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
-    return this.#save({ ...race, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
+    const { results: _, ...rest } = race;
+    return this.#save({ ...rest, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
   }
 
-  view(race: RaceRecord, token: string, isConnected: (token: string) => boolean): RaceView {
+  async view(race: RaceRecord, token: string, isConnected: (token: string) => boolean): Promise<RaceView> {
     const winners = race.status === 'over' ? stateOf(race).winners : [];
+    const mode = race.time ?? 'none';
+    const obstacle = race.status === 'lobby' && race.rated ? ratingObstacle(race) : null;
+    const accounts = mode === 'none' || race.results ? [] : race.seats.flatMap((s) => s.account ?? []);
+    const ratings = await this.#store.ratings(accounts);
+    const ratingNow = (account: number | undefined): Rating | null =>
+      mode !== 'none' && account !== undefined ? (ratings[accounts.indexOf(account)]?.[mode] ?? null) : null;
     return {
       code: race.code,
       status: race.status,
       track: race.track,
       laps: race.laps,
-      time: race.time ?? 'none',
+      time: mode,
       clock: race.clock ? { left: this.#left(race), running: this.#ticking.has(race.code), expired: race.clock.expired } : null,
       raceNumber: (race.rematches ?? 0) + 1,
+      rated: race.rated === true && obstacle === null,
+      unratedReason: obstacle,
       seats: race.seats.map((s, i) => ({
         name: s.name,
         yours: s.owner === token,
@@ -322,6 +394,9 @@ export class Races {
         wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0),
         premove: s.owner === token ? (s.premove?.accel ?? null) : null,
         premoveLost: s.owner === token && s.premoveLost === true,
+        account: s.account !== undefined,
+        rating: race.results?.[i]?.rating ?? ratingNow(s.account),
+        ratingChange: race.results?.[i]?.change ?? null,
       })),
       moves: race.moves,
       youHost: hostOf(race) === token,

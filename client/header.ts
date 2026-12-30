@@ -7,8 +7,8 @@ const SETTINGS: readonly { readonly label: string; readonly control: () => HTMLE
   { label: 'Theme', control: themeSetting },
 ];
 
-/** The bar on top of every page: the way home on the left, the rules and settings on the right. */
-export function siteHeader(goHome: () => void): HTMLElement {
+/** The bar on top of every page: the way home on the left, the account, the rules and settings on the right. */
+export function siteHeader(goHome: () => void, account: HTMLElement): HTMLElement {
   const brand = el('a', { className: 'brand', href: './', textContent: 'Race n Chase' });
   brand.onclick = (event) => {
     // Opening it in a new tab still works as for any other link.
@@ -23,5 +23,5 @@ export function siteHeader(goHome: () => void): HTMLElement {
   const rules = rulesWindow();
   const openRules = el('button', { type: 'button', textContent: 'Rules' });
   openRules.onclick = () => rules.showModal();
-  return el('header', { className: 'site-header' }, brand, openRules, open, menu, rules);
+  return el('header', { className: 'site-header' }, brand, account, openRules, open, menu, rules);
 }

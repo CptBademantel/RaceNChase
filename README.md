@@ -47,7 +47,7 @@ These settings are for running it without Docker:
 | `DATABASE_URL` | none, required | The PostgreSQL database for all data |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-There are no accounts: anyone who can reach the server can create, join and watch races. Keep it inside your network. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Nobody needs an account: anyone who can reach the server can create, join and watch races. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -81,6 +81,16 @@ While you wait for the others you can plan your next move, in every mode. It is 
 
 The times are in `shared/rules/time.ts`.
 
+## Accounts, friends and ratings
+
+"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
+
+- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to an hour. The server checks at most 30 PINs a minute in total. Devices that are already logged in are not affected.
+- **A forgotten PIN** can only be replaced by the person who runs the server. This prints a new one: `docker compose exec game node server/reset-pin.ts "Name"`
+- **Friends** are added by name and have to accept. They see each other's ratings and whether they are online or in a race, and can invite each other from the lobby.
+- **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
+- **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
+
 ## Colors and scores
 
 Everyone picks a color for their cars in the lobby. The bar above the board lists the cars in running order, with lap, speed, turns, how much of the race is done, and wins. Wins add up over rematches, and a draw counts for everyone in it.
@@ -89,7 +99,7 @@ Everyone picks a color for their cars in the lobby. The bar above the board list
 
 Twelve tracks come with the game. Big Oval, First Loop and Twin Hairpins are made up. Martinsville and Daytona Oval are NASCAR ovals, and Monaco, Monza, Silverstone, Bathurst, Le Mans, Spa-Francorchamps and the Nürburgring Nordschleife are road circuits. They follow the shape of the real ones loosely, not to scale. A lap of the Nordschleife takes about 90 turns, three times as many as Big Oval.
 
-"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. Saved tracks are on the server, so everyone can race on them, but only the browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
+"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. Saved tracks are on the server, so everyone can race on them, but only the account or browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
 
 The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, and tracks no car can get around.
 
