@@ -45,6 +45,7 @@ There the game is invite-only. Without logging in, visitors see a login page and
    git clone -c core.sshCommand="ssh -i ~/.ssh/race-n-chase" git@github.com:CptBademantel/RaceNChase.git /opt/race-n-chase
    /opt/race-n-chase/deploy/setup.sh play.example.com
    ```
+   To make further addresses lead to the first one, add them behind it: `deploy/setup.sh example.com www.example.com`. Each needs an A record.
 5. Open the link that it prints at the end to create the admin account.
 
 If the provider has a firewall of its own, open the ports 80 and 443 there too.
