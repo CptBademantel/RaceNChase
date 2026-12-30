@@ -17,9 +17,13 @@ export function trackScreens(live: Live): TrackScreens {
 
 export const trackMessages = (live: Live): Handlers<'saveTrack' | 'deleteTrack'> => ({
   saveTrack: async (m, { client, token }) => {
-    const { id } = await live.tracks.save(token, m.id, m.draft);
-    await live.sendTracks();
-    return live.send(client, { type: 'trackSaved', id });
+    const id = await live.tracks.idFor(token, m.id);
+    // Nobody waits for the check: it happens after this turn, and saving gets a turn of its own.
+    void live.drawings.check(token, id, m.draft).then((track) => live.inTurn(async () => {
+      await live.tracks.save(token, track, m.id === null);
+      await live.sendTracks();
+      live.send(client, { type: 'trackSaved', id });
+    })).catch((error: unknown) => live.sendError(client, error));
   },
   deleteTrack: async (m, { token }) => {
     await live.tracks.delete(token, m.id);
