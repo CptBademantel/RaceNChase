@@ -662,7 +662,7 @@ function showRace(view: RaceView): void {
     el('div', { className: 'headline', style: penStyle(color) },
       board.board.map,
       el('div', { className: 'headline-text', role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
-      !isOver(state) && clocks.face(view, state.current, state.current),
+      !isOver(state) && view.waiting === null && clocks.face(view, state.current, state.current),
       el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [homeButton()]))),
     !watching && !isOver(state) && movePad(view, state, mover),
     el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
