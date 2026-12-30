@@ -27,7 +27,7 @@ export function arrowAt([s, e]: Track['line'], forward: Point): SVGElement {
 let clips = 0;
 
 /** The paper, track and start line, which stay the same for the whole race. */
-export function drawTrack(track: Track): SVGSVGElement {
+export function drawTrack(track: Pick<Track, 'width' | 'height' | 'outer' | 'inner' | 'line' | 'forward'>): SVGSVGElement {
   const { width, height, outer, inner, forward } = track;
   const [s, e] = track.line;
   const surface = path(outer) + path(inner);
