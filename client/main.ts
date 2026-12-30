@@ -416,7 +416,7 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
     const lap = Math.min(Math.max(car.laps + 1, 1), view.laps);
     const status = car.finishedPast !== null ? 'Finished' : car.missing > 0 ? `Misses ${plural(car.missing, 'turn')}` : `Lap ${lap} of ${view.laps}`;
     const percent = Math.floor(progress * 100);
-    const stat = (label: string, value: string): HTMLElement => el('span', { className: 'stat' }, `${label} `, el('b', { textContent: value }));
+    const stat = (label: string, value: string, className = 'stat'): HTMLElement => el('span', { className }, `${label} `, el('b', { textContent: value }));
     const active = isOver(state) ? state.winners.includes(player) : player === state.current;
     return el('li', { className: active ? 'car-card active' : 'car-card', style: penStyle(seat.color) },
       el('div', { className: 'car-name' },
@@ -425,15 +425,22 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
         el('strong', { textContent: seat.name, title: seat.name })),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: seat.connected ? status : `${status}, disconnected` }),
-        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns)), stat('Done', `${percent}%`), stat('Wins', String(seat.wins))),
+        stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), stat('Wins', String(seat.wins), 'stat later')),
       el('div', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${percent}%` })));
   });
-  return el('header', { className: 'info' },
+  return el('header', { className: isOver(state) ? 'info over' : 'info' },
     el('div', { className: 'race-facts' },
       el('strong', { textContent: view.track.name }),
       el('span', { className: 'hint', textContent: `Race ${view.raceNumber}, round ${state.round}` }),
       el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, code ${view.code}` })),
     el('ol', { className: 'cars' }, ...cards));
+}
+
+/** The car this device moves now or next, or null for somebody who only watches. */
+function carToFollow(view: RaceView, state: RaceState): number | null {
+  if (isOver(state)) return null;
+  const order = view.seats.map((_, i) => (state.current + i) % view.seats.length);
+  return order.find((i) => view.seats[i]!.yours && state.cars[i]!.finishedPast === null) ?? null;
 }
 
 function showRace(view: RaceView): void {
@@ -442,33 +449,43 @@ function showRace(view: RaceView): void {
   if (board?.code !== view.code) board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
   const myTurn = !isOver(state) && view.seats[state.current]!.yours;
   const colors = view.seats.map((s) => s.color);
-  board.board.render(state, { colors, onPick: myTurn ? pick : null });
+  board.board.render(state, { colors, onPick: myTurn ? pick : null, follow: carToFollow(view, state) });
 
   const { title, detail } = headline(view, state);
   document.title = myTurn ? `Your turn: ${view.seats[state.current]!.name}` : `Race ${view.code}`;
 
-  const undo = el('button', { type: 'button', textContent: 'Undo last move', disabled: !view.canUndo });
-  undo.onclick = () => connection.send({ type: 'undo', turn: view.moves.length });
-  const buttons: HTMLElement[] = [undo];
-  if (isOver(state) && view.youHost) {
-    const rematch = el('button', { type: 'button', className: 'primary', textContent: 'Rematch' });
-    rematch.onclick = () => connection.send({ type: 'rematch' });
-    buttons.unshift(rematch);
-  }
-  const home = el('button', { type: 'button', className: 'quiet', textContent: 'All races' });
-  home.onclick = goHome;
-  buttons.push(home);
+  const undoButton = (textContent: string): HTMLButtonElement => {
+    const button = el('button', { type: 'button', textContent, disabled: !view.canUndo });
+    button.onclick = () => connection.send({ type: 'undo', turn: view.moves.length });
+    return button;
+  };
+  const rematchButton = (): HTMLButtonElement => {
+    const button = el('button', { type: 'button', className: 'primary', textContent: 'Rematch' });
+    button.onclick = () => connection.send({ type: 'rematch' });
+    return button;
+  };
+  const canRematch = isOver(state) && view.youHost;
+  const homeButton = (): HTMLButtonElement => {
+    const button = el('button', { type: 'button', className: 'quiet', textContent: 'All races' });
+    button.onclick = goHome;
+    return button;
+  };
 
   const color = colors[isOver(state) ? state.winners[0]! : state.current]!;
   const watching = !view.seats.some((s) => s.yours);
+  // A phone hides the arrows, the hint and this row, and shows the buttons that do something now next to the headline.
+  const phoneButtons = [canRematch && rematchButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
   const side = el('aside', { className: 'side' },
-    el('div', { className: 'headline', style: penStyle(color), role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
+    el('div', { className: 'headline', style: penStyle(color) },
+      board.board.map,
+      el('div', { className: 'headline-text', role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
+      el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [homeButton()]))),
     !watching && !isOver(state) && movePad(state, myTurn),
-    el('div', { className: 'log' }, ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
-    el('div', { className: 'buttons' }, ...buttons),
+    el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
+    el('div', { className: 'buttons' }, canRematch && rematchButton(), undoButton('Undo last move'), homeButton()),
     el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }));
 
-  page.className = 'page race';
+  page.className = 'page race live';
   const info = raceInfo(view, state, board.standings);
   if (board.board.element.isConnected) {
     page.querySelector('.info')!.replaceWith(info);

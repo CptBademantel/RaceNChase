@@ -2,7 +2,7 @@ import type { CarColor } from '../shared/protocol.ts';
 import type { Point, Polygon } from '../shared/rules/geometry.ts';
 import { isOver, moveOptions, type Accel, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import type { Track } from '../shared/rules/track.ts';
-import { svg } from './dom.ts';
+import { el, svg } from './dom.ts';
 
 /** Gives an element and everything in it the pen of a car. The theme decides what each color looks like. */
 export const penStyle = (color: CarColor): string => `--pen:var(--car-${color})`;
@@ -47,11 +47,27 @@ export function drawTrack(track: Track): SVGSVGElement {
   );
 }
 
+/** Phones get a board that fills the screen and zooms in on the car. style.css uses the same condition. */
+export const phone = matchMedia('(max-width: 820px), (pointer: coarse) and (max-height: 500px)');
+
+/** Pixels per square when zoomed in, so that neighbouring points are far enough apart for a finger. */
+const FINGER = 32;
+const ZOOM_TIME = 250;
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface BoardMoves {
   /** The color of each car, by seat. */
   readonly colors: readonly CarColor[];
   /** Called when the player picks a destination. Null while it is not this device's turn. */
   readonly onPick: ((accel: Accel) => void) | null;
+  /** The car a phone zooms in on, or null for the whole track. */
+  readonly follow: number | null;
 }
 
 /** Redraws trails, cars and the nine destinations on top of the track. */
@@ -59,13 +75,88 @@ export class Board {
   readonly element: SVGSVGElement;
   readonly #layer = svg('g');
   readonly #preview = svg('g', { class: 'preview' });
+  /** The whole track in small, with a dot per car. A tap on it zooms the board out and back in. */
+  readonly map: HTMLButtonElement;
+  readonly #dots = svg('g');
+  readonly #frame = svg('rect', { class: 'frame' });
+  readonly #paper: Box;
+  #view: Box;
+  /** What has to stay in sight while zoomed in: the followed car and where it can go. */
+  #focus: Box | null = null;
+  #zoomedOut = false;
+  #animation = 0;
 
   constructor(track: Track) {
     this.element = drawTrack(track);
     this.element.append(this.#layer);
+    this.#paper = this.#view = { x: 0, y: 0, width: track.width, height: track.height };
+    const small = drawTrack(track);
+    small.classList.add('thumb');
+    small.append(this.#dots, this.#frame);
+    this.map = el('button', { type: 'button', className: 'map', ariaLabel: 'Show the whole track' }, small);
+    this.map.onclick = () => {
+      this.#zoomedOut = !this.#zoomedOut;
+      this.#look(true);
+    };
+    new ResizeObserver(() => this.#look(false)).observe(this.element);
   }
 
-  render(state: RaceState, { colors, onPick }: BoardMoves): void {
+  /** Moves the visible part of the paper to where it should be now. */
+  #look(smooth: boolean): void {
+    const zoomed = phone.matches && this.#focus !== null && !this.#zoomedOut;
+    this.map.disabled = this.#focus === null;
+    this.map.setAttribute('aria-pressed', String(!zoomed));
+    const from = this.#view;
+    const to = zoomed ? this.#closeUp(this.#focus!) : this.#paper;
+    cancelAnimationFrame(this.#animation);
+    for (const [name, value] of Object.entries(to)) this.#frame.setAttribute(name, String(value));
+    this.#frame.setAttribute('visibility', zoomed ? 'visible' : 'hidden');
+    if (from === to) return;
+    const start = performance.now();
+    const step = (now: number): void => {
+      const t = smooth ? Math.min(Math.max((now - start) / ZOOM_TIME, 0), 1) : 1;
+      const at = (key: keyof Box): number => from[key] + (to[key] - from[key]) * t * (2 - t);
+      this.#view = t < 1 ? { x: at('x'), y: at('y'), width: at('width'), height: at('height') } : to;
+      const { x, y, width, height } = this.#view;
+      this.element.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
+      if (t < 1) this.#animation = requestAnimationFrame(step);
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) smooth = false;
+    if (smooth) this.#animation = requestAnimationFrame(step);
+    else step(start);
+  }
+
+  /** The part of the paper around the focus that fills the board at finger size, or a little smaller at high speed. */
+  #closeUp(focus: Box): Box {
+    const { clientWidth, clientHeight } = this.element;
+    if (!clientWidth || !clientHeight) return this.#paper;
+    const pixels = Math.min(FINGER, clientWidth / focus.width, clientHeight / focus.height);
+    const width = clientWidth / pixels;
+    const height = clientHeight / pixels;
+    const place = (from: number, size: number, view: number, paper: number): number => {
+      const middle = from + size / 2 - view / 2;
+      // Stay on the paper as long as that keeps the focus in sight.
+      const onPaper = view >= paper ? (paper - view) / 2 : Math.min(Math.max(middle, 0), paper - view);
+      return Math.min(Math.max(onPaper, from + size - view), from);
+    };
+    return {
+      x: place(focus.x, focus.width, width, this.#paper.width),
+      y: place(focus.y, focus.height, height, this.#paper.height),
+      width,
+      height,
+    };
+  }
+
+  render(state: RaceState, { colors, onPick, follow }: BoardMoves): void {
+    const followed = follow === null ? null : state.cars[follow]!;
+    if (followed) {
+      const { pos, vel } = followed;
+      const x = Math.min(pos.x, pos.x + vel.x - 1) - 0.8;
+      const y = Math.min(pos.y, pos.y + vel.y - 1) - 0.8;
+      this.#focus = { x, y, width: Math.max(pos.x, pos.x + vel.x + 1) + 0.8 - x, height: Math.max(pos.y, pos.y + vel.y + 1) + 0.8 - y };
+    } else this.#focus = null;
+    this.#dots.replaceChildren(...state.cars.map((car, i) => svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 1.3, class: 'car-body', style: penStyle(colors[i]!) })));
+    this.#look(true);
     this.#preview.replaceChildren();
     this.#layer.replaceChildren(
       ...state.cars.map((car, i) => this.#trail(car.path, colors[i]!)),
