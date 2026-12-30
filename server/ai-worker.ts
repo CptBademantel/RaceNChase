@@ -16,26 +16,37 @@ export interface AiAnswer {
   readonly accel: Accel;
 }
 
-/** How long to work ahead for one race before looking whether another one needs a move, in milliseconds. */
+/** The shortest time to get ready for one race before another one may need a move, in milliseconds. */
 const SLICE = 20;
 
-/** Moves to make, and races to get ready for. Somebody waits for the moves, so those always go first. */
+/** Moves to make, and races to get ready for before anybody waits for them. */
 const moves: AiTask[] = [];
 const ahead: AiTask[] = [];
 let busy = false;
+let isAheadNext = false;
+/** How long the last move took to work out, in milliseconds. */
+let lastMove = 0;
 
 /**
- * Does one piece of work. Getting ready for a big track takes a second or
- * more, so the races take turns and a move that is ready to be worked out
- * never waits for another race's track.
+ * Does one piece of work. Getting ready for a big track takes seconds, so the
+ * races take turns and a move never waits until another race's track is done.
+ * While there are always moves to make, as in races between AI cars, getting
+ * ready takes as long a turn as a move. Otherwise it would hardly get on.
  */
 function next(): void {
-  const tasks = moves.length > 0 ? moves : ahead;
+  const isAhead = ahead.length > 0 && (moves.length === 0 || isAheadNext);
+  const tasks = isAhead ? ahead : moves;
   const task = tasks.shift();
   busy = task !== undefined;
   if (!task) return;
-  if (!prepare(task.config, task.level, SLICE)) tasks.push(task);
-  else if (task.id !== null) parentPort!.postMessage({ id: task.id, accel: chooseMove(replay(task.config, task.moves), task.level) } satisfies AiAnswer);
+  isAheadNext = !isAhead;
+  const time = moves.length === 0 ? SLICE : Math.max(SLICE, lastMove);
+  if (!prepare(task.config, task.level, time)) tasks.push(task);
+  else if (task.id !== null) {
+    const start = performance.now();
+    parentPort!.postMessage({ id: task.id, accel: chooseMove(replay(task.config, task.moves), task.level) } satisfies AiAnswer);
+    lastMove = performance.now() - start;
+  }
   setImmediate(next);
 }
 
