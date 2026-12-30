@@ -134,6 +134,28 @@ export interface AccountRecord {
   readonly failures: number;
   /** In milliseconds since 1970, or 0. */
   readonly lockedUntil: number;
+  /** May invite people and block accounts. */
+  readonly admin: boolean;
+  /** Takes no login any more. */
+  readonly blocked: boolean;
+}
+
+/** A link that works once: it makes a new account or, when it names one, sets a new PIN for that account. */
+export interface InviteRecord {
+  readonly id: number;
+  /** Who it is for, in the words of the person who made it. */
+  readonly note: string;
+  /** Whether the new account can invite others itself. */
+  readonly admin: boolean;
+  readonly account: number | null;
+  /** In milliseconds since 1970. */
+  readonly expiresAt: number;
+}
+
+/** Wrong PINs in a row, and until when no further one is taken. */
+export interface Failures {
+  readonly failures: number;
+  readonly lockedUntil: number;
 }
 
 const TABLES = [
@@ -170,6 +192,25 @@ const TABLES = [
     device text PRIMARY KEY,
     account integer NOT NULL REFERENCES accounts ON DELETE CASCADE
   )`,
+  'ALTER TABLE accounts ADD COLUMN IF NOT EXISTS admin boolean NOT NULL DEFAULT false',
+  'ALTER TABLE accounts ADD COLUMN IF NOT EXISTS blocked boolean NOT NULL DEFAULT false',
+  // Devices that have been logged in to an account before. They count their own wrong PINs.
+  `CREATE TABLE IF NOT EXISTS known_devices (
+    device text NOT NULL,
+    account integer NOT NULL REFERENCES accounts ON DELETE CASCADE,
+    failures integer NOT NULL DEFAULT 0,
+    locked_until bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (device, account)
+  )`,
+  // Holds only a hash of the secret in the link, so a copy of the database lets nobody in.
+  `CREATE TABLE IF NOT EXISTS invites (
+    id integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    secret text NOT NULL UNIQUE,
+    note text NOT NULL,
+    admin boolean NOT NULL DEFAULT false,
+    account integer REFERENCES accounts ON DELETE CASCADE,
+    expires_at bigint NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS ratings (
     account integer NOT NULL REFERENCES accounts ON DELETE CASCADE,
     mode text NOT NULL,
@@ -204,6 +245,16 @@ const toAccount = (row: Row): AccountRecord => ({
   pin: String(row.pin),
   failures: Number(row.failures),
   lockedUntil: Number(row.locked_until),
+  admin: row.admin === true,
+  blocked: row.blocked === true,
+});
+
+const toInvite = (row: Row): InviteRecord => ({
+  id: Number(row.id),
+  note: String(row.note),
+  admin: row.admin === true,
+  account: row.account === null ? null : Number(row.account),
+  expiresAt: Number(row.expires_at),
 });
 
 /** Everything the server keeps, in PostgreSQL. */
@@ -365,8 +416,47 @@ export class Store {
     await this.#query('UPDATE runs SET owner = $2, name = $3 WHERE owner = $1', [from, to, name]);
   }
 
-  async addAccount(name: string, nameKey: string, pin: string): Promise<AccountRecord> {
-    return toAccount((await this.#query('INSERT INTO accounts (name, name_key, pin) VALUES ($1, $2, $3) RETURNING *', [name, nameKey, pin]))[0]!);
+  async addAccount(name: string, nameKey: string, pin: string, admin = false): Promise<AccountRecord> {
+    return toAccount((await this.#query('INSERT INTO accounts (name, name_key, pin, admin) VALUES ($1, $2, $3, $4) RETURNING *', [name, nameKey, pin, admin]))[0]!);
+  }
+
+  async accounts(): Promise<AccountRecord[]> {
+    return (await this.#query('SELECT * FROM accounts ORDER BY name_key')).map(toAccount);
+  }
+
+  async setAdmin(id: number): Promise<void> {
+    await this.#query('UPDATE accounts SET admin = true WHERE id = $1', [id]);
+  }
+
+  async setBlocked(id: number, blocked: boolean): Promise<void> {
+    await this.#query('UPDATE accounts SET blocked = $2 WHERE id = $1', [id, blocked]);
+  }
+
+  async addInvite(secret: string, { note, admin, account, expiresAt }: Omit<InviteRecord, 'id'>): Promise<void> {
+    await this.#query('INSERT INTO invites (secret, note, admin, account, expires_at) VALUES ($1, $2, $3, $4, $5)', [secret, note, admin, account, expiresAt]);
+  }
+
+  /** Invites that still work, the newest first. */
+  async invites(now: number): Promise<InviteRecord[]> {
+    return (await this.#query('SELECT * FROM invites WHERE expires_at > $1 ORDER BY id DESC', [now])).map(toInvite);
+  }
+
+  async invite(secret: string, now: number): Promise<InviteRecord | null> {
+    const [row] = await this.#query('SELECT * FROM invites WHERE secret = $1 AND expires_at > $2', [secret, now]);
+    return row ? toInvite(row) : null;
+  }
+
+  /** Returns false when it was already gone. */
+  async deleteInvite(id: number): Promise<boolean> {
+    return (await this.#query('DELETE FROM invites WHERE id = $1 RETURNING id', [id])).length > 0;
+  }
+
+  async deleteInvitesFor(account: number): Promise<void> {
+    await this.#query('DELETE FROM invites WHERE account = $1', [account]);
+  }
+
+  async deleteInvitesBefore(time: number): Promise<void> {
+    await this.#query('DELETE FROM invites WHERE expires_at <= $1', [time]);
   }
 
   account(id: number): Promise<AccountRecord | null> {
@@ -395,20 +485,33 @@ export class Store {
     await this.#query('UPDATE accounts SET pin = $2, failures = 0, locked_until = 0 WHERE id = $1', [id, pin]);
   }
 
-  async setFailures(id: number, failures: number, lockedUntil: number): Promise<void> {
+  async setFailures(id: number, { failures, lockedUntil }: Failures): Promise<void> {
     await this.#query('UPDATE accounts SET failures = $2, locked_until = $3 WHERE id = $1', [id, failures, lockedUntil]);
   }
 
   async logIn(device: string, account: number): Promise<void> {
     await this.#query('INSERT INTO logins (device, account) VALUES ($1, $2) ON CONFLICT (device) DO UPDATE SET account = excluded.account', [device, account]);
+    await this.#query('INSERT INTO known_devices (device, account) VALUES ($1, $2) ON CONFLICT (device, account) DO UPDATE SET failures = 0, locked_until = 0', [device, account]);
+  }
+
+  /** The wrong PINs of a device that has been logged in to the account before, or null for any other device. */
+  async knownDevice(device: string, account: number): Promise<Failures | null> {
+    const [row] = await this.#query('SELECT failures, locked_until FROM known_devices WHERE device = $1 AND account = $2', [device, account]);
+    return row ? { failures: Number(row.failures), lockedUntil: Number(row.locked_until) } : null;
+  }
+
+  async setDeviceFailures(device: string, account: number, { failures, lockedUntil }: Failures): Promise<void> {
+    await this.#query('UPDATE known_devices SET failures = $3, locked_until = $4 WHERE device = $1 AND account = $2', [device, account, failures, lockedUntil]);
   }
 
   async logOut(device: string): Promise<void> {
     await this.#query('DELETE FROM logins WHERE device = $1', [device]);
   }
 
+  /** Logs out every device of an account and forgets that they have been logged in. */
   async logOutAccount(account: number): Promise<void> {
     await this.#query('DELETE FROM logins WHERE account = $1', [account]);
+    await this.#query('DELETE FROM known_devices WHERE account = $1', [account]);
   }
 
   /** The ratings of each account, in the order asked for. Somebody without rated races gets the rating to start with. */

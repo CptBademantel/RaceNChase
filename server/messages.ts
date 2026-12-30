@@ -125,13 +125,25 @@ export function parseMessage(text: string): ClientMessage | null {
       return color && typeof m.seat === 'number' ? { type: 'setColor', seat: m.seat, color } : null;
     }
     case 'register':
+      return typeof m.name === 'string' && typeof m.pin === 'string' && (m.link === undefined || typeof m.link === 'string')
+        ? { type: 'register', name: m.name, pin: m.pin, ...(m.link === undefined ? {} : { link: m.link }) }
+        : null;
     case 'login':
-      return typeof m.name === 'string' && typeof m.pin === 'string' ? { type: m.type, name: m.name, pin: m.pin } : null;
+      return typeof m.name === 'string' && typeof m.pin === 'string' ? { type: 'login', name: m.name, pin: m.pin } : null;
+    case 'usePinLink':
+      return typeof m.link === 'string' && typeof m.pin === 'string' ? { type: 'usePinLink', link: m.link, pin: m.pin } : null;
+    case 'makeLink':
+      return typeof m.note === 'string' ? { type: 'makeLink', note: m.note } : null;
+    case 'cancelLink':
+      return Number.isSafeInteger(m.id) ? { type: 'cancelLink', id: m.id as number } : null;
+    case 'block':
+      return typeof m.name === 'string' && typeof m.blocked === 'boolean' ? { type: 'block', name: m.name, blocked: m.blocked } : null;
     case 'changePin':
       return typeof m.old === 'string' && typeof m.pin === 'string' ? { type: 'changePin', old: m.old, pin: m.pin } : null;
     case 'addFriend':
     case 'removeFriend':
     case 'invite':
+    case 'makePinLink':
       return typeof m.name === 'string' ? { type: m.type, name: m.name } : null;
     case 'declineInvite':
       return typeof m.code === 'string' ? { type: 'declineInvite', code: m.code } : null;

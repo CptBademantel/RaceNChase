@@ -53,6 +53,10 @@ export interface AppOptions {
   readonly pageDir?: string;
   /** How long an AI car waits before it moves, in milliseconds. */
   readonly aiPause?: number;
+  /** Whether nobody gets in without an account, and nobody gets an account without an invite. */
+  readonly inviteOnly?: boolean;
+  /** Whether every connection comes through a proxy of our own, which says where it really comes from. */
+  readonly behindProxy?: boolean;
 }
 
 export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
@@ -62,7 +66,11 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));
-  const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store), store, options.aiPause ?? 600);
+  const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store, { inviteOnly: options.inviteOnly === true }), store, {
+    aiPause: options.aiPause ?? 600,
+    behindProxy: options.behindProxy === true,
+    development: !options.pageDir,
+  });
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {

@@ -52,13 +52,13 @@ describe('an account', () => {
     await expect(guess()).rejects.toThrow('wrong');
     await expect(guess(PIN)).rejects.toThrow('Try again in 2 minutes.');
     for (let i = 0; i < 10; i++) {
-      vi.advanceTimersByTime(3_600_000);
+      vi.advanceTimersByTime(86_400_000);
       await expect(guess()).rejects.toThrow('wrong');
     }
-    await expect(guess(PIN)).rejects.toThrow('Try again in 60 minutes.');
+    await expect(guess(PIN)).rejects.toThrow('Try again in 24 hours.');
     // Whoever is logged in already does not notice any of it.
     expect((await accounts.of(device(1)))?.name).toBe('Ana');
-    vi.advanceTimersByTime(3_600_000);
+    vi.advanceTimersByTime(86_400_000);
     await guess(PIN);
     await expect(guess()).rejects.toThrow('wrong');
     await guess(PIN);

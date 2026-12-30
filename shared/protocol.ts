@@ -10,6 +10,7 @@ import type { Track, ZoneKind } from './rules/track.ts';
 
 export const MAX_NAME_LENGTH = 16;
 export const PIN_LENGTH = 6;
+export const MAX_NOTE_LENGTH = 40;
 
 export const AI_LEVELS = ['easy', 'medium', 'hard', 'perfect'] as const;
 export type AiLevel = (typeof AI_LEVELS)[number];
@@ -216,7 +217,25 @@ export interface MeView {
   readonly invites: readonly InviteView[];
   /** Who has been invited to the lobby on this screen. */
   readonly invited: readonly { readonly name: string; readonly declined: boolean }[];
+  /** Only for admins. */
+  readonly admin: AdminView | null;
 }
+
+export interface AdminView {
+  /** Links that still work. The links themselves are shown only once, when they are made. */
+  readonly links: readonly {
+    readonly id: number;
+    /** `account` makes a new account, `pin` sets a new PIN for one. */
+    readonly kind: LinkKind;
+    /** Who it is for. */
+    readonly note: string;
+    /** In milliseconds since 1970. */
+    readonly expiresAt: number;
+  }[];
+  readonly players: readonly { readonly name: string; readonly online: boolean; readonly admin: boolean; readonly blocked: boolean }[];
+}
+
+export type LinkKind = 'account' | 'pin';
 
 export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
@@ -257,7 +276,10 @@ export type ClientMessage =
   /** Saves a drawn track. With an id it replaces that track, without one it adds a new track. */
   | { readonly type: 'saveTrack'; readonly id: string | null; readonly draft: TrackDraft }
   | { readonly type: 'deleteTrack'; readonly id: string }
-  | { readonly type: 'register'; readonly name: string; readonly pin: string }
+  /** `link` is the secret from an invite link, which some servers ask for. */
+  | { readonly type: 'register'; readonly name: string; readonly pin: string; readonly link?: string }
+  /** Sets a new PIN with a link from an admin. */
+  | { readonly type: 'usePinLink'; readonly link: string; readonly pin: string }
   | { readonly type: 'login'; readonly name: string; readonly pin: string }
   | { readonly type: 'logout' }
   | { readonly type: 'changePin'; readonly old: string; readonly pin: string }
@@ -267,9 +289,18 @@ export type ClientMessage =
   | { readonly type: 'removeFriend'; readonly name: string }
   /** Invites a friend to the lobby on this screen. */
   | { readonly type: 'invite'; readonly name: string }
-  | { readonly type: 'declineInvite'; readonly code: string };
+  | { readonly type: 'declineInvite'; readonly code: string }
+  /** The rest is only for admins. */
+  | { readonly type: 'makeLink'; readonly note: string }
+  | { readonly type: 'makePinLink'; readonly name: string }
+  | { readonly type: 'cancelLink'; readonly id: number }
+  | { readonly type: 'block'; readonly name: string; readonly blocked: boolean };
 
 export type ServerMessage =
+  /** This server wants a login first. Nothing else is sent until then. */
+  | { readonly type: 'locked' }
+  /** The answer to `makeLink` and `makePinLink`. */
+  | { readonly type: 'link'; readonly kind: LinkKind; readonly link: string; readonly note: string; readonly expiresAt: number }
   | { readonly type: 'welcome'; readonly tracks: readonly TrackView[]; readonly me: MeView | null }
   /** Sent whenever something about the account or its friends changes. Null after logging out. */
   | { readonly type: 'me'; readonly me: MeView | null }

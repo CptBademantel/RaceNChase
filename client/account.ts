@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, PIN_LENGTH, type ClientMessage, type FriendView, type InviteView, type MeView } from '../shared/protocol.ts';
+import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH, type AdminView, type ClientMessage, type FriendView, type InviteView, type LinkKind, type MeView, type ServerMessage } from '../shared/protocol.ts';
 import { RATED_MODES, SETTLED_AFTER, type Rating } from '../shared/rules/rating.ts';
 import { timeName } from './clock.ts';
 import { el, sureButton } from './dom.ts';
@@ -37,6 +37,21 @@ function mustMatch(pin: HTMLInputElement, again: HTMLInputElement): void {
   again.addEventListener('input', check);
 }
 
+/** A link that makes an account or sets a new PIN. The secret is behind the #, which browsers never send to a server by themselves. */
+export interface AccountLink {
+  readonly kind: LinkKind;
+  readonly secret: string;
+}
+
+const LINK_START: Record<LinkKind, string> = { account: '#invite-', pin: '#pin-' };
+
+export function linkInAddress(): AccountLink | null {
+  const [, start, secret] = /^(#invite-|#pin-)([0-9a-f]{32})$/.exec(location.hash) ?? [];
+  return secret ? { kind: start === LINK_START.pin ? 'pin' : 'account', secret } : null;
+}
+
+const dayAndTime = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 /** The button in the header, the window behind it with login, ratings and friends, and the bar with invites. */
 export class AccountMenu {
   readonly button = el('button', { type: 'button', className: 'account-button', textContent: 'Log in', title: 'Account, friends and ratings' });
@@ -45,6 +60,10 @@ export class AccountMenu {
   readonly #problem = el('p', { className: 'account-problem', role: 'alert' });
   /** The part that changes when friends come and go. The forms around it stay, with what has been typed. */
   readonly #lists = el('div', { className: 'account-lists' });
+  /** Invites and players, for admins. */
+  readonly #adminLists = el('div', { className: 'account-lists' });
+  /** The link that was just made. It cannot be shown again later. */
+  readonly #newLink = el('div', { className: 'account-lists' });
   readonly #send: (message: ClientMessage) => boolean;
   #me: MeView | null = null;
   /** Which invites the bar above the page leaves out. The window always has all of them. */
@@ -82,7 +101,7 @@ export class AccountMenu {
     const news = me ? me.invites.length + me.asking.length : 0;
     this.button.replaceChildren(el('span', { textContent: me?.name ?? 'Log in' }), ...(news > 0 ? [el('b', { className: 'badge', textContent: String(news), ariaLabel: `${news} new` })] : []));
     this.hideInvites(this.#hidden);
-    if (before?.name !== me?.name) this.#build(false);
+    if (before?.name !== me?.name || !before?.admin !== !me?.admin) this.#build(false);
     else this.#fillLists();
   }
 
@@ -91,10 +110,42 @@ export class AccountMenu {
     this.invites.replaceChildren(...(this.#me?.invites ?? []).filter((i) => !hidden(i.code)).map((i) => this.#inviteRow(i)));
   }
 
-  /** Shows a message from the server inside the window. Returns false when the window is closed. */
+  /** Shows a message from the server next to the form it is about. Returns false when there is none on the screen. */
   say(text: string): boolean {
-    if (this.isOpen) this.#say(text);
-    return this.isOpen;
+    const isShown = this.isOpen || (this.#problem.isConnected && !this.#dialog.contains(this.#problem));
+    if (isShown) this.#say(text);
+    return isShown;
+  }
+
+  /** The page for somebody who has to log in before anything else, or who comes with a link. */
+  gate(link: AccountLink | null): HTMLElement[] {
+    this.#dialog.close();
+    this.#say('');
+    if (link?.kind === 'pin') return [el('h1', { textContent: 'Choose a new PIN' }), this.#pinForm(link.secret)];
+    if (link) return [el('h1', { textContent: 'You are invited' }), el('p', { textContent: 'Create your account to play. Next time, log in with this name and PIN.' }), this.#loginForm(true, link.secret),
+      // Without a link in the address, the page finds out by itself what to show.
+      button('I already have an account', () => (location.hash = ''), 'quiet')];
+    return [
+      el('h1', { textContent: 'Log in' }),
+      this.#loginForm(false),
+      el('p', { className: 'hint', textContent: 'No account yet? This server is invite-only, so ask the person who runs it for a link.' }),
+    ];
+  }
+
+  /** Shows a link that an admin asked for. */
+  showLink({ kind, link, note, expiresAt }: Extract<ServerMessage, { type: 'link' }>): void {
+    const url = el('input', { value: `${location.origin}${location.pathname}${LINK_START[kind]}${link}`, readOnly: true, ariaLabel: 'The link' });
+    url.onclick = () => url.select();
+    const copy = button('Copy', () => {
+      url.select();
+      // The clipboard is only there on https and localhost. Elsewhere the link is at least selected.
+      void navigator.clipboard?.writeText(url.value).then(() => (copy.textContent = 'Copied'));
+    }, 'primary');
+    const whom = kind === 'pin' ? `${note} can choose a new PIN with this link.` : `Send this link to ${note || 'one person'}.`;
+    this.#newLink.replaceChildren(
+      el('p', { textContent: `${whom} It works once, until ${dayAndTime.format(expiresAt)}, and is only shown now.` }),
+      el('div', { className: 'new-link' }, url, copy));
+    this.#newLink.scrollIntoView({ block: 'nearest' });
   }
 
   #say(text: string): void {
@@ -123,6 +174,22 @@ export class AccountMenu {
   }
 
   #login(create: boolean): HTMLElement[] {
+    return [this.#loginForm(create), button(create ? 'I already have an account' : 'Create an account instead', () => this.#build(!create), 'quiet')];
+  }
+
+  #pinForm(link: string): HTMLElement {
+    const pin = pinField(`New PIN, ${PIN_LENGTH} digits`, true);
+    const again = pinField('Repeat the new PIN', true);
+    mustMatch(pin.input, again.input);
+    const form = el('form', {}, pin.row, again.row, this.#problem, el('button', { type: 'submit', className: 'primary', textContent: 'Save and log in' }));
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      this.#send({ type: 'usePinLink', link, pin: pin.input.value });
+    };
+    return form;
+  }
+
+  #loginForm(create: boolean, link?: string): HTMLElement {
     const name = field('Name', { autocomplete: 'username', maxLength: MAX_NAME_LENGTH, minLength: 2 });
     const pin = pinField(create ? `PIN, ${PIN_LENGTH} digits` : 'PIN', create);
     const again = pinField('Repeat the PIN', true);
@@ -134,9 +201,10 @@ export class AccountMenu {
         : 'Forgot your PIN? Ask the person who runs this server for a new one.' }));
     form.onsubmit = (event) => {
       event.preventDefault();
-      this.#send({ type: create ? 'register' : 'login', name: name.input.value, pin: pin.input.value });
+      const who = { name: name.input.value, pin: pin.input.value };
+      this.#send(create ? { type: 'register', ...who, ...(link ? { link } : {}) } : { type: 'login', ...who });
     };
-    return [form, button(create ? 'I already have an account' : 'Create an account instead', () => this.#build(!create), 'quiet')];
+    return form;
   }
 
   #account(): HTMLElement[] {
@@ -159,19 +227,48 @@ export class AccountMenu {
       change.reset();
     };
 
+    this.#newLink.replaceChildren();
     this.#fillLists();
     return [
       this.#problem,
       this.#lists,
       add,
+      ...(this.#me?.admin ? [this.#admin()] : []),
       el('details', {}, el('summary', { textContent: 'Change PIN' }), change),
       button('Log out', () => this.#send({ type: 'logout' })),
     ];
   }
 
+  #admin(): HTMLElement {
+    const note = field('Invite somebody. Who is it for?', { autocomplete: 'off', maxLength: MAX_NOTE_LENGTH });
+    const invite = el('form', { className: 'add-friend' }, note.row, el('button', { type: 'submit', textContent: 'Make link' }));
+    invite.onsubmit = (event) => {
+      event.preventDefault();
+      if (this.#send({ type: 'makeLink', note: note.input.value.trim() })) note.input.value = '';
+    };
+    return el('details', { className: 'admin' }, el('summary', { textContent: 'Invites and players' }), invite, this.#newLink, this.#adminLists);
+  }
+
+  #fillAdminLists({ links, players }: AdminView): void {
+    this.#adminLists.replaceChildren(
+      ...(links.length > 0 ? [el('h2', { textContent: 'Open links' })] : []),
+      ...links.map((l) => el('div', { className: 'person' },
+        el('div', {}, el('strong', { textContent: l.note || 'Somebody' }), ' ',
+          el('span', { className: 'hint', textContent: `${l.kind === 'pin' ? 'new PIN' : 'new account'}, until ${dayAndTime.format(l.expiresAt)}` })),
+        button('Cancel', () => this.#send({ type: 'cancelLink', id: l.id }), 'quiet'))),
+      el('h2', { textContent: 'Players' }),
+      ...players.map((p) => el('div', { className: 'person' },
+        el('div', { className: p.online ? 'online' : '' }, el('strong', { textContent: p.name }), ' ',
+          el('span', { className: 'hint', textContent: p.admin ? 'admin' : p.blocked ? 'blocked' : '' })),
+        !p.blocked && p.name !== this.#me?.name && sureButton('New PIN', 'Make link?', () => this.#send({ type: 'makePinLink', name: p.name })),
+        p.blocked && button('Unblock', () => this.#send({ type: 'block', name: p.name, blocked: false }), 'quiet'),
+        !p.blocked && !p.admin && sureButton('Block', 'Really block?', () => this.#send({ type: 'block', name: p.name, blocked: true })))));
+  }
+
   #fillLists(): void {
     const me = this.#me;
     if (!me) return;
+    if (me.admin) this.#fillAdminLists(me.admin);
     const section = (title: string, rows: HTMLElement[]): HTMLElement[] => (rows.length > 0 ? [el('h2', { textContent: title }), ...rows] : []);
     this.#lists.replaceChildren(
       el('div', { className: 'ratings' }, ...RATED_MODES.map((mode) => {

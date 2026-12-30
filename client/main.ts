@@ -4,7 +4,7 @@ import { Standings } from '../shared/rules/standings.ts';
 import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
 import { zoneAt } from '../shared/rules/steering.ts';
 import { withZones, zoneKindsOf, type Track } from '../shared/rules/track.ts';
-import { AccountMenu, changeText, friendStatus, ratingText } from './account.ts';
+import { AccountMenu, changeText, friendStatus, linkInAddress, ratingText } from './account.ts';
 import { Board, drawTrack, GHOST_COLOR, penStyle } from './board.ts';
 import { Clocks, countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { Connection } from './connection.ts';
@@ -38,10 +38,12 @@ let raceState: RaceState | null = null;
 let board: { code: string; board: Board; standings: Standings } | null = null;
 /** True between a click and the server's answer, so a second click does nothing. */
 let waiting = false;
+/** True while the server wants a login first. */
+let locked = false;
 const clocks = new Clocks();
 
 const editorInAddress = (): boolean => location.hash.startsWith(EDITOR);
-const codeInAddress = (): string => (editorInAddress() || location.hash === NEW_TOURNAMENT ? '' : location.hash.slice(1).toUpperCase());
+const codeInAddress = (): string => (editorInAddress() || location.hash === NEW_TOURNAMENT || linkInAddress() ? '' : location.hash.slice(1).toUpperCase());
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- Messages from the server
@@ -60,14 +62,23 @@ function receive(message: ServerMessage): void {
   // News about friends does not answer a click.
   if (message.type !== 'me' && message.type !== 'bestRuns') waiting = false;
   switch (message.type) {
+    case 'locked':
+      locked = true;
+      tracks = [];
+      account.update(null);
+      return showGate();
     case 'welcome':
+      locked = false;
       tracks = message.tracks;
       account.update(message.me);
       return followAddress();
+    case 'link':
+      return account.showLink(message);
     case 'me': {
       const before = account.me?.name;
       account.update(message.me);
-      if (race?.status === 'lobby') showLobby(race);
+      if (linkInAddress() && message.me) followAddress();
+      else if (race?.status === 'lobby') showLobby(race);
       else if (tournament?.status === 'lobby') showTournament(tournament);
       else if (page.classList.contains('home')) {
         if (before !== message.me?.name) showHome();
@@ -120,6 +131,7 @@ const connection = new Connection(receive, (online) => {
 });
 
 function goHome(): void {
+  if (locked) return;
   history.pushState(null, '', location.pathname + location.search);
   connection.send({ type: 'close' });
   showHome();
@@ -127,6 +139,12 @@ function goHome(): void {
 
 /** Shows the page that the address asks for: a race, the editor or home. */
 function followAddress(): void {
+  if (linkInAddress() && account.me) {
+    // The page that the link opens is still there when it was just used.
+    if (!page.classList.contains('gate')) showNotice('You are already logged in, so the link was not used.');
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (locked || linkInAddress()) return showGate();
   if (codeInAddress()) return void connection.send({ type: 'open', code: codeInAddress() });
   connection.send({ type: 'close' });
   if (editorInAddress()) showEditor();
@@ -135,6 +153,26 @@ function followAddress(): void {
 }
 
 window.addEventListener('popstate', followAddress);
+
+/** Forgets what was on the screen before. */
+function leavePage(): void {
+  editor = null;
+  tournament = null;
+  race = null;
+  raceState = null;
+  board = null;
+}
+
+/** The page to log in on, or to use a link for an account. Everything else waits behind it. */
+function showGate(): void {
+  // Coming back online must not throw away what is in the form.
+  if (page.classList.contains('gate') && page.dataset.gate === location.hash) return;
+  leavePage();
+  document.title = 'Race n Chase';
+  page.dataset.gate = location.hash;
+  page.className = 'page gate';
+  page.replaceChildren(el('section', { className: 'panel account-form' }, ...account.gate(linkInAddress())));
+}
 
 // ---------- Home
 
@@ -263,11 +301,7 @@ let chosenZones = savedZoneKinds();
 
 function showHome(): void {
   account.hideInvites(() => false);
-  editor = null;
-  tournament = null;
-  race = null;
-  raceState = null;
-  board = null;
+  leavePage();
   document.title = 'Race n Chase';
 
   const names = nameFields(savedNames(), MAX_PLAYERS);
@@ -358,11 +392,7 @@ function drawTrackThumb(track: Track): SVGSVGElement {
 function showNewTournament(): void {
   // News about the account must not throw away what is in the form.
   if (page.classList.contains('cup-setup')) return;
-  race = null;
-  raceState = null;
-  board = null;
-  editor = null;
-  tournament = null;
+  leavePage();
   document.title = 'New tournament';
   page.className = 'page cup-setup';
   page.replaceChildren(tournamentForm({

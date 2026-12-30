@@ -28,6 +28,38 @@ docker compose exec -T database pg_dump -U race race > backup.sql
 docker compose exec -T database psql -U race race < backup.sql
 ```
 
+### On a server on the internet
+
+There the game is invite-only. Without logging in, visitors see a login page and nothing else. `deploy/setup.sh` sets up a server with Ubuntu or Debian: Docker, https with a certificate that renews itself, a firewall, and a backup every night. One core and 2 GB of memory are enough.
+
+1. Get a domain or subdomain and add an A record with the address of the server.
+2. Log in to the server as root and make a key that can only read this repository:
+   ```
+   apt update && apt install -y git
+   ssh-keygen -t ed25519 -N "" -f ~/.ssh/race-n-chase
+   cat ~/.ssh/race-n-chase.pub
+   ```
+3. Add the line it prints as a deploy key in the settings of the repository on GitHub, without write access.
+4. Get the code and set everything up, with your own domain at the end:
+   ```
+   git clone -c core.sshCommand="ssh -i ~/.ssh/race-n-chase" git@github.com:CptBademantel/RaceNChase.git /opt/race-n-chase
+   /opt/race-n-chase/deploy/setup.sh play.example.com
+   ```
+5. Open the link that it prints at the end to create the admin account.
+
+If the provider has a firewall of its own, open the ports 80 and 443 there too.
+
+| To do this | Run this in `/opt/race-n-chase` |
+| --- | --- |
+| Update to the newest version | `deploy/update.sh` |
+| Save the database now | `deploy/backup.sh` |
+| Put a backup back | `deploy/restore.sh FILE` |
+| Get a new admin link | `docker compose exec game node server/admin.ts` |
+| Make an account an admin | `docker compose exec game node server/admin.ts "Name"` |
+| See what the game reports | `docker compose logs game` |
+
+An update saves the database first, and the old version comes back if the new one does not start. Backups are in `/var/backups/race-n-chase`, the newest 14 of each kind. They are on the same machine, so copy one elsewhere now and then.
+
 ### Without Docker
 
 You need [Node.js](https://nodejs.org) 22.18 or newer and a PostgreSQL database:
@@ -45,9 +77,12 @@ These settings are for running it without Docker:
 | `PORT` | `3000` | Port for the page and the live connection |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` to allow only this machine. |
 | `DATABASE_URL` | none, required | The PostgreSQL database for all data |
+| `INVITE_ONLY` | `no` | With `yes`, nobody gets in without an account, and a new account needs an invite |
+| `BEHIND_PROXY` | `no` | With `yes`, takes the address of a visitor from `X-Forwarded-For`, to limit wrong PINs per address. Only for a server that cannot be reached except through your proxy. |
+| `PUBLIC_URL` | `http://localhost:3000` | Address for the link that `server/admin.ts` prints |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-Nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. With Docker, put `INVITE_ONLY=yes` in `.env`. Open the game to the internet only with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -98,10 +133,11 @@ The times are in `shared/rules/time.ts`.
 
 ## Accounts, friends and ratings
 
-"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
+"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional, except on an invite-only server. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
 
-- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to an hour. The server checks at most 30 PINs a minute in total. Devices that are already logged in are not affected.
-- **A forgotten PIN** can only be replaced by the person who runs the server. This prints a new one: `docker compose exec game node server/reset-pin.ts "Name"`
+- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to a day. A device that was logged in to the account before has a count of its own, so strangers cannot lock its owner out. An address can send 20 wrong PINs an hour if the server knows addresses, and the server checks at most 30 PINs a minute from new devices.
+- **Admins** find "Invites and players" in the account window. They make and cancel invite links, which work once within 7 days, and block accounts.
+- **A forgotten PIN** is replaced with a link from an admin, "New PIN" next to the name. It also helps somebody who is locked out. The person who runs the server can also print a new PIN: `docker compose exec game node server/reset-pin.ts "Name"`
 - **Friends** are added by name and have to accept. They see each other's ratings and whether they are online or in a race, and can invite each other from the lobby.
 - **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
 - **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.

@@ -6,7 +6,10 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
-      DATABASE_URL: postgres://race:race@database:5432/race
+      DATABASE_URL: postgres://race:${DB_PASSWORD:-race}@database:5432/race
+      # With "yes", only people with an account get in, and an account needs an invite.
+      INVITE_ONLY: "${INVITE_ONLY:-no}"
+      PUBLIC_URL: "${PUBLIC_URL:-http://localhost:${PORT:-3000}}"
     volumes:
       # Older versions kept their data here. It is carried over to the database once.
       - race-n-chase-data:/data
@@ -21,7 +24,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: race
-      POSTGRES_PASSWORD: race
+      # Only counts when the database is created.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-race}
       POSTGRES_DB: race
     volumes:
       - race-n-chase-postgres:/var/lib/postgresql
