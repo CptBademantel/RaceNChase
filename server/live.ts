@@ -94,7 +94,7 @@ export function serveLive(
       void inTurn(async () => {
         await live.refreshPresence(token);
         await live.lookedAway(token, client);
-        await live.sendMe();
+        live.refreshMe();
       }).catch(report);
     });
     socket.on('message', (data) => {
@@ -104,7 +104,7 @@ export function serveLive(
       void inTurn(async () => {
         await handle(client, message);
         // A move or a look at best runs changes nothing about friends, and the end of a race is covered by update.
-        if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'bestRuns') await live.sendMe();
+        if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'bestRuns') live.refreshMe();
       }).catch((error: unknown) => {
         if (error instanceof UserError) return send(client, { type: 'error', message: error.message });
         report(error);
@@ -144,6 +144,7 @@ export function serveLive(
       wss.close();
       await ai.close();
       await queue;
+      await live.stopRefreshing();
       live.stopClocks();
       live.stopWaiting();
     },

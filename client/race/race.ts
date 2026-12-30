@@ -1,5 +1,6 @@
 import type { RaceView } from '../../shared/protocol.ts';
-import { isOver, replay, type RaceState } from '../../shared/rules/race.ts';
+import { isOver, type RaceState } from '../../shared/rules/race.ts';
+import { RaceReplay } from '../../shared/rules/replay.ts';
 import { Standings } from '../../shared/rules/standings.ts';
 import { account, page, send, state as screen } from '../app.ts';
 import { Board, penStyle } from '../board.ts';
@@ -18,8 +19,10 @@ function carToFollow(view: RaceView, state: RaceState): number | null {
   return order.find((i) => view.seats[i]!.yours && state.cars[i]!.finishedPast === null) ?? null;
 }
 
+const replay = new RaceReplay();
+
 export function showRace(view: RaceView): void {
-  const played = replay({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart }, view.moves);
+  const { state: played } = replay.of({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart }, view.moves);
   const state = view.walkover ? { ...played, winners: view.walkover } : played;
   const ghost = ghostNow(view, state);
   screen.raceState = state;

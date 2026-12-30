@@ -47,7 +47,7 @@ export class AiDriver {
 
   /** Gets ready for races that may come up soon. Costs next to nothing when that has already been done. */
   prepare(races: readonly AiAhead[]): void {
-    for (const ahead of races) this.#send({ id: null, moves: [], ...ahead });
+    for (const ahead of races) this.#send({ id: null, race: '', moves: [], ...ahead });
   }
 
   async close(): Promise<void> {
@@ -57,7 +57,7 @@ export class AiDriver {
 
   async #play(code: string, turn: AiTurn, position: string): Promise<void> {
     try {
-      const [accel] = await Promise.all([this.#ask(turn), wait(turn.withPeople ? this.#pause : 0)]);
+      const [accel] = await Promise.all([this.#ask(code, turn), wait(turn.withPeople ? this.#pause : 0)]);
       await this.#inTurn(async () => {
         // An undo or a rematch in the meantime makes this answer worthless.
         if (this.#closed || this.#thinking.get(code) !== position) return;
@@ -72,11 +72,11 @@ export class AiDriver {
     }
   }
 
-  #ask(turn: AiTurn): Promise<Accel> {
+  #ask(race: string, turn: AiTurn): Promise<Accel> {
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       this.#answers.set(id, { resolve, reject });
-      this.#send({ id, ...turn });
+      this.#send({ id, race, ...turn });
     });
   }
 
