@@ -3,9 +3,10 @@ import type { AiLevel } from '../shared/protocol.ts';
 import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import { lapSteps, pointIndex, stepsToLine } from '../shared/rules/route.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
+import { perfectMove } from './perfect.ts';
 
 /** How fast each level dares to drive. Hard has no limit and takes the quickest route there is. */
-const TOP_SPEED: Record<AiLevel, number> = { easy: 3, medium: 4, hard: Infinity };
+const TOP_SPEED: Record<Exclude<AiLevel, 'perfect'>, number> = { easy: 3, medium: 4, hard: Infinity };
 
 /** Remembered moves per track. The limit keeps big custom tracks from filling the memory. */
 const MOVES_KEPT = 500_000;
@@ -104,6 +105,7 @@ interface Node {
  * matter for the step right now, since they will have moved by the next one.
  */
 export function chooseMove(state: RaceState, level: AiLevel): Accel {
+  if (level === 'perfect') return perfectMove(state);
   const { track } = state.config;
   const car = state.cars[state.current]!;
   // Looking past the lap after this one changes nothing about the next move, but takes far longer.
