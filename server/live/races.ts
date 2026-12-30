@@ -54,7 +54,7 @@ export function raceScreens(live: Live): RaceScreens {
       const after = await tournaments.record(race);
       if (after) await live.sendTournament(after);
     }
-    if (race.status === 'over') await live.sendMe();
+    if (race.status === 'over') live.refreshMe();
     live.ai.wake(race);
   };
 

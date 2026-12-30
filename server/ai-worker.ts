@@ -1,11 +1,14 @@
 import { parentPort } from 'node:worker_threads';
 import type { AiLevel } from '../shared/protocol.ts';
-import { replay, type Accel, type RaceConfig } from '../shared/rules/race.ts';
+import type { Accel, RaceConfig } from '../shared/rules/race.ts';
+import { RaceReplays } from '../shared/rules/replay.ts';
 import { chooseMove, prepare } from './ai.ts';
 
 /** Asks for a move, or without an id only to get ready for a race that has this level in it. */
 export interface AiTask {
   readonly id: number | null;
+  /** The code of the race. Empty when there is no move to make. */
+  readonly race: string;
   readonly config: RaceConfig;
   readonly moves: readonly Accel[];
   readonly level: AiLevel;
@@ -22,6 +25,7 @@ const SLICE = 20;
 /** Moves to make, and races to get ready for before anybody waits for them. */
 const moves: AiTask[] = [];
 const ahead: AiTask[] = [];
+const replays = new RaceReplays();
 let busy = false;
 let isAheadNext = false;
 /** How long the last move took to work out, in milliseconds. */
@@ -44,7 +48,7 @@ function next(): void {
   if (!prepare(task.config, task.level, time)) tasks.push(task);
   else if (task.id !== null) {
     const start = performance.now();
-    parentPort!.postMessage({ id: task.id, accel: chooseMove(replay(task.config, task.moves), task.level) } satisfies AiAnswer);
+    parentPort!.postMessage({ id: task.id, accel: chooseMove(replays.of(task.race, task.config, task.moves).state, task.level) } satisfies AiAnswer);
     lastMove = performance.now() - start;
     isAheadNext = true;
   }
