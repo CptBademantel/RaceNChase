@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # Sets up Race n Chase on a server with Ubuntu or Debian: deploy/setup.sh play.example.com
+# Further addresses lead to the first: deploy/setup.sh example.com www.example.com
 # Installs Docker, opens only the ports for the website and SSH, starts the game with https
 # and saves the database every night. Safe to run again.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
-domain=${1:-$(sed -n 's/^DOMAIN=//p' .env 2>/dev/null || true)}
-domain=${domain,,}
-require_root "$domain"
-[[ $domain =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$ ]] \
-  || fail 'Say which address the game gets, without https://. For example: deploy/setup.sh play.example.com'
+# Without any, the ones from last time stay.
+saved() { sed -n "s/^$1=//p" .env 2>/dev/null || true; }
+if [ $# -eq 0 ]; then read -ra all <<< "$(saved DOMAIN) $(saved OTHER_DOMAINS | tr -d ',')"; else all=("${@,,}"); fi
+require_root "${all[@]}"
+[ ${#all[@]} -gt 0 ] || fail 'Say which address the game gets. For example: deploy/setup.sh play.example.com'
+for name in "${all[@]}"; do
+  [[ $name =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$ ]] \
+    || fail "\"$name\" is not an address like play.example.com. Leave out https:// and everything after the name."
+done
+domain=${all[0]}
+others=("${all[@]:1}")
 
 # shellcheck source=/dev/null
 . /etc/os-release
@@ -71,22 +78,26 @@ set_firewall() {
 }
 
 check_domain() {
-  local here there
+  local domain=$1 here there
   there=$(getent ahosts "$domain" | awk '{print $1}' | sort -u) || true
   [ -n "$there" ] || fail "$domain does not lead anywhere yet. Add an A record with the address of this server where you got the domain, wait a few minutes and run this again."
   here=$(ip -o addr show scope global | awk '{sub("/.*", "", $4); print $4}')
-  if ! grep -qxF "$here" <<< "$there"; then
+  # One wrong address among them is enough, such as an AAAA record that still leads to the seller of the domain.
+  if grep -qvxF "$here" <<< "$there"; then
     echo "Careful: $domain leads to $(xargs <<< "$there"), and this server has $(xargs <<< "$here")."
-    echo 'That is fine if your provider translates addresses. Otherwise correct the A record, or the certificate cannot be made.'
+    echo 'That is fine if your provider translates addresses. Otherwise correct the A and AAAA records, or the certificate cannot be made.'
   fi
 }
 
 write_settings() {
-  local password
-  password=$(sed -n 's/^DB_PASSWORD=//p' .env 2>/dev/null || true)
+  local password list
+  # The web server wants a comma between them.
+  list=$(printf ', %s' "${others[@]}")
+  password=$(saved DB_PASSWORD)
   (umask 077 && cat > .env <<EOF
 COMPOSE_FILE=compose.yaml:compose.server.yaml
 DOMAIN=$domain
+OTHER_DOMAINS=${list#, }
 DB_PASSWORD=${password:-$(openssl rand -hex 24)}
 EOF
   )
@@ -120,8 +131,8 @@ EOF
 }
 
 wait_for_https() {
-  local tries
-  say 'Waiting for the certificate'
+  local domain=$1 tries
+  say "Waiting for the certificate of $domain"
   for tries in $(seq 40); do
     if curl -fsS -o /dev/null --max-time 5 "https://$domain" 2>/dev/null; then return; fi
     sleep 3
@@ -131,7 +142,7 @@ wait_for_https() {
 }
 
 install_packages
-check_domain
+for name in "${all[@]}"; do check_domain "$name"; done
 add_swap
 set_firewall
 write_settings
@@ -140,9 +151,10 @@ say 'Building and starting the game. The first time takes a few minutes.'
 { build_game && docker compose up -d --wait; } || fail 'The game did not start. The messages above say why.'
 save_every_night
 deploy/backup.sh
-wait_for_https
+wait_for_https "$domain"
 
 say "Race n Chase is running at https://$domain"
 if [ "$(in_database psql -U race -Atc 'SELECT count(*) FROM accounts WHERE admin')" = 0 ]; then
   docker compose exec -T game node server/admin.ts
 fi
+for name in "${others[@]}"; do wait_for_https "$name"; done
