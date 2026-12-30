@@ -544,7 +544,7 @@ function showRace(view: RaceView): void {
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
     el('div', { className: 'buttons' }, canRematch && rematchButton(), !view.clock && undoButton('Undo last move'), homeButton()),
-    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }));
+    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';
   const info = raceInfo(view, state, board.standings);
