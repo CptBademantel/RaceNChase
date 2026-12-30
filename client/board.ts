@@ -47,17 +47,22 @@ export function drawTrack(track: Track): SVGSVGElement {
   );
 }
 
-/** Phones get a board that fills the screen and zooms in on the car. style.css uses the same condition. */
+/** Phones get a board that fills the screen and starts zoomed in on the car. Bigger screens start with the whole track. style.css uses the same condition. */
 export const phone = matchMedia('(max-width: 820px), (pointer: coarse) and (max-height: 500px)');
 
 /** Pixels per square when zoomed in, so that neighbouring points are far enough apart for a finger. */
 const FINGER = 32;
-/** The closest zoom, and the widest one that is kept for the next turn. */
+/** The closest zoom, and the widest one that a phone keeps for the next turn. */
 const CLOSEST = 80;
 const WIDEST_KEPT = 20;
 /** Pixels a finger may slip before a tap becomes a drag. */
 const SLIP = 8;
 const ZOOM_TIME = 250;
+/** How much one pixel of the mouse wheel zooms. Pinching on a touchpad arrives as a wheel with much smaller steps. */
+const WHEEL = 0.0015;
+const TOUCHPAD_PINCH = 0.01;
+/** Pixels per line, for browsers that count the wheel in lines. */
+const WHEEL_LINE = 33;
 
 interface Box {
   readonly x: number;
@@ -69,7 +74,7 @@ interface Box {
 const contains = (outer: Box, inner: Box): boolean =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 
-/** Where the fingers on the board are: the point between them and how far they are apart. */
+/** Where the fingers or the mouse hold the board: the point between them and how far they are apart. */
 interface Grip extends Point {
   readonly spread: number;
 }
@@ -82,7 +87,7 @@ export interface BoardMoves {
   /** The destination that is planned for the mover's next turn, when it is not up yet. */
   readonly planned: Accel | null;
   readonly onPick: (accel: Accel) => void;
-  /** The car a phone zooms in on, or null for the whole track. */
+  /** The car to zoom in on, or null for the whole track. */
   readonly follow: number | null;
 }
 
@@ -91,7 +96,7 @@ export class Board {
   readonly element: SVGSVGElement;
   readonly #layer = svg('g');
   readonly #preview = svg('g', { class: 'preview' });
-  /** The whole track in small, with a dot per car. A tap on it zooms the board out and back in. */
+  /** The whole track in small, with a dot per car. Pressing it zooms the board out and back in. */
   readonly map: HTMLButtonElement;
   readonly #dots = svg('g');
   readonly #frame = svg('rect', { class: 'frame' });
@@ -99,13 +104,13 @@ export class Board {
   #view: Box;
   /** What has to stay in sight while zoomed in: the followed car and where it can go. */
   #focus: Box | null = null;
-  #zoomedOut = false;
+  #zoomedOut = !phone.matches;
   /** True once the player has moved the view by hand, until the car moves on. */
   #byHand = false;
-  /** Pixels per square, which the player can change by pinching. */
+  /** Pixels per square, which the player can change by pinching or with the mouse wheel. */
   #zoom = FINGER;
   #animation = 0;
-  /** The fingers on the board. */
+  /** The fingers on the board, or the mouse while its button is down. */
   readonly #fingers = new Map<number, Point>();
   #dragging = false;
   #hadTurn = false;
@@ -113,24 +118,36 @@ export class Board {
   constructor(track: Track) {
     this.element = drawTrack(track);
     this.element.append(this.#layer);
+    // Otherwise the board would change its height with every zoom.
+    this.element.style.aspectRatio = `${track.width} / ${track.height}`;
     this.#paper = this.#view = { x: 0, y: 0, width: track.width, height: track.height };
     const small = drawTrack(track);
     small.classList.add('thumb');
     small.append(this.#dots, this.#frame);
-    this.map = el('button', { type: 'button', className: 'map', ariaLabel: 'Show the whole track' }, small);
+    this.map = el('button', { type: 'button', className: 'map', ariaLabel: 'Show the whole track', title: 'Switch between your car and the whole track' }, small);
     this.map.onclick = () => {
       // After looking around, the first tap leads back to the car.
       this.#zoomedOut = !this.#byHand && !this.#zoomedOut;
       this.#look(true);
     };
     new ResizeObserver(() => this.#look(false)).observe(this.element);
-    this.element.addEventListener('pointerdown', (event) => this.#touch(event));
+    this.element.addEventListener('pointerdown', (event) => event.button === 0 && this.#touch(event));
+    this.element.addEventListener('wheel', (event) => this.#wheel(event), { passive: false });
     this.element.addEventListener('click', (event) => this.#dragging && event.stopPropagation(), true);
   }
 
-  /** Follows a finger on the board. One finger moves the paper and two also zoom. */
+  /** Zooms towards the mouse. */
+  #wheel(event: WheelEvent): void {
+    // With the whole track in sight there is nothing to zoom out of, so the page may scroll.
+    if (event.deltaY === 0 || (event.deltaY > 0 && this.#view === this.#paper)) return;
+    event.preventDefault();
+    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * WHEEL_LINE;
+    const at = { x: event.clientX, y: event.clientY };
+    this.#drag({ ...at, spread: 1 }, { ...at, spread: Math.exp(-pixels * (event.ctrlKey ? TOUCHPAD_PINCH : WHEEL)) });
+  }
+
+  /** Follows a finger or the mouse on the board. One moves the paper and two fingers also zoom. */
   #touch(down: PointerEvent): void {
-    if (!phone.matches) return;
     if (this.#fingers.size === 0) this.#dragging = false;
     this.#fingers.set(down.pointerId, { x: down.clientX, y: down.clientY });
     const listening = new AbortController();
@@ -159,13 +176,19 @@ export class Board {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1) };
   }
 
-  /** Moves and zooms the view so that the paper stays under the fingers. */
+  /** Moves and zooms the view so that the paper stays under the fingers or the mouse. */
   #drag(before: Grip, after: Grip): void {
     cancelAnimationFrame(this.#animation);
     const { left, top, width, height } = this.element.getBoundingClientRect();
     const fit = (box: Box): number => Math.min(width / box.width, height / box.height);
     const old = fit(this.#view);
     const zoom = Math.min(Math.max(old * (after.spread / before.spread), fit(this.#paper)), CLOSEST);
+    if (!phone.matches && zoom <= fit(this.#paper)) {
+      this.#byHand = false;
+      this.#zoomedOut = true;
+      this.#show(this.#paper);
+      return this.#mark(this.#paper);
+    }
     // The view can have other proportions than the board, which then shows some extra on two sides.
     const x = this.#view.x + (before.x - left - (width - this.#view.width * old) / 2) / old;
     const y = this.#view.y + (before.y - top - (height - this.#view.height * old) / 2) / old;
@@ -174,7 +197,7 @@ export class Board {
     const keep = (from: number, view: number, paper: number): number => Math.min(Math.max(from, -view / 2), paper - view / 2);
     this.#byHand = true;
     this.#zoomedOut = false;
-    this.#zoom = Math.max(zoom, WIDEST_KEPT);
+    this.#zoom = phone.matches ? Math.max(zoom, WIDEST_KEPT) : zoom;
     this.#show({
       x: keep(x - (after.x - left) / zoom, size.width, this.#paper.width),
       y: keep(y - (after.y - top) / zoom, size.height, this.#paper.height),
@@ -198,7 +221,7 @@ export class Board {
 
   /** Moves the visible part of the paper to where it should be now. */
   #look(smooth: boolean): void {
-    const zoomed = phone.matches && this.#focus !== null && !this.#zoomedOut;
+    const zoomed = this.#focus !== null && !this.#zoomedOut;
     this.#byHand = false;
     const from = this.#view;
     const to = zoomed ? this.#closeUp(this.#focus!) : this.#paper;
