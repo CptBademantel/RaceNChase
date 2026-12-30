@@ -52,6 +52,11 @@ export const phone = matchMedia('(max-width: 820px), (pointer: coarse) and (max-
 
 /** Pixels per square when zoomed in, so that neighbouring points are far enough apart for a finger. */
 const FINGER = 32;
+/** The closest zoom, and the widest one that is kept for the next turn. */
+const CLOSEST = 80;
+const WIDEST_KEPT = 20;
+/** Pixels a finger may slip before a tap becomes a drag. */
+const SLIP = 8;
 const ZOOM_TIME = 250;
 
 interface Box {
@@ -59,6 +64,14 @@ interface Box {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+const contains = (outer: Box, inner: Box): boolean =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+
+/** Where the fingers on the board are: the point between them and how far they are apart. */
+interface Grip extends Point {
+  readonly spread: number;
 }
 
 export interface BoardMoves {
@@ -87,7 +100,15 @@ export class Board {
   /** What has to stay in sight while zoomed in: the followed car and where it can go. */
   #focus: Box | null = null;
   #zoomedOut = false;
+  /** True once the player has moved the view by hand, until the car moves on. */
+  #byHand = false;
+  /** Pixels per square, which the player can change by pinching. */
+  #zoom = FINGER;
   #animation = 0;
+  /** The fingers on the board. */
+  readonly #fingers = new Map<number, Point>();
+  #dragging = false;
+  #hadTurn = false;
 
   constructor(track: Track) {
     this.element = drawTrack(track);
@@ -98,30 +119,97 @@ export class Board {
     small.append(this.#dots, this.#frame);
     this.map = el('button', { type: 'button', className: 'map', ariaLabel: 'Show the whole track' }, small);
     this.map.onclick = () => {
-      this.#zoomedOut = !this.#zoomedOut;
+      // After looking around, the first tap leads back to the car.
+      this.#zoomedOut = !this.#byHand && !this.#zoomedOut;
       this.#look(true);
     };
     new ResizeObserver(() => this.#look(false)).observe(this.element);
+    this.element.addEventListener('pointerdown', (event) => this.#touch(event));
+    this.element.addEventListener('click', (event) => this.#dragging && event.stopPropagation(), true);
+  }
+
+  /** Follows a finger on the board. One finger moves the paper and two also zoom. */
+  #touch(down: PointerEvent): void {
+    if (!phone.matches) return;
+    if (this.#fingers.size === 0) this.#dragging = false;
+    this.#fingers.set(down.pointerId, { x: down.clientX, y: down.clientY });
+    const listening = new AbortController();
+    const { signal } = listening;
+    // On the window, because a redraw can take away the element that the finger started on.
+    window.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== down.pointerId) return;
+      const slipped = Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > SLIP;
+      if (this.#fingers.size > 1 || slipped) this.#dragging = true;
+      if (!this.#dragging) return;
+      const before = this.#grip();
+      this.#fingers.set(down.pointerId, { x: event.clientX, y: event.clientY });
+      this.#drag(before, this.#grip());
+    }, { signal });
+    const lift = (event: PointerEvent): void => {
+      if (event.pointerId !== down.pointerId) return;
+      listening.abort();
+      this.#fingers.delete(down.pointerId);
+    };
+    window.addEventListener('pointerup', lift, { signal });
+    window.addEventListener('pointercancel', lift, { signal });
+  }
+
+  #grip(): Grip {
+    const [a, b = a] = [...this.#fingers.values()] as [Point, Point?];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1) };
+  }
+
+  /** Moves and zooms the view so that the paper stays under the fingers. */
+  #drag(before: Grip, after: Grip): void {
+    cancelAnimationFrame(this.#animation);
+    const { left, top, width, height } = this.element.getBoundingClientRect();
+    const fit = (box: Box): number => Math.min(width / box.width, height / box.height);
+    const old = fit(this.#view);
+    const zoom = Math.min(Math.max(old * (after.spread / before.spread), fit(this.#paper)), CLOSEST);
+    // The view can have other proportions than the board, which then shows some extra on two sides.
+    const x = this.#view.x + (before.x - left - (width - this.#view.width * old) / 2) / old;
+    const y = this.#view.y + (before.y - top - (height - this.#view.height * old) / 2) / old;
+    const size = { width: width / zoom, height: height / zoom };
+    // The middle of the board always shows a part of the paper.
+    const keep = (from: number, view: number, paper: number): number => Math.min(Math.max(from, -view / 2), paper - view / 2);
+    this.#byHand = true;
+    this.#zoomedOut = false;
+    this.#zoom = Math.max(zoom, WIDEST_KEPT);
+    this.#show({
+      x: keep(x - (after.x - left) / zoom, size.width, this.#paper.width),
+      y: keep(y - (after.y - top) / zoom, size.height, this.#paper.height),
+      ...size,
+    });
+    this.#mark(this.#view);
+  }
+
+  #show(view: Box): void {
+    this.#view = view;
+    this.element.setAttribute('viewBox', `${view.x} ${view.y} ${view.width} ${view.height}`);
+  }
+
+  /** Frames the visible part on the small map, unless that is everything. */
+  #mark(view: Box): void {
+    for (const [name, value] of Object.entries(view)) this.#frame.setAttribute(name, String(value));
+    this.#frame.setAttribute('visibility', view === this.#paper ? 'hidden' : 'visible');
+    this.map.disabled = this.#focus === null && !this.#byHand;
+    this.map.setAttribute('aria-pressed', String(view === this.#paper));
   }
 
   /** Moves the visible part of the paper to where it should be now. */
   #look(smooth: boolean): void {
     const zoomed = phone.matches && this.#focus !== null && !this.#zoomedOut;
-    this.map.disabled = this.#focus === null;
-    this.map.setAttribute('aria-pressed', String(!zoomed));
+    this.#byHand = false;
     const from = this.#view;
     const to = zoomed ? this.#closeUp(this.#focus!) : this.#paper;
     cancelAnimationFrame(this.#animation);
-    for (const [name, value] of Object.entries(to)) this.#frame.setAttribute(name, String(value));
-    this.#frame.setAttribute('visibility', zoomed ? 'visible' : 'hidden');
+    this.#mark(to);
     if (from === to) return;
     const start = performance.now();
     const step = (now: number): void => {
       const t = smooth ? Math.min(Math.max((now - start) / ZOOM_TIME, 0), 1) : 1;
       const at = (key: keyof Box): number => from[key] + (to[key] - from[key]) * t * (2 - t);
-      this.#view = t < 1 ? { x: at('x'), y: at('y'), width: at('width'), height: at('height') } : to;
-      const { x, y, width, height } = this.#view;
-      this.element.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
+      this.#show(t < 1 ? { x: at('x'), y: at('y'), width: at('width'), height: at('height') } : to);
       if (t < 1) this.#animation = requestAnimationFrame(step);
     };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) smooth = false;
@@ -129,11 +217,11 @@ export class Board {
     else step(start);
   }
 
-  /** The part of the paper around the focus that fills the board at finger size, or a little smaller at high speed. */
+  /** The part of the paper around the focus that fills the board, at the chosen zoom or wider at high speed. */
   #closeUp(focus: Box): Box {
     const { clientWidth, clientHeight } = this.element;
     if (!clientWidth || !clientHeight) return this.#paper;
-    const pixels = Math.min(FINGER, clientWidth / focus.width, clientHeight / focus.height);
+    const pixels = Math.min(this.#zoom, clientWidth / focus.width, clientHeight / focus.height);
     const width = clientWidth / pixels;
     const height = clientHeight / pixels;
     const place = (from: number, size: number, view: number, paper: number): number => {
@@ -151,6 +239,7 @@ export class Board {
   }
 
   render(state: RaceState, { colors, mover, planned, onPick, follow }: BoardMoves): void {
+    const before = this.#focus;
     const followed = follow === null ? null : state.cars[follow]!;
     if (followed) {
       const { pos, vel } = followed;
@@ -159,7 +248,12 @@ export class Board {
       this.#focus = { x, y, width: Math.max(pos.x, pos.x + vel.x + 1) + 0.8 - x, height: Math.max(pos.y, pos.y + vel.y + 1) + 0.8 - y };
     } else this.#focus = null;
     this.#dots.replaceChildren(...state.cars.map((car, i) => svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 1.3, class: 'car-body', style: penStyle(colors[i]!) })));
-    this.#look(true);
+    // While the others move the player can go on looking around, but a new turn never starts with the points out of sight.
+    const moved = JSON.stringify(this.#focus) !== JSON.stringify(before);
+    const myTurn = mover === state.current;
+    const hidden = myTurn && !this.#hadTurn && this.#focus !== null && !contains(this.#view, this.#focus);
+    this.#hadTurn = myTurn;
+    if (!this.#byHand || moved || hidden) this.#look(true);
     this.#preview.replaceChildren();
     this.#layer.replaceChildren(
       ...state.cars.map((car, i) => this.#trail(car.path, colors[i]!)),
