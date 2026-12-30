@@ -2,7 +2,7 @@ import { withZones, type Track } from '../../shared/rules/track.ts';
 import { send, state } from '../app.ts';
 import { drawTrack } from '../board.ts';
 import { el, sureButton } from '../dom.ts';
-import { openEditor } from '../editor-page.ts';
+import { openEditor } from '../navigation.ts';
 import { askForBestRuns } from './best-runs.ts';
 import { choice } from './choice.ts';
 

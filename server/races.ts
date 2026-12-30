@@ -128,13 +128,18 @@ export class Races {
     return race.status === 'racing' ? this.playOn(withoutPlayer(race, owner)) : race;
   }
 
+  /** Whether a car of a running race has not given up or finished. */
+  isStillIn(race: RaceRecord, seat: number): boolean {
+    return !race.seats[seat]!.out && stateOf(race).cars[seat]!.finishedPast === null;
+  }
+
   /** Takes a car out of the race. It rolls on by itself, and the race ends when one car is left or only AI cars are. */
   async giveUp(token: string, code: string, seat: number): Promise<RaceRecord> {
     const race = await this.#book.get(code);
     if (race.status !== 'racing') throw new UserError('This race is not running.');
     if (race.solo || race.tournament) throw new UserError(race.solo ? 'Nobody waits for you here, so you can just leave.' : 'Leave the tournament to give up.');
     if (race.seats[seat]?.owner !== token) throw new UserError('That is not your car.');
-    if (race.seats[seat].out || stateOf(race).cars[seat]!.finishedPast !== null) throw new UserError('Your car has no more turns in this race.');
+    if (!this.isStillIn(race, seat)) throw new UserError('Your car has no more turns in this race.');
     return this.playOn({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...withoutPremove(s), out: true } : s)) });
   }
 

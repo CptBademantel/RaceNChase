@@ -28,7 +28,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Check the shell scripts
-        run: shellcheck -x -P deploy setup.sh deploy/setup.sh deploy/update.sh deploy/backup.sh deploy/restore.sh deploy/allow-releases.sh
+        run: shellcheck -x -P deploy setup.sh deploy/setup.sh deploy/update.sh deploy/backup.sh deploy/restore.sh deploy/allow-releases.sh deploy/fetch-backup.sh
       - name: Check setup.ps1
         shell: pwsh
         run: |

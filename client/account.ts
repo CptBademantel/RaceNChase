@@ -235,8 +235,21 @@ export class AccountMenu {
       add,
       ...(this.#me?.admin ? [this.#admin()] : []),
       el('details', {}, el('summary', { textContent: 'Change PIN' }), change),
+      this.#deletion(),
       button('Log out', () => this.#send({ type: 'logout' })),
     ];
+  }
+
+  #deletion(): HTMLElement {
+    const pin = pinField('Current PIN', false);
+    const form = el('form', {}, el('p', { textContent: 'This deletes your name, PIN, friends, ratings and best runs for good, and you leave the races and tournaments that are still running. Tracks you drew stay, but nobody can change them any more.' }),
+      pin.row, el('button', { type: 'submit', className: 'sure', textContent: 'Delete my account' }));
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      this.#send({ type: 'deleteAccount', pin: pin.input.value });
+      form.reset();
+    };
+    return el('details', {}, el('summary', { textContent: 'Delete account' }), form);
   }
 
   #admin(): HTMLElement {
@@ -260,8 +273,10 @@ export class AccountMenu {
       ...players.map((p) => el('div', { className: 'person' },
         el('div', { className: p.online ? 'online' : '' }, el('strong', { textContent: p.name }), ' ',
           el('span', { className: 'hint', textContent: p.admin ? 'admin' : p.blocked ? 'blocked' : '' })),
-        !p.blocked && p.name !== this.#me?.name && sureButton('New PIN', 'Make link?', () => this.#send({ type: 'makePinLink', name: p.name })),
+        !p.blocked && !p.admin && sureButton('New PIN', 'Make link?', () => this.#send({ type: 'makePinLink', name: p.name })),
         p.blocked && button('Unblock', () => this.#send({ type: 'block', name: p.name, blocked: false }), 'quiet'),
+        p.admin && p.name !== this.#me?.name && sureButton('No longer admin', 'Really?', () => this.#send({ type: 'setAdmin', name: p.name, admin: false })),
+        !p.blocked && !p.admin && sureButton('Make admin', 'Really?', () => this.#send({ type: 'setAdmin', name: p.name, admin: true })),
         !p.blocked && !p.admin && sureButton('Block', 'Really block?', () => this.#send({ type: 'block', name: p.name, blocked: true })))));
   }
 

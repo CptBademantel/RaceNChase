@@ -79,6 +79,10 @@ export interface RaceRecord {
   readonly updatedAt: number;
 }
 
+/** Lobby invites without those for a deleted account and without its name. */
+export const withoutInvites = (invites: NonNullable<RaceRecord['invites']>, account: number, name: string): NonNullable<RaceRecord['invites']> =>
+  invites.filter((i) => i.account !== account).map((i) => (i.from === name ? { ...i, from: DELETED_NAME } : i));
+
 export const RACE_TABLES = [
   `CREATE TABLE IF NOT EXISTS races (
     code text PRIMARY KEY,
@@ -88,6 +92,10 @@ export const RACE_TABLES = [
   )`,
   'CREATE INDEX IF NOT EXISTS races_by_time ON races (updated_at)',
 ];
+
+/** Stands in for the owner of what somebody left behind who has deleted their account. No device or account can equal it. */
+export const DELETED = 'deleted';
+export const DELETED_NAME = 'Deleted player';
 
 /** Races driven with other rules would come out differently now, so nothing below finds them. A lobby has not been driven yet. */
 const SAME_RULES = `(status = 'lobby' OR coalesce((data->>'rules')::integer, 1) = ${RULES_VERSION})`;
@@ -143,6 +151,30 @@ export class RaceTable {
     for (const row of rows) {
       const race = row.data as RaceRecord;
       await this.save({ ...race, seats: race.seats.map((s) => (s.owner === from ? { ...s, owner: to } : s)) });
+    }
+  }
+
+  /** Every race this owner has a seat in. */
+  async of(owner: string): Promise<RaceRecord[]> {
+    const rows = await this.#query(`SELECT data FROM races WHERE data->'seats' @> $1 AND ${SAME_RULES}`, [JSON.stringify([{ owner }])]);
+    return rows.map((row) => row.data as RaceRecord);
+  }
+
+  /** Takes the names of a deleted account out of all races. The races stay for the others who were in them. */
+  async forget(owner: string, account: number, name: string): Promise<void> {
+    const ghost = (race: RaceRecord): boolean => race.ghost?.friend === true && race.ghost.name === name;
+    const rows = await this.#query(
+      "SELECT data FROM races WHERE data->'seats' @> $1 OR data->'ghost'->>'name' = $2 OR (status = 'lobby' AND data->'invites' IS NOT NULL)",
+      [JSON.stringify([{ owner }]), name],
+    );
+    for (const row of rows) {
+      const race = row.data as RaceRecord;
+      await this.save({
+        ...race,
+        seats: race.seats.map(({ account: own, ...s }) => (s.owner === owner ? { ...s, owner: DELETED, name: DELETED_NAME } : { ...s, ...(own !== undefined && { account: own }) })),
+        ...(ghost(race) && { ghost: { ...race.ghost!, name: DELETED_NAME } }),
+        ...(race.invites && { invites: withoutInvites(race.invites, account, name) }),
+      });
     }
   }
 

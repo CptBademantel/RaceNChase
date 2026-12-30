@@ -37,7 +37,8 @@ export type LoginRequest =
 /** What a browser can ask for once it is in. */
 export type AccountRequest =
   | { readonly type: 'logout' }
-  | { readonly type: 'changePin'; readonly old: string; readonly pin: string };
+  | { readonly type: 'changePin'; readonly old: string; readonly pin: string }
+  | { readonly type: 'deleteAccount'; readonly pin: string };
 
 /** Messages from the server. */
 export type AccountNews =
