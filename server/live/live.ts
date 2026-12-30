@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws';
 import type { ClientMessage, ClientMessageOf, ServerMessage } from '../../shared/protocol.ts';
 import type { Accounts } from '../accounts.ts';
 import type { AiDriver, InTurn } from '../ai-driver.ts';
+import type { Drawings } from '../drawings.ts';
 import { UserError } from '../errors.ts';
 import type { Races } from '../races.ts';
 import type { Store } from '../store.ts';
@@ -38,6 +39,8 @@ export interface Client {
 export interface LiveBase {
   readonly clients: ReadonlySet<Client>;
   readonly send: (client: Client, message: ServerMessage) => void;
+  /** Tells somebody what went wrong. Anything that is not their own mistake also goes to the log. */
+  readonly sendError: (client: Client, error: unknown) => void;
   readonly isConnected: (token: string) => boolean;
   /** Everything that reads or changes races waits here for its turn. */
   readonly inTurn: InTurn;
@@ -46,6 +49,7 @@ export interface LiveBase {
   readonly races: Races;
   readonly tournaments: Tournaments;
   readonly tracks: Tracks;
+  readonly drawings: Drawings;
   readonly accounts: Accounts;
   readonly store: Store;
 }
