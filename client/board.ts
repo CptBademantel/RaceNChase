@@ -77,8 +77,11 @@ interface Grip extends Point {
 export interface BoardMoves {
   /** The color of each car, by seat. */
   readonly colors: readonly CarColor[];
-  /** Called when the player picks a destination. Null while it is not this device's turn. */
-  readonly onPick: ((accel: Accel) => void) | null;
+  /** The car to show destinations for, or null while this device has nothing to pick. */
+  readonly mover: number | null;
+  /** The destination that is planned for the mover's next turn, when it is not up yet. */
+  readonly planned: Accel | null;
+  readonly onPick: (accel: Accel) => void;
   /** The car a phone zooms in on, or null for the whole track. */
   readonly follow: number | null;
 }
@@ -235,7 +238,7 @@ export class Board {
     };
   }
 
-  render(state: RaceState, { colors, onPick, follow }: BoardMoves): void {
+  render(state: RaceState, { colors, mover, planned, onPick, follow }: BoardMoves): void {
     const before = this.#focus;
     const followed = follow === null ? null : state.cars[follow]!;
     if (followed) {
@@ -247,8 +250,9 @@ export class Board {
     this.#dots.replaceChildren(...state.cars.map((car, i) => svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 1.3, class: 'car-body', style: penStyle(colors[i]!) })));
     // While the others move the player can go on looking around, but a new turn never starts with the points out of sight.
     const moved = JSON.stringify(this.#focus) !== JSON.stringify(before);
-    const hidden = onPick !== null && !this.#hadTurn && this.#focus !== null && !contains(this.#view, this.#focus);
-    this.#hadTurn = onPick !== null;
+    const myTurn = mover === state.current;
+    const hidden = myTurn && !this.#hadTurn && this.#focus !== null && !contains(this.#view, this.#focus);
+    this.#hadTurn = myTurn;
     if (!this.#byHand || moved || hidden) this.#look(true);
     this.#preview.replaceChildren();
     this.#layer.replaceChildren(
@@ -256,10 +260,14 @@ export class Board {
       this.#preview,
       ...state.cars.map((car, i) => this.#car(car.pos, i, colors[i]!, i === state.current && !isOver(state))),
     );
-    if (!onPick) return;
-    const car = state.cars[state.current]!;
-    const color = colors[state.current]!;
-    this.#layer.append(...moveOptions(state).map((option) => this.#option(option, car.pos, color, onPick)));
+    if (mover === null) return;
+    const { pos } = state.cars[mover]!;
+    const color = colors[mover]!;
+    const later = mover !== state.current;
+    const options = moveOptions(state, mover);
+    const plan = options.find((o) => planned && o.accel.x === planned.x && o.accel.y === planned.y);
+    if (plan) this.#layer.append(svg('line', { x1: pos.x, y1: pos.y, x2: plan.to.x, y2: plan.to.y, class: 'planned', style: penStyle(color) }));
+    this.#layer.append(...options.map((option) => this.#option(option, pos, color, onPick, later, option === plan)));
   }
 
   #trail(steps: RaceState['cars'][number]['path'], color: CarColor): SVGElement {
@@ -290,16 +298,19 @@ export class Board {
     return group;
   }
 
-  #option(option: MoveOption, from: Point, color: CarColor, onPick: (accel: Accel) => void): SVGElement {
+  #option(option: MoveOption, from: Point, color: CarColor, onPick: (accel: Accel) => void, later: boolean, chosen: boolean): SVGElement {
     const { to, kind, accel } = option;
-    const group = svg('g', { transform: `translate(${to.x} ${to.y})`, class: `option ${kind}`, style: penStyle(color), 'data-accel': `${accel.x},${accel.y}` });
+    const group = svg('g', { transform: `translate(${to.x} ${to.y})`, class: `option ${kind}${later ? ' later' : ''}${chosen ? ' chosen' : ''}`, style: penStyle(color), 'data-accel': `${accel.x},${accel.y}` });
     const title = svg('title');
-    title.textContent = { safe: 'Move here', crash: 'This hits a wall', blocked: 'Another car is in the way' }[kind];
+    title.textContent = chosen
+      ? 'Your planned move. Pick it again to cancel.'
+      : { safe: later ? 'Plan to move here' : 'Move here', crash: 'This hits a wall', blocked: later ? 'Another car is in the way right now' : 'Another car is in the way' }[kind];
     group.append(title, svg('rect', { x: -0.5, y: -0.5, width: 1, height: 1, class: 'target' }));
     if (kind === 'safe') group.append(svg('circle', { r: 0.3, class: 'dot' }));
     if (kind === 'crash') group.append(svg('path', { d: 'M-.24 -.24.24 .24M.24 -.24-.24 .24', class: 'cross' }));
     if (kind === 'blocked') group.append(svg('circle', { r: 0.62, class: 'bar' }));
-    if (kind === 'blocked') return group;
+    // By the time a planned move is made, the other car may be gone.
+    if (kind === 'blocked' && !later) return group;
 
     group.addEventListener('click', () => onPick(accel));
     group.addEventListener('pointerenter', () => {
@@ -309,7 +320,7 @@ export class Board {
         svg('line', { x1: from.x, y1: from.y, x2: to.x, y2: to.y, class: kind === 'crash' ? 'planned crashing' : 'planned' }),
       );
       // Where the car can go the turn after, which is what decides whether it can still brake in time.
-      if (kind === 'safe') {
+      if (kind !== 'crash') {
         this.#preview.append(
           svg('rect', { x: to.x + vel.x - 1.3, y: to.y + vel.y - 1.3, width: 2.6, height: 2.6, rx: 0.3, class: 'reach' }),
         );

@@ -93,13 +93,13 @@ export function startRace(config: RaceConfig): RaceState {
   };
 }
 
-/** The nine destinations of the car whose turn it is. */
-export function moveOptions(state: RaceState): MoveOption[] {
+/** The nine destinations of a car as things stand now. Without a player, of the car whose turn it is. */
+export function moveOptions(state: RaceState, player = state.current): MoveOption[] {
   if (isOver(state)) return [];
   const { track } = state.config;
-  const car = state.cars[state.current]!;
+  const car = state.cars[player]!;
   // A car that has finished has left the track and blocks nobody.
-  const others = state.cars.filter((c, i) => i !== state.current && c.finishedPast === null);
+  const others = state.cars.filter((c, i) => i !== player && c.finishedPast === null);
 
   const options = ACCELS.map((accel): MoveOption => {
     const to = { x: car.pos.x + car.vel.x + accel.x, y: car.pos.y + car.vel.y + accel.y };
@@ -111,6 +111,24 @@ export function moveOptions(state: RaceState): MoveOption[] {
 
   // Fully boxed in by other cars: the car runs into them, so the race cannot get stuck.
   return options.every((o) => o.kind === 'blocked') ? options.map((o) => ({ ...o, kind: 'crash' })) : options;
+}
+
+/** Whether a car that is not up now will get another turn, as far as anyone can tell. */
+export function movesLater(state: RaceState, player: number): boolean {
+  const car = state.cars[player]!;
+  if (isOver(state) || player === state.current || car.finishedPast !== null) return false;
+  const lastRound = state.cars.some((c) => c.finishedPast !== null);
+  return !lastRound || (player > state.current && car.missing === 0);
+}
+
+/** What the current car does when nobody steers: it keeps its speed, or gives way when another car blocks that. */
+export function rollOn(state: RaceState): Accel {
+  const { vel } = state.cars[state.current]!;
+  const speed = ({ accel }: MoveOption): number => speedOf({ x: vel.x + accel.x, y: vel.y + accel.y });
+  const free = moveOptions(state).filter((o) => o.kind !== 'blocked');
+  const straight = free.find((o) => o.accel.x === 0 && o.accel.y === 0);
+  const slowest = free.filter((o) => o.kind === 'safe').sort((a, b) => speed(a) - speed(b))[0];
+  return (straight ?? slowest ?? free[0]!).accel;
 }
 
 /** Plays one choice for the current car and moves on to the next player who can choose. */

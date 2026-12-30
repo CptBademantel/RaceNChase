@@ -28,9 +28,23 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
   };
   const isConnected = (token: string): boolean => [...clients].some((c) => c.token === token);
 
-  const sendRace = (race: RaceRecord): void => {
+  /** The timer that ends the current turn of each race against the clock. */
+  const timers = new Map<string, NodeJS.Timeout>();
+  /** Lets the clock tick or rest, whichever is right now, and sets the timer to match. */
+  const keepTime = (before: RaceRecord): RaceRecord => {
+    const race = races.runClock(before, [...clients].some((c) => c.code === before.code && before.seats.some((s) => s.owner === c.token)));
+    clearTimeout(timers.get(race.code));
+    timers.delete(race.code);
+    const left = races.timeLeft(race);
+    if (left !== null) timers.set(race.code, setTimeout(() => update(races.timeUp(race.code)), left));
+    return race;
+  };
+
+  /** Shows a race to every device that looks at it, or only to the one given. */
+  const sendRace = (before: RaceRecord, only?: string): void => {
+    const race = keepTime(before);
     for (const c of clients) {
-      if (c.token && c.code === race.code) send(c, { type: 'race', race: races.view(race, c.token, isConnected) });
+      if (c.token && c.code === race.code && (!only || c.token === only)) send(c, { type: 'race', race: races.view(race, c.token, isConnected) });
     }
   };
   const sendLists = (): void => {
@@ -53,6 +67,12 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
     }
   };
 
+  /** Call when a device has stopped looking at a race, since the clock rests once every player has. */
+  const lookedAway = (code: string | null): void => {
+    const race = code === null ? null : store.race(code);
+    if (race) sendRace(race);
+  };
+
   const handle = (client: Client, message: ClientMessage): void => {
     if (message.type === 'hello') {
       client.token = message.token;
@@ -65,25 +85,31 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
     if (!token) return;
 
     const show = (race: RaceRecord): void => {
+      const before = client.code;
       client.code = race.code;
       update(race);
+      if (before !== race.code) lookedAway(before);
     };
     const goHome = (): void => {
+      const before = client.code;
       client.code = null;
       send(client, { type: 'races', races: races.list(token) });
+      lookedAway(before);
     };
 
     switch (message.type) {
       case 'create':
-        return show(races.create(token, message.trackId, message.laps, message.names));
+        return show(races.create(token, message.trackId, message.laps, message.time, message.names));
       case 'join':
         return show(races.join(token, message.code, message.names));
       case 'open':
         try {
           return show(races.get(message.code));
         } catch (error) {
+          const before = client.code;
           client.code = null;
           send(client, { type: 'closed' });
+          lookedAway(before);
           throw error;
         }
       case 'close':
@@ -122,6 +148,12 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
         return show(races.start(token, code));
       case 'move':
         return show(races.move(token, code, message.turn, message.accel));
+      case 'premove': {
+        const { length } = races.get(code).moves;
+        const race = races.premove(token, code, message.step, message.accel);
+        // Others learn nothing about a plan, not even that there is one.
+        return race.moves.length === length ? sendRace(race, token) : show(race);
+      }
       case 'undo':
         return show(races.undo(token, code, message.turn));
       case 'rematch':
@@ -135,7 +167,9 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
     socket.on('pong', () => (client.alive = true));
     socket.on('error', () => socket.terminate());
     socket.on('close', () => {
-      if (clients.delete(client) && client.token) refreshPresence(client.token);
+      if (!clients.delete(client) || !client.token) return;
+      refreshPresence(client.token);
+      lookedAway(client.code);
     });
     socket.on('message', (data) => {
       const message = parseMessage(String(data));
@@ -168,6 +202,7 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
   return {
     close: async () => {
       clearInterval(heartbeat);
+      for (const timer of timers.values()) clearTimeout(timer);
       const open = [...clients];
       clients.clear();
       for (const client of open) client.socket.terminate();
