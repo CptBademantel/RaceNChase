@@ -2,6 +2,7 @@ import { isOnSegment, leavesTrackAt, samePoint, type Point } from './geometry.ts
 import { speedOf, steer, type Accel } from './steering.ts';
 import { lineCrossing, pastLine, type Track } from './track.ts';
 
+/** For a race with others. Racing against a saved run takes only one. */
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
 export const MAX_LAPS = 5;
@@ -10,6 +11,8 @@ export interface RaceConfig {
   readonly track: Track;
   readonly laps: number;
   readonly players: number;
+  /** The starting point of the first car, counted from 0. Only somebody who drives alone can have another one than 0. */
+  readonly firstStart?: number;
 }
 
 export { ACCELS, speedOf, type Accel } from './steering.ts';
@@ -63,17 +66,23 @@ export interface RaceState {
 
 export const crashPenalty = (speed: number): number => Math.ceil(speed / 2);
 
+/** Where a move into a wall ends. A car that crashes into others stays where it is. */
+export function hitPoint(track: Track, from: Point, to: Point): Point {
+  const at = leavesTrackAt(from, to, track.outer, track.inner) ?? 0;
+  return { x: from.x + (to.x - from.x) * at, y: from.y + (to.y - from.y) * at };
+}
+
 export const isOver = (state: RaceState): boolean => state.winners.length > 0;
 
 export function startRace(config: RaceConfig): RaceState {
-  const { players, laps, track } = config;
-  if (!Number.isInteger(players) || players < MIN_PLAYERS || players > Math.min(MAX_PLAYERS, track.starts.length)) {
+  const { players, laps, track, firstStart = 0 } = config;
+  if (!Number.isInteger(players) || players < 1 || players > Math.min(MAX_PLAYERS, track.starts.length - firstStart)) {
     throw new Error(`Unsupported number of players: ${players}`);
   }
   if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new Error(`Unsupported number of laps: ${laps}`);
   return {
     config,
-    cars: track.starts.slice(0, players).map((pos) => ({
+    cars: track.starts.slice(firstStart, firstStart + players).map((pos) => ({
       pos,
       vel: { x: 0, y: 0 },
       laps: 0,
@@ -143,14 +152,12 @@ export function playMove(state: RaceState, accel: Accel): RaceState {
   if (option.kind === 'crash') {
     const speed = speedOf(vel);
     const missing = crashPenalty(speed);
-    const at = leavesTrackAt(car.pos, to, track.outer, track.inner) ?? 0;
-    const hit = { x: car.pos.x + vel.x * at, y: car.pos.y + vel.y * at };
     cars[player] = {
       ...car,
       vel: { x: 0, y: 0 },
       turns: car.turns + 1,
       missing,
-      path: [...car.path, { kind: 'crash', from: car.pos, to, hit }],
+      path: [...car.path, { kind: 'crash', from: car.pos, to, hit: hitPoint(track, car.pos, to) }],
     };
     events.push({ type: 'crash', player, speed, missing });
   } else {

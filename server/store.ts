@@ -1,6 +1,7 @@
 import type { AiLevel, CarColor, RaceStatus, Ratings, WatchMode } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import { NEW_RATING, RATED_MODES, type RatedMode, type Rating } from '../shared/rules/rating.ts';
+import type { Run, RunResult } from '../shared/rules/run.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
 import type { Track } from '../shared/rules/track.ts';
 import type { Database, Query, Row } from './database.ts';
@@ -56,7 +57,22 @@ export interface RaceRecord {
   readonly invites?: readonly { readonly account: number; readonly from: string; readonly declined?: boolean }[];
   /** Missing in races saved before this could be chosen, which everyone may watch. */
   readonly watch?: WatchMode;
+  /** Set when one car drives alone. Such a race has no lobby. */
+  readonly solo?: boolean;
+  /** A copy of the run that is raced against. Without a friend it is the player's own. */
+  readonly ghost?: { readonly name: string; readonly friend: boolean; readonly run: Run };
+  /** The new best runs of a finished race. */
+  readonly bests?: readonly { readonly seat: number; readonly turns: number; readonly before: number | null }[];
   readonly updatedAt: number;
+}
+
+/** The best run of one owner on one course, which is a track with its zones and a number of laps. */
+export interface RunRecord extends RunResult {
+  /** Like the owner of a seat. */
+  readonly owner: string;
+  /** Who drove it. People without an account can share a device. */
+  readonly name: string;
+  readonly run: Run;
 }
 
 export interface TrackRecord {
@@ -115,6 +131,15 @@ const TABLES = [
     account integer NOT NULL REFERENCES accounts ON DELETE CASCADE,
     friend integer NOT NULL REFERENCES accounts ON DELETE CASCADE,
     PRIMARY KEY (account, friend)
+  )`,
+  `CREATE TABLE IF NOT EXISTS runs (
+    owner text NOT NULL,
+    course text NOT NULL,
+    name text NOT NULL,
+    turns integer NOT NULL,
+    past integer NOT NULL,
+    data jsonb NOT NULL,
+    PRIMARY KEY (owner, course)
   )`,
   // Remembers which older ways of saving have been carried over.
   'CREATE TABLE IF NOT EXISTS imports (source text PRIMARY KEY)',
@@ -192,8 +217,9 @@ export class Store {
     return row ? (row.data as RaceRecord) : null;
   }
 
+  /** Leaves out finished races of one car, which would push everything else off the list. */
   async recentRaces(limit: number): Promise<RaceRecord[]> {
-    return (await this.#query('SELECT data FROM races ORDER BY updated_at DESC LIMIT $1', [limit])).map((row) => row.data as RaceRecord);
+    return (await this.#query("SELECT data FROM races WHERE status <> 'over' OR data->'solo' IS NULL ORDER BY updated_at DESC LIMIT $1", [limit])).map((row) => row.data as RaceRecord);
   }
 
   async deleteRace(code: string): Promise<void> {
@@ -203,6 +229,11 @@ export class Store {
   /** Clears lobbies that never started. */
   async deleteLobbiesBefore(time: number): Promise<void> {
     await this.#query("DELETE FROM races WHERE status = 'lobby' AND updated_at < $1", [time]);
+  }
+
+  /** Clears races of one car that nobody went on with. The best runs are saved on their own. */
+  async deleteSoloRacesBefore(time: number): Promise<void> {
+    await this.#query("DELETE FROM races WHERE data->'solo' IS NOT NULL AND updated_at < $1", [time]);
   }
 
   /** Lobbies that an account has been asked into, the latest first. */
@@ -222,6 +253,24 @@ export class Store {
 
   async moveTracks(from: string, to: string): Promise<void> {
     await this.#query('UPDATE tracks SET owner = $2 WHERE owner = $1', [from, to]);
+  }
+
+  async runs(owners: readonly string[], course: string): Promise<RunRecord[]> {
+    const rows = await this.#query('SELECT * FROM runs WHERE course = $1 AND owner = ANY($2)', [course, [...owners]]);
+    return rows.map((row) => ({ owner: String(row.owner), name: String(row.name), turns: Number(row.turns), past: Number(row.past), run: row.data as Run }));
+  }
+
+  /** Replaces the owner's run on this course. */
+  async saveRun({ owner, name, turns, past, run }: RunRecord, course: string): Promise<void> {
+    await this.#query(
+      'INSERT INTO runs (owner, course, name, turns, past, data) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (owner, course) DO UPDATE SET name = excluded.name, turns = excluded.turns, past = excluded.past, data = excluded.data',
+      [owner, course, name, turns, past, JSON.stringify(run)],
+    );
+  }
+
+  /** Hands the best runs of a device to a new account, under its name. */
+  async moveRuns(from: string, to: string, name: string): Promise<void> {
+    await this.#query('UPDATE runs SET owner = $2, name = $3 WHERE owner = $1', [from, to, name]);
   }
 
   async addAccount(name: string, nameKey: string, pin: string): Promise<AccountRecord> {

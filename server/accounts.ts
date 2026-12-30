@@ -103,6 +103,7 @@ export class Accounts {
       await inside.logIn(deviceKey(device), account.id);
       await inside.moveSeats(device, ownerKey(account.id));
       await inside.moveTracks(device, ownerKey(account.id));
+      await inside.moveRuns(device, ownerKey(account.id), account.name);
       return account;
     });
   }

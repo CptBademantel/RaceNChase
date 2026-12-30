@@ -1,6 +1,7 @@
 import type { Accel } from './rules/race.ts';
 import type { TrackDraft } from './rules/draft.ts';
 import type { RatedMode, Rating } from './rules/rating.ts';
+import type { Run } from './rules/run.ts';
 import type { TimeMode } from './rules/time.ts';
 import type { Track, ZoneKind } from './rules/track.ts';
 
@@ -53,6 +54,18 @@ export interface ClockView {
   readonly expired: readonly number[];
 }
 
+/** A saved run that somebody can race against. */
+export interface BestRunView {
+  /** Who drove it. */
+  readonly name: string;
+  /** Whether it belongs to this device or its account. The others are those of friends. */
+  readonly yours: boolean;
+  readonly turns: number;
+}
+
+/** Whose best run to race against. A friend goes by the name of the account. */
+export type Rival = 'nobody' | 'own' | { readonly friend: string };
+
 export interface RaceView {
   readonly code: string;
   readonly status: RaceStatus;
@@ -68,6 +81,14 @@ export interface RaceView {
   /** Why a race that was meant to be rated is not, as a full sentence. */
   readonly unratedReason: string | null;
   readonly seats: readonly SeatView[];
+  /** Whether this is one car on its own, with or without a ghost. */
+  readonly solo: boolean;
+  /** The starting point of the first car, as in the rules. */
+  readonly firstStart: number;
+  /** The saved run that is raced against. It is only shown and never in the way. */
+  readonly ghost: { readonly name: string; readonly run: Run } | null;
+  /** Cars that finished with a new best run, with the turns of the old one or null when it is the first. */
+  readonly bests: readonly { readonly seat: number; readonly turns: number; readonly before: number | null }[];
   /** Every choice so far. The browser rebuilds the race from it with the shared rules. */
   readonly moves: readonly Accel[];
   /** Whether this device may start the race and call a rematch. */
@@ -135,6 +156,10 @@ export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
   /** `zones` are the kinds to race with. The others are left off the track. */
   | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly rated?: boolean; readonly names: readonly string[] }
+  /** Asks for the best runs that this device can race against. */
+  | { readonly type: 'bestRuns'; readonly trackId: string; readonly laps: number; readonly zones: readonly ZoneKind[] }
+  /** Starts a race of one car, right away. */
+  | { readonly type: 'solo'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly name: string; readonly against: Rival }
   | { readonly type: 'open'; readonly code: string }
   | { readonly type: 'close' }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
@@ -178,6 +203,8 @@ export type ServerMessage =
   | { readonly type: 'tracks'; readonly tracks: readonly TrackView[] }
   | { readonly type: 'trackSaved'; readonly id: string }
   | { readonly type: 'races'; readonly races: readonly RaceSummary[] }
+  /** Answers a question for best runs, which it repeats. */
+  | { readonly type: 'bestRuns'; readonly trackId: string; readonly laps: number; readonly zones: readonly ZoneKind[]; readonly runs: readonly BestRunView[] }
   | { readonly type: 'race'; readonly race: RaceView }
   /** Somebody started or stopped watching. Nothing else about the race changed. */
   | { readonly type: 'watchers'; readonly code: string; readonly watchers: number }

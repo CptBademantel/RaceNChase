@@ -5,24 +5,37 @@ import {
   type Accel, type RaceConfig, type RaceState,
 } from '../shared/rules/race.ts';
 import { rateRace, type RatedMode, type Rating } from '../shared/rules/rating.ts';
+import { samePoint } from '../shared/rules/geometry.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import { TIME_LIMITS, type TimeLimit, type TimeMode } from '../shared/rules/time.ts';
 import { withZones, type ZoneKind } from '../shared/rules/track.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
-import type { Clock, RaceRecord, Seat, Store } from './store.ts';
+import { bestRun, saveBestRuns } from './runs.ts';
+import type { Clock, RaceRecord, RunRecord, Seat, Store } from './store.ts';
 import type { Tracks } from './tracks.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const LISTED_RACES = 30;
 const LOBBY_LIFETIME = 24 * 60 * 60 * 1000;
+const SOLO_LIFETIME = 7 * LOBBY_LIFETIME;
 
 /** After this many rounds in which every person ran out of time, the clock waits for someone to come back. */
 const IDLE_ROUNDS = 3;
 
 const roomFor = (race: RaceRecord): number => Math.min(MAX_PLAYERS, race.track.starts.length) - race.seats.length;
 
-const configOf = (race: RaceRecord): RaceConfig => ({ track: race.track, laps: race.laps, players: race.seats.length });
+/** Whoever races a ghost starts from the same point, since that can be worth a turn. */
+function firstStartOf({ ghost, track }: RaceRecord): number {
+  return ghost ? Math.max(track.starts.findIndex((p) => samePoint(p, ghost.run.start)), 0) : 0;
+}
+
+const configOf = (race: RaceRecord): RaceConfig => ({
+  track: race.track,
+  laps: race.laps,
+  players: race.seats.length,
+  firstStart: firstStartOf(race),
+});
 
 const stateOf = (race: RaceRecord): RaceState => replay(configOf(race), race.moves);
 
@@ -87,6 +100,8 @@ function ratingObstacle(race: RaceRecord): string | null {
   return seat.ai ? 'Not rated, because there is an AI car in it.' : `Not rated, because ${seat.name} plays as a guest.`;
 }
 
+const ghostOf = (run: RunRecord | null, driver: string): Pick<RaceRecord, 'ghost'> => (run ? { ghost: { name: run.name, friend: run.owner !== driver, run: run.run } } : {});
+
 const colorOf = (seats: readonly Seat[], i: number): CarColor => seats[i]!.color ?? CAR_COLORS[i]!;
 
 /** Adds seats and gives each the first color that is still free. */
@@ -128,6 +143,18 @@ export class Races {
     const race: RaceRecord = { code: await this.#freeCode(), status: 'lobby', track, laps, time, rated: rated && time !== 'none' && accountOf(token) !== null, seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
     return this.#save({ ...race, seats: seated([], seats) });
+  }
+
+  /** Starts a race of one car right away, against the best run of `rival` or against nobody. */
+  async solo(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], name: string, rival: string | null): Promise<RaceRecord> {
+    const track = withZones(await this.#tracks.get(trackId), zones);
+    if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
+    const run = rival === null ? null : await bestRun(this.#store, rival, track, laps);
+    if (rival !== null && !run) throw new UserError('There is no best run to race against yet.');
+    await this.#store.deleteSoloRacesBefore(Date.now() - SOLO_LIFETIME);
+    const seats = seated([], await this.#toSeats([name], token));
+    const race: RaceRecord = { code: await this.#freeCode(), status: 'racing', track, laps, time, solo: true, ...ghostOf(run, token), seats, moves: [], updatedAt: 0 };
+    return this.#save({ ...race, ...freshClock(race) });
   }
 
   async join(token: string, code: string, names: readonly string[]): Promise<RaceRecord> {
@@ -335,23 +362,29 @@ export class Races {
     this.#ticking.delete(race.code);
     const seats = race.seats.map((s, i) => (i === player ? withoutPremove(s) : s));
     const moved: RaceRecord = { ...race, seats, moves: [...race.moves, accel], ...(clock && { clock }), status: isOver(next) ? 'over' : 'racing' };
-    if (isOver(next) && race.rated) return this.#saveRated(moved, next);
+    if (isOver(next)) return this.#finish(moved, next);
     return (await this.#playPremove(moved, next)) ?? this.#save(moved);
   }
 
-  /** Saves a finished race together with the new ratings. The clock rules out undo, so this happens once per race. */
-  async #saveRated(race: RaceRecord, state: RaceState): Promise<RaceRecord> {
+  /** Saves a finished race together with everything that follows from it. */
+  #finish(race: RaceRecord, state: RaceState): Promise<RaceRecord> {
+    return this.#store.together(async (inside) => {
+      const bests = await saveBestRuns(inside, race, state);
+      const saved: RaceRecord = { ...race, bests, ...(race.rated && { results: await this.#rate(inside, race, state) }), updatedAt: Date.now() };
+      await inside.saveRace(saved);
+      return saved;
+    });
+  }
+
+  /** Changes the ratings after a race. The clock rules out undo, so this happens once per race. */
+  async #rate(store: Store, race: RaceRecord, state: RaceState): Promise<NonNullable<RaceRecord['results']>> {
     const mode = race.time as RatedMode;
     const accounts = race.seats.map((s) => s.account!);
     const standings = new Standings(race.track).of(state);
-    const before = (await this.#store.ratings(accounts)).map((r) => r[mode]);
+    const before = (await store.ratings(accounts)).map((r) => r[mode]);
     const after = rateRace(before.map((rating, i) => ({ rating, place: standings.find((s) => s.player === i)!.place })));
-    const saved = { ...race, results: after.map((rating, i) => ({ rating, change: rating.value - before[i]!.value })), updatedAt: Date.now() };
-    await this.#store.together(async (inside) => {
-      for (const [i, rating] of after.entries()) await inside.saveRating(accounts[i]!, mode, rating);
-      await inside.saveRace(saved);
-    });
-    return saved;
+    for (const [i, rating] of after.entries()) await store.saveRating(accounts[i]!, mode, rating);
+    return after.map((rating, i) => ({ rating, change: rating.value - before[i]!.value }));
   }
 
   /** Makes the planned move of the car that is up now, if it has one. A plan that another car got in the way of is dropped. */
@@ -365,7 +398,8 @@ export class Races {
   }
 
   async undo(token: string, code: string, turn: number): Promise<RaceRecord> {
-    const race = await this.get(code);
+    // A best run stays saved when its last move is taken back. Nothing is left to chance, so the same moves always lead there again.
+    const { bests: _, ...race } = await this.get(code);
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
     if (race.clock) throw new UserError('Moves cannot be taken back in a race against the clock.');
     const last = race.status === 'lobby' ? null : lastHumanMove(race);
@@ -380,8 +414,10 @@ export class Races {
     if (race.status !== 'over') throw new UserError('Finish this race first.');
     const { winners } = stateOf(race);
     const seats = race.seats.map((s, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
-    const { results: _, ...rest } = race;
-    return this.#save({ ...rest, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
+    const { results: _, bests: __, ...rest } = race;
+    // Alone it goes on against the best run so far, unless it was a friend's.
+    const ghost = race.solo && !race.ghost?.friend ? ghostOf(await bestRun(this.#store, token, race.track, race.laps), token) : {};
+    return this.#save({ ...rest, ...ghost, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
   }
 
   async view(race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0): Promise<RaceView> {
@@ -415,6 +451,10 @@ export class Races {
         rating: race.results?.[i]?.rating ?? ratingNow(s.account),
         ratingChange: race.results?.[i]?.change ?? null,
       })),
+      solo: race.solo === true,
+      firstStart: firstStartOf(race),
+      ghost: race.ghost ? { name: race.ghost.name, run: race.ghost.run } : null,
+      bests: race.bests ?? [],
       moves: race.moves,
       youHost: hostOf(race) === token,
       canUndo: !race.clock && race.status !== 'lobby' && lastHumanMove(race)?.owner === token,
