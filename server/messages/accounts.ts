@@ -4,8 +4,10 @@ import { isZoneKinds, type ParsersOf } from './form.ts';
 /** The browser knows which themes there are. Here it only has to look like the name of one. */
 const isTheme = (v: unknown): v is string => typeof v === 'string' && /^[a-z]{1,20}$/.test(v);
 
+const isSecret = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v);
+
 export const accountsParsers: ParsersOf<LoginRequest | AccountRequest> = {
-  hello: (m) => typeof m.token === 'string' && /^[0-9a-f]{32}$/.test(m.token) ? { type: 'hello', token: m.token } : null,
+  hello: (m) => isSecret(m.token) && (m.session === undefined || isSecret(m.session)) ? { type: 'hello', token: m.token, ...(m.session === undefined ? {} : { session: m.session }) } : null,
   register: (m) =>
     typeof m.name === 'string' && typeof m.pin === 'string' && (m.link === undefined || typeof m.link === 'string')
       ? { type: 'register', name: m.name, pin: m.pin, ...(m.link === undefined ? {} : { link: m.link }) }

@@ -1,5 +1,5 @@
 import type { LoginRequest, MeView } from '../../shared/protocol.ts';
-import { accountOf, ownerKey } from '../accounts.ts';
+import { accountOf, newSession, ownerKey } from '../accounts.ts';
 import { UserError } from '../errors.ts';
 import { playsIn } from '../races/seats.ts';
 import { mayWatch } from '../races/watching.ts';
@@ -11,7 +11,8 @@ const REFRESH_PAUSE = 50;
 
 /** Knows who each browser belongs to, and shows them their account. */
 export interface AccountScreens {
-  readonly hello: (client: Client, device: string) => Promise<void>;
+  readonly hello: (client: Client, device: string, session: string | null) => Promise<void>;
+  readonly startSession: (device: string, session: string) => void;
   readonly identify: () => Promise<void>;
   readonly refreshMe: () => void;
   readonly stopRefreshing: () => Promise<void>;
@@ -90,10 +91,10 @@ export function accountScreens(live: Live): AccountScreens {
     return refreshing;
   };
 
-  /** Who a browser is: its account, or else the device itself, or null when this server wants a login first. */
-  const ownerOf = async (device: string): Promise<string | null> => {
-    const account = await accounts.of(device);
-    return account ? ownerKey(account.id) : accounts.inviteOnly ? null : device;
+  /** Who a browser is: its account, or else a guest, or null when this server wants a login first. */
+  const ownerOf = async (device: string, session: string | null): Promise<string | null> => {
+    const account = session === null ? null : await accounts.of(session);
+    return account ? ownerKey(account.id) : accounts.inviteOnly ? null : live.guests.ownerOf(device);
   };
 
   /** Shows a browser the start of everything, or only that it has to log in. */
@@ -110,11 +111,22 @@ export function accountScreens(live: Live): AccountScreens {
   };
 
   /** The first message of every browser: says who it is. */
-  const hello = async (client: Client, device: string): Promise<void> => {
-    const token = await ownerOf(device);
+  const hello = async (client: Client, device: string, session: string | null): Promise<void> => {
     client.device = device;
+    // Logins from before there were sessions hang on the device.
+    client.session = session !== null && (await accounts.of(session)) ? session : (await accounts.of(device)) ? device : null;
+    const token = await ownerOf(device, client.session);
     await greet(client, token);
     return token ? live.refreshPresence(token) : undefined;
+  };
+
+  /** Gives every open page of a browser the secret of its new login. Call `identify` next. */
+  const startSession = (device: string, session: string): void => {
+    for (const c of clients) {
+      if (c.device !== device) continue;
+      c.session = session;
+      live.send(c, { type: 'session', token: session });
+    }
   };
 
   /** Call after a login or logout: finds out anew who each open page belongs to and shows it what is theirs. */
@@ -123,7 +135,7 @@ export function accountScreens(live: Live): AccountScreens {
     for (const c of clients) {
       if (!c.device) continue;
       const before = { token: c.token, code: c.code, tournament: c.tournament };
-      const token = await ownerOf(c.device);
+      const token = await ownerOf(c.device, c.session);
       if (token === before.token) continue;
       if (before.token) changed.add(before.token);
       if (token) changed.add(token);
@@ -147,7 +159,7 @@ export function accountScreens(live: Live): AccountScreens {
     refreshMe();
   };
 
-  return { hello, identify, refreshMe, stopRefreshing };
+  return { hello, startSession, identify, refreshMe, stopRefreshing };
 }
 
 /** All that a browser can do without a login on a server that wants one. Everything else belongs in the other lists. */
@@ -158,26 +170,32 @@ export function loginMessages(live: Live): Handlers<Exclude<LoginRequest['type']
   return {
     register: async (m, by) => {
       requireGuest(by);
-      await live.accounts.register(by.device, m.name, m.pin, m.link ?? null, by.client.address);
+      const session = newSession();
+      await live.accounts.register(by.device, m.name, m.pin, m.link ?? null, by.client.address, session);
+      live.startSession(by.device, session);
       return live.identify();
     },
     login: async (m, by) => {
       requireGuest(by);
       const { code, tournament, address } = by.client;
-      await live.accounts.logIn(by.device, m.name, m.pin, code, tournament, address);
+      const session = newSession();
+      await live.accounts.logIn(by.device, m.name, m.pin, code, tournament, address, session);
+      live.startSession(by.device, session);
       return live.identify();
     },
     usePinLink: async (m, by) => {
       requireGuest(by);
-      await live.accounts.usePinLink(by.device, m.link, m.pin, by.client.address);
+      const session = newSession();
+      await live.accounts.usePinLink(by.device, m.link, m.pin, by.client.address, session);
+      live.startSession(by.device, session);
       return live.identify();
     },
   };
 }
 
 export const accountMessages = (live: Live): Handlers<'logout' | 'changePin' | 'saveSettings'> => ({
-  logout: async (_, { device }) => {
-    await live.accounts.logOut(device);
+  logout: async (_, { client }) => {
+    if (client.session !== null) await live.accounts.logOut(client.session);
     return live.identify();
   },
   saveSettings: async (m, by) => {
@@ -187,7 +205,9 @@ export const accountMessages = (live: Live): Handlers<'logout' | 'changePin' | '
     live.refreshMe();
   },
   changePin: async (m, by) => {
-    await live.accounts.changePin(by.device, requireAccount(by), m.old, m.pin);
+    const session = newSession();
+    await live.accounts.changePin(by.device, requireAccount(by), m.old, m.pin, session);
+    live.startSession(by.device, session);
     live.send(by.client, { type: 'pinChanged' });
     return live.identify();
   },

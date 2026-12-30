@@ -3,13 +3,14 @@ import { WebSocket } from 'ws';
 import { Accounts, ownerKey } from '../server/accounts.ts';
 import { parseMessage } from '../server/messages.ts';
 import { startApp } from '../server/app.ts';
+import { guestKey } from '../server/guests.ts';
 import { Races } from '../server/races.ts';
 import { Store } from '../server/store.ts';
 import { Tracks } from '../server/tracks.ts';
 import type { ClientMessage, MeView, RaceView, ServerMessage } from '../shared/protocol.ts';
 import { ZONE_KINDS } from '../shared/rules/track.ts';
 import { firstLoop } from '../shared/tracks/index.ts';
-import { TestDatabase } from './database.ts';
+import { TestDatabase, wholeDatabase } from './database.ts';
 import { solve } from './solver.ts';
 
 const database = new TestDatabase();
@@ -280,7 +281,9 @@ describe('over the network', () => {
     other.send({ type: 'login', name: 'Ana', pin: PIN });
     await other.me((me) => expect(me?.name).toBe('Ana'));
     await other.race((r) => expect(r?.youHost).toBe(true));
-    expect((await store.races.recent(9)).filter((r) => r.seats[0]!.owner === device(2))).toHaveLength(1);
+    expect((await store.races.recent(9)).filter((r) => r.seats[0]!.owner === guestKey(device(2)))).toHaveLength(1);
+    const saved = await wholeDatabase(database);
+    for (const secret of [device(1), device(2), PIN]) expect(saved).not.toContain(secret);
   });
   it('brings the theme and the choice of zones along to other devices', async () => {
     const [pc, phone, ben] = [await connect(1), await connect(2), await connect(3)];

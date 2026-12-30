@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { startApp } from '../server/app.ts';
 import { ownerKey, Accounts } from '../server/accounts.ts';
+import { guestKey } from '../server/guests.ts';
 import { parseMessage } from '../server/messages.ts';
 import { Races } from '../server/races.ts';
 import { Store, type TournamentRecord } from '../server/store.ts';
@@ -195,7 +196,7 @@ describe('the server side', () => {
   it('rates races between accounts, but not for players who never came', async () => {
     const accounts = new Accounts(store);
     const ana = ownerKey((await accounts.register('a'.repeat(32), 'Ana', '483920')).id);
-    const code = (await tournaments.create('b'.repeat(32), { ...options, player: 'guest' })).code;
+    const code = (await tournaments.create(guestKey('b'.repeat(32)), { ...options, player: 'guest' })).code;
     await tournaments.join(ana, code, ['ignored']);
     // The guest signs up in the lobby and keeps the place.
     const ben = ownerKey((await accounts.register('b'.repeat(32), 'Ben', '483920')).id);

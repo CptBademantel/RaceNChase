@@ -23,3 +23,10 @@ export class TestDatabase implements Database {
     return async (text, values = []) => (await target.query<Row>(text, [...values])).rows;
   }
 }
+
+/** Everything that is saved, as one text to search in. */
+export async function wholeDatabase(database: TestDatabase): Promise<string> {
+  const tables = await database.query("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public'");
+  const rows = await Promise.all(tables.map(({ name }) => database.query(`SELECT * FROM "${String(name)}"`)));
+  return JSON.stringify(rows);
+}

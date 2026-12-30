@@ -6,10 +6,12 @@ import { addressOf } from './address.ts';
 import { AiDriver, type InTurn } from './ai-driver.ts';
 import { Drawings } from './drawings.ts';
 import { UserError } from './errors.ts';
+import type { Guests } from './guests.ts';
 import { accountScreens } from './live/accounts.ts';
 import { adminScreens } from './live/admin.ts';
 import { chatScreens } from './live/chat.ts';
 import { friendScreens } from './live/friends.ts';
+import { guestScreens } from './live/guests.ts';
 import { leavingScreens } from './live/leaving.ts';
 import { MessageLimits } from './live/limits.ts';
 import { listScreens } from './live/lists.ts';
@@ -39,6 +41,7 @@ function connectParts(base: LiveBase): Live {
     ...adminScreens(live),
     ...chatScreens(live),
     ...friendScreens(live),
+    ...guestScreens(live),
     ...leavingScreens(live),
     ...listScreens(live),
     ...presence(live),
@@ -53,8 +56,8 @@ function connectParts(base: LiveBase): Live {
 
 /** Keeps every open browser in step with the races on the server. */
 export function serveLive(
-  http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, store: Store,
-  { aiPause, comeBackTime, behindProxy, development }: { aiPause: number; comeBackTime: number; behindProxy: boolean; development: boolean },
+  http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, guests: Guests, store: Store,
+  { guestIdsAfter, aiPause, comeBackTime, behindProxy, development }: { guestIdsAfter: number; aiPause: number; comeBackTime: number; behindProxy: boolean; development: boolean },
 ): { close: () => Promise<void> } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const clients = new Set<Client>();
@@ -82,12 +85,12 @@ export function serveLive(
   };
   const ai: AiDriver = new AiDriver(races, aiPause, (race) => live.update(race), inTurn);
   const drawings = new Drawings();
-  const live: Live = connectParts({ clients, send, sendError, isConnected, inTurn, report, ai, races, tournaments, tracks, drawings, accounts, store, comeBackTime });
+  const live: Live = connectParts({ clients, send, sendError, isConnected, inTurn, report, ai, races, tournaments, tracks, drawings, accounts, guests, guestIdsAfter, store, comeBackTime });
   const handle = messageHandler(live);
   const limits = new MessageLimits();
 
   wss.on('connection', (socket: WebSocket, address: string | null) => {
-    const client: Client = { socket, address, device: null, token: null, code: null, tournament: null, alive: true, toldMe: 'null' };
+    const client: Client = { socket, address, device: null, session: null, token: null, code: null, tournament: null, alive: true, toldMe: 'null' };
     clients.add(client);
     socket.on('pong', () => (client.alive = true));
     socket.on('error', () => socket.terminate());
@@ -139,6 +142,7 @@ export function serveLive(
     close: async () => {
       clearInterval(heartbeat);
       live.stopChecking();
+      live.stopCarryingOver();
       limits.close();
       const open = [...clients];
       clients.clear();

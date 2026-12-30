@@ -14,10 +14,10 @@ export interface SessionScreens {
 export function sessionScreens(live: Live): SessionScreens {
   /** Checks all open browsers with a login at once, or only the one given. */
   const areStillLoggedIn = async (which: readonly Client[]): Promise<boolean> => {
-    const loggedIn = which.flatMap((c) => (c.device !== null && accountOf(c.token) !== null ? [{ device: c.device, account: accountOf(c.token) }] : []));
+    const loggedIn = which.flatMap((c) => (c.session !== null && accountOf(c.token) !== null ? [{ session: c.session, account: accountOf(c.token) }] : []));
     if (loggedIn.length === 0) return true;
-    const now = await live.accounts.ofAll(loggedIn.map((c) => c.device));
-    if (loggedIn.every((c) => now.get(c.device) === c.account)) return true;
+    const now = await live.accounts.ofAll(loggedIn.map((c) => c.session));
+    if (loggedIn.every((c) => now.get(c.session) === c.account)) return true;
     await live.identify();
     return false;
   };

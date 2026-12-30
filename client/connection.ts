@@ -1,8 +1,9 @@
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 
 const TOKEN_KEY = 'race-n-chase-device';
+const SESSION_KEY = 'race-n-chase-session';
 
-/** A secret that tells the server which seats belong to this browser. */
+/** A secret that tells the server which seats belong to this browser while nobody is logged in. */
 function deviceToken(): string {
   const saved = localStorage.getItem(TOKEN_KEY);
   if (saved && /^[0-9a-f]{32}$/.test(saved)) return saved;
@@ -40,10 +41,16 @@ export class Connection {
     this.#socket = socket;
     socket.onopen = () => {
       this.#retry = 0;
-      this.send({ type: 'hello', token: deviceToken() });
+      const session = localStorage.getItem(SESSION_KEY);
+      this.send({ type: 'hello', token: deviceToken(), ...(session && { session }) });
       this.#onStatus(true);
     };
-    socket.onmessage = (event) => this.#onMessage(JSON.parse(event.data));
+    socket.onmessage = (event) => {
+      const message: ServerMessage = JSON.parse(event.data);
+      // The login of this browser from now on.
+      if (message.type === 'session') localStorage.setItem(SESSION_KEY, message.token);
+      else this.#onMessage(message);
+    };
     socket.onclose = () => {
       this.#onStatus(false);
       setTimeout(() => this.#connect(), Math.min(500 * 2 ** this.#retry++, 5000));

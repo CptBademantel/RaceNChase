@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'nod
 import { promisify } from 'node:util';
 import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH } from '../shared/protocol.ts';
 import { UserError } from './errors.ts';
+import { guestKey, type Guests } from './guests.ts';
 import { DELETED, type AccountRecord, type Failures, type InviteRecord, type Store } from './store.ts';
 
 const MINUTE = 60_000;
@@ -27,7 +28,7 @@ const MAX_INVITES = 100;
 const PINS_TO_AVOID = ['112233', '123321', '159753', '147258'];
 
 
-/** Seats and tracks of an account belong to this owner. It can never equal the token of a device, which is hexadecimal. */
+/** Seats and tracks of an account belong to this owner. It can never equal the key of a guest. */
 export const ownerKey = (account: number): string => `account:${account}`;
 
 export function accountOf(owner: string | null): number | null {
@@ -39,7 +40,7 @@ export function accountOf(owner: string | null): number | null {
 const nameKey = (name: string): string => cleanName(name).toLowerCase();
 const cleanName = (name: string): string => name.normalize('NFKC').trim().replace(/\s+/g, ' ');
 
-/** The database knows devices and links only by this, so a copy of it does not let anyone in. */
+/** The database knows devices, sessions and links only by this, so a copy of it does not let anyone in. */
 const secretKey = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 const slowHash = promisify<string, Buffer, number, Buffer>(scrypt);
@@ -119,41 +120,52 @@ function remember<T>(map: Map<string, T>, key: string, value: T): void {
 export interface AccountOptions {
   /** Whether a new account needs an invite. */
   readonly inviteOnly?: boolean;
+  /** Who owns what guests did. Without it, only databases without data from older versions work. */
+  readonly guests?: Guests;
 }
 
-/** Names, PINs and friendships. Like races, only one call may run at a time, which also counts wrong PINs correctly. */
+/** The secret of a new login. Every login gets one of its own, so nothing that was known before can be used for it. */
+export const newSession = (): string => randomBytes(16).toString('hex');
+
+/**
+ * Names, PINs and friendships. `device` is the secret that a browser makes for itself, and says who a guest is.
+ * `session` is the secret from `newSession` that a login hangs on. Like races, only one call may run at a time, which also counts
+ * wrong PINs correctly.
+ */
 export class Accounts {
   readonly #store: Store;
   /** Checking a PIN is slow on purpose, so this also keeps a flood of guesses from holding up the races. */
   readonly #pinChecks = new Limit(30, MINUTE);
   readonly #signUps = new Limit(20, 10 * MINUTE);
   readonly inviteOnly: boolean;
+  readonly #guestOwner: (device: string) => string;
   /** Wrong PINs for names without an account, which are treated the same so nobody learns which names exist. */
   readonly #unknownNames = new Map<string, Failures>();
   /** When each address sent something wrong. */
   readonly #wrongFrom = new Map<string, readonly number[]>();
 
-  constructor(store: Store, { inviteOnly = false }: AccountOptions = {}) {
+  constructor(store: Store, { inviteOnly = false, guests }: AccountOptions = {}) {
+    this.#guestOwner = (device) => guests?.ownerOf(device) ?? guestKey(device);
     this.#store = store;
     this.inviteOnly = inviteOnly;
   }
 
-  /** The account a device is logged in to. */
-  async of(device: string): Promise<AccountRecord | null> {
-    return this.#store.accounts.ofDevice(secretKey(device));
+  /** The account that a session is logged in to. */
+  async of(session: string): Promise<AccountRecord | null> {
+    return this.#store.accounts.ofDevice(secretKey(session));
   }
 
-  /** The accounts that these devices are logged in to, by device. Leaves out those without one. */
-  async ofAll(devices: readonly string[]): Promise<Map<string, number>> {
-    const found = await this.#store.logins.of(devices.map(secretKey));
-    return new Map(devices.flatMap((device) => {
-      const account = found.get(secretKey(device));
-      return account === undefined ? [] : [[device, account]];
+  /** The accounts that these sessions are logged in to, by session. Leaves out those without one. */
+  async ofAll(sessions: readonly string[]): Promise<Map<string, number>> {
+    const found = await this.#store.logins.of(sessions.map(secretKey));
+    return new Map(sessions.flatMap((session) => {
+      const account = found.get(secretKey(session));
+      return account === undefined ? [] : [[session, account]];
     }));
   }
 
   /** Creates an account and logs the device in. `link` is the secret of an invite. */
-  async register(device: string, rawName: string, pin: string, link: string | null = null, address: string | null = null): Promise<AccountRecord> {
+  async register(device: string, rawName: string, pin: string, link: string | null = null, address: string | null = null, session = device): Promise<AccountRecord> {
     // Comes first, so that without an invite nobody learns which names are taken.
     const invite = link === null && !this.inviteOnly ? null : await this.#openLink(link, address);
     if (invite && invite.account !== null) throw new UserError('This link is for a new PIN, not for a new account.');
@@ -169,17 +181,18 @@ export class Accounts {
     return this.#store.together(async (inside) => {
       if (invite && !(await inside.invites.take(invite.id, Date.now()))) throw new UserError(DEAD_LINK);
       const account = await inside.accounts.add(name, nameKey(name), hash, invite?.admin);
-      await inside.logins.add(secretKey(device), account.id);
-      await inside.races.moveSeats(device, ownerKey(account.id));
-      await inside.tournaments.moveEntrants(device, ownerKey(account.id));
-      await inside.tracks.move(device, ownerKey(account.id));
-      await inside.runs.move(device, ownerKey(account.id), account.name);
+      await inside.logins.add(secretKey(session), account.id, secretKey(device));
+      const guest = this.#guestOwner(device);
+      await inside.races.moveSeats(guest, ownerKey(account.id));
+      await inside.tournaments.moveEntrants(guest, ownerKey(account.id));
+      await inside.tracks.move(guest, ownerKey(account.id));
+      await inside.runs.move(guest, ownerKey(account.id), account.name);
       return account;
     });
   }
 
   /** `code` is the race on the screen and `tournament` the tournament there, if any. Logging in must not cost anyone the car they are driving there. */
-  async logIn(device: string, name: string, pin: string, code: string | null, tournament: string | null = null, address: string | null = null): Promise<AccountRecord> {
+  async logIn(device: string, name: string, pin: string, code: string | null, tournament: string | null = null, address: string | null = null, session = device): Promise<AccountRecord> {
     this.#checkAddress(address);
     const account = await this.#store.accounts.byName(nameKey(name));
     await this.#checkPin(account ?? nameKey(name).slice(0, 100), pin, device, address);
@@ -187,9 +200,9 @@ export class Accounts {
     return this.#store.together(async (inside) => {
       const now = await this.#unchanged(inside, account);
       if (now.blocked) throw new UserError(BLOCKED);
-      if (tournament !== null) await inside.tournaments.moveEntrants(device, ownerKey(account.id), tournament);
-      else if (code !== null) await inside.races.moveSeats(device, ownerKey(account.id), code);
-      await inside.logins.add(secretKey(device), account.id);
+      if (tournament !== null) await inside.tournaments.moveEntrants(this.#guestOwner(device), ownerKey(account.id), tournament);
+      else if (code !== null) await inside.races.moveSeats(this.#guestOwner(device), ownerKey(account.id), code);
+      await inside.logins.add(secretKey(session), account.id, secretKey(device));
       return now;
     });
   }
@@ -201,12 +214,12 @@ export class Accounts {
     return now;
   }
 
-  async logOut(device: string): Promise<void> {
-    await this.#store.logins.delete(secretKey(device));
+  async logOut(session: string): Promise<void> {
+    await this.#store.logins.delete(secretKey(session));
   }
 
   /** Also logs out every other device, in case somebody else knew the old PIN. */
-  async changePin(device: string, id: number, old: string, pin: string): Promise<void> {
+  async changePin(device: string, id: number, old: string, pin: string, session = device): Promise<void> {
     requireGoodPin(pin);
     const account = (await this.#store.accounts.find(id))!;
     await this.#checkPin(account, old, device, null);
@@ -214,7 +227,7 @@ export class Accounts {
     await this.#store.together(async (inside) => {
       await this.#unchanged(inside, account);
       await this.#setPin(inside, id, hash);
-      await inside.logins.add(secretKey(device), id);
+      await inside.logins.add(secretKey(session), id, secretKey(device));
     });
   }
 
@@ -226,7 +239,7 @@ export class Accounts {
   }
 
   /** Sets a new PIN with a link from an admin. Works even while wrong PINs keep the account locked. */
-  async usePinLink(device: string, link: string, pin: string, address: string | null = null): Promise<void> {
+  async usePinLink(device: string, link: string, pin: string, address: string | null = null, session = device): Promise<void> {
     const invite = await this.#openLink(link, address);
     if (invite.account === null) throw new UserError('This link is for a new account.');
     const id = invite.account;
@@ -239,7 +252,7 @@ export class Accounts {
       // The account may have become one of an admin after the link was made.
       if (account.admin) throw new UserError(NO_ADMIN_LINKS);
       await this.#setPin(inside, id, hash);
-      await inside.logins.add(secretKey(device), id);
+      await inside.logins.add(secretKey(session), id, secretKey(device));
     });
   }
 

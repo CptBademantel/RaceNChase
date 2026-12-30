@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream';
 import { COME_BACK_MINUTES } from '../shared/rules/leaving.ts';
 import { Accounts } from './accounts.ts';
 import type { Database } from './database.ts';
+import { Guests } from './guests.ts';
 import { importSqlite } from './import-sqlite.ts';
 import { serveLive } from './live.ts';
 import { Races } from './races.ts';
@@ -58,6 +59,8 @@ export interface AppOptions {
   readonly aiPause?: number;
   /** How long a player who has left a race can take to come back, in milliseconds. */
   readonly comeBackTime?: number;
+  /** How long this version has to run before it changes what older versions saved for guests, in milliseconds. A failed update goes back long before. */
+  readonly guestIdsAfter?: number;
   /** Whether nobody gets in without an account, and nobody gets an account without an invite. */
   readonly inviteOnly?: boolean;
   /** Whether every connection comes through a proxy of our own, which says where it really comes from. */
@@ -67,11 +70,14 @@ export interface AppOptions {
 export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
   const store = await Store.open(options.database);
   if (options.dataDir) await importSqlite(store, options.dataDir);
+  // After the import, which can bring along records of older versions.
+  const guests = await Guests.open(store);
   const tracks = await Tracks.open(store);
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));
-  const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store, { inviteOnly: options.inviteOnly === true }), store, {
+  const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store, { inviteOnly: options.inviteOnly === true, guests }), guests, store, {
+    guestIdsAfter: options.guestIdsAfter ?? 10 * 60_000,
     aiPause: options.aiPause ?? 600,
     comeBackTime: options.comeBackTime ?? COME_BACK_MINUTES * 60_000,
     behindProxy: options.behindProxy === true,

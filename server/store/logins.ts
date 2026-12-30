@@ -16,7 +16,7 @@ export const LOGIN_TABLES = [
   )`,
 ];
 
-/** Which devices are logged in to which account. */
+/** Which sessions belong to which account. Logins from version 2.3 and before hang on the secret of the device instead of a session. */
 export class LoginTable {
   readonly #query: Query;
 
@@ -24,8 +24,9 @@ export class LoginTable {
     this.#query = query;
   }
 
-  async add(device: string, account: number): Promise<void> {
-    await this.#query('INSERT INTO logins (device, account) VALUES ($1, $2) ON CONFLICT (device) DO UPDATE SET account = excluded.account', [device, account]);
+  /** `session` is what the login hangs on, and `device` only counts wrong PINs. */
+  async add(session: string, account: number, device: string): Promise<void> {
+    await this.#query('INSERT INTO logins (device, account) VALUES ($1, $2) ON CONFLICT (device) DO UPDATE SET account = excluded.account', [session, account]);
     await this.#query('INSERT INTO known_devices (device, account) VALUES ($1, $2) ON CONFLICT (device, account) DO UPDATE SET failures = 0, locked_until = 0', [device, account]);
   }
 

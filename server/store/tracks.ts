@@ -3,7 +3,7 @@ import type { Query, Row } from '../database.ts';
 
 export interface TrackRecord {
   readonly track: Track;
-  /** The token of the device or the key of the account that drew it, or null for a track that comes with the game. */
+  /** The key of the guest or account that drew it, or null for a track that comes with the game. */
   readonly owner: string | null;
 }
 

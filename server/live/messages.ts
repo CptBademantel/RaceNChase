@@ -40,7 +40,7 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
   };
 
   return async (client, message) => {
-    if (message.type === 'hello') return live.hello(client, message.token);
+    if (message.type === 'hello') return live.hello(client, message.token, message.session ?? null);
     const { device } = client;
     if (!device) return;
     // What was meant for an account must not be done as somebody else.
