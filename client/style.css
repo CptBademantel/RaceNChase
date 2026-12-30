@@ -40,6 +40,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .home header h1 { font-size: 2.5rem; }
 .lobby { max-width: 1200px; grid-template-columns: minmax(300px, 380px) 1fr; }
 .lobby .panel button { justify-self: start; }
+.remove { margin-left: auto; padding-block: 0; }
 .lobby form { display: grid; gap: 0.75rem; }
 
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }

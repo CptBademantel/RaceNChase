@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
-import { MAX_NAME_LENGTH, type RaceSummary, type RaceView } from '../shared/protocol.ts';
+import { MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView } from '../shared/protocol.ts';
 import {
-  isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, playMove, replay, type Accel, type RaceState,
+  isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, playMove, replay, startRace, type Accel, type RaceConfig, type RaceState,
 } from '../shared/rules/race.ts';
 import { builtInTracks } from '../shared/tracks/index.ts';
 import type { RaceRecord, Seat, Store } from './store.ts';
@@ -15,16 +15,34 @@ const LOBBY_LIFETIME = 24 * 60 * 60 * 1000;
 
 const roomFor = (race: RaceRecord): number => Math.min(MAX_PLAYERS, race.track.starts.length) - race.seats.length;
 
-const stateOf = (race: RaceRecord): RaceState =>
-  replay({ track: race.track, laps: race.laps, players: race.seats.length }, race.moves);
+const configOf = (race: RaceRecord): RaceConfig => ({ track: race.track, laps: race.laps, players: race.seats.length });
 
-/** Which player made each move. Players miss turns, so it cannot be read off the position in the list. */
-function lastMover(race: RaceRecord): number | null {
-  if (race.moves.length === 0) return null;
-  return stateOf({ ...race, moves: race.moves.slice(0, -1) }).current;
+const stateOf = (race: RaceRecord): RaceState => replay(configOf(race), race.moves);
+
+/**
+ * The last move made by a person: who made it, and its place in the list.
+ * Players miss turns, so the race has to be replayed to know whose move is whose.
+ */
+function lastHumanMove(race: RaceRecord): { owner: string; index: number } | null {
+  let state = startRace(configOf(race));
+  let last: { owner: string; index: number } | null = null;
+  race.moves.forEach((accel, index) => {
+    const owner = race.seats[state.current]!.owner;
+    if (owner !== null) last = { owner, index };
+    state = playMove(state, accel);
+  });
+  return last;
 }
 
-const hostOf = (race: RaceRecord): string | undefined => race.seats[0]?.owner;
+/** The host is the first person in the race. */
+const hostOf = (race: RaceRecord): string | null => race.seats.find((s) => s.owner !== null)?.owner ?? null;
+
+/** What the AI needs to know to make its move. */
+export interface AiTurn {
+  readonly config: RaceConfig;
+  readonly moves: readonly Accel[];
+  readonly level: AiLevel;
+}
 
 function toSeats(names: readonly string[], owner: string): Seat[] {
   if (names.length === 0) throw new UserError('Add at least one player.');
@@ -78,9 +96,28 @@ export class Races {
     const race = this.get(code);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     const seats = race.seats.filter((s) => s.owner !== token);
-    if (seats.length > 0) return this.#save({ ...race, seats });
+    if (seats.some((s) => s.owner !== null)) return this.#save({ ...race, seats });
     this.#store.deleteRace(race.code);
     return null;
+  }
+
+  addAi(token: string, code: string, level: AiLevel): RaceRecord {
+    const race = this.get(code);
+    this.#requireHost(race, token);
+    if (race.status !== 'lobby') throw new UserError('The race has already started.');
+    if (roomFor(race) === 0) throw new UserError('That race is full.');
+    const base = `${level[0]!.toUpperCase()}${level.slice(1)} AI`;
+    let name = base;
+    for (let n = 2; race.seats.some((s) => s.name === name); n++) name = `${base} ${n}`;
+    return this.#save({ ...race, seats: [...race.seats, { name, owner: null, ai: level }] });
+  }
+
+  removeAi(token: string, code: string, seat: number): RaceRecord {
+    const race = this.get(code);
+    this.#requireHost(race, token);
+    if (race.status !== 'lobby') throw new UserError('The race has already started.');
+    if (!race.seats[seat]?.ai) throw new UserError('That AI car is already gone.');
+    return this.#save({ ...race, seats: race.seats.filter((_, i) => i !== seat) });
   }
 
   start(token: string, code: string): RaceRecord {
@@ -92,11 +129,26 @@ export class Races {
   }
 
   move(token: string, code: string, turn: number, accel: Accel): RaceRecord {
+    return this.#play(code, turn, accel, token);
+  }
+
+  /** The AI's turn to move, or null when it is not. */
+  aiTurn(race: RaceRecord): AiTurn | null {
+    if (race.status !== 'racing') return null;
+    const level = race.seats[stateOf(race).current]?.ai;
+    return level ? { config: configOf(race), moves: race.moves, level } : null;
+  }
+
+  playAi(code: string, turn: number, accel: Accel): RaceRecord {
+    return this.#play(code, turn, accel, null);
+  }
+
+  #play(code: string, turn: number, accel: Accel, owner: string | null): RaceRecord {
     const race = this.get(code);
     if (race.status !== 'racing') throw new UserError('This race is not running.');
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
     const state = stateOf(race);
-    if (race.seats[state.current]?.owner !== token) throw new UserError('It is not your turn.');
+    if (race.seats[state.current]?.owner !== owner) throw new UserError('It is not your turn.');
     const option = moveOptions(state).find((o) => o.accel.x === accel.x && o.accel.y === accel.y);
     if (!option) throw new UserError('That is not one of your nine moves.');
     if (option.kind === 'blocked') throw new UserError('Another car is in the way.');
@@ -107,8 +159,9 @@ export class Races {
   undo(token: string, code: string, turn: number): RaceRecord {
     const race = this.get(code);
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
-    if (!this.#canUndo(race, token)) throw new UserError('Only the player who moved last can take that move back.');
-    return this.#save({ ...race, moves: race.moves.slice(0, -1), status: 'racing' });
+    const last = race.status === 'lobby' ? null : lastHumanMove(race);
+    if (last?.owner !== token) throw new UserError('Only the player who moved last can take that move back.');
+    return this.#save({ ...race, moves: race.moves.slice(0, last.index), status: 'racing' });
   }
 
   rematch(token: string, code: string): RaceRecord {
@@ -124,10 +177,10 @@ export class Races {
       status: race.status,
       track: race.track,
       laps: race.laps,
-      seats: race.seats.map((s) => ({ name: s.name, yours: s.owner === token, connected: isConnected(s.owner) })),
+      seats: race.seats.map((s) => ({ name: s.name, yours: s.owner === token, connected: s.owner === null || isConnected(s.owner), ai: s.ai ?? null })),
       moves: race.moves,
       youHost: hostOf(race) === token,
-      canUndo: this.#canUndo(race, token),
+      canUndo: race.status !== 'lobby' && lastHumanMove(race)?.owner === token,
     };
   }
 
@@ -144,11 +197,6 @@ export class Races {
         yours: race.seats.some((s) => s.owner === token),
       }))
       .filter((r) => r.yours || r.status !== 'over');
-  }
-
-  #canUndo(race: RaceRecord, token: string): boolean {
-    const mover = race.status === 'lobby' ? null : lastMover(race);
-    return mover !== null && race.seats[mover]?.owner === token;
   }
 
   #requireHost(race: RaceRecord, token: string): void {

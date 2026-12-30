@@ -44,6 +44,8 @@ export interface AppOptions {
   readonly dataDir?: string;
   /** Folder with the built page. Leave it out to serve the page through Vite for development. */
   readonly pageDir?: string;
+  /** How long an AI car waits before it moves, in milliseconds. */
+  readonly aiPause?: number;
 }
 
 export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
@@ -51,7 +53,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   const races = new Races(store);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));
-  const live = serveLive(http, races, store);
+  const live = serveLive(http, races, store, options.aiPause ?? 600);
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {
@@ -70,7 +72,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   return {
     port: (http.address() as AddressInfo).port,
     close: async () => {
-      live.close();
+      await live.close();
       await closePage();
       http.closeAllConnections();
       await new Promise((done) => http.close(done));

@@ -1,14 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { RaceStatus } from '../shared/protocol.ts';
+import type { AiLevel, RaceStatus } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import type { Track } from '../shared/rules/track.ts';
 
 export interface Seat {
   readonly name: string;
-  /** The secret token of the device that plays this seat. Never sent to other devices. */
-  readonly owner: string;
+  /** The secret token of the device that plays this seat, or null for an AI car. Never sent to other devices. */
+  readonly owner: string | null;
+  readonly ai?: AiLevel;
 }
 
 export interface RaceRecord {

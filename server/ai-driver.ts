@@ -1,0 +1,81 @@
+import { setTimeout as wait } from 'node:timers/promises';
+import { Worker } from 'node:worker_threads';
+import type { Accel } from '../shared/rules/race.ts';
+import type { AiAnswer, AiTask } from './ai-worker.ts';
+import type { AiTurn, Races } from './races.ts';
+import type { RaceRecord } from './store.ts';
+
+/** Plays the AI cars: whenever one of them is up, works out its move and makes it. */
+export class AiDriver {
+  readonly #races: Races;
+  /** The pause before an AI move, in milliseconds, so people can follow what happens. */
+  readonly #pause: number;
+  readonly #onMove: (race: RaceRecord) => void;
+  /** The position being thought about in each race. */
+  readonly #thinking = new Map<string, string>();
+  readonly #answers = new Map<number, { resolve: (accel: Accel) => void; reject: (error: Error) => void }>();
+  #worker: Worker | null = null;
+  #nextId = 0;
+  #closed = false;
+
+  constructor(races: Races, pause: number, onMove: (race: RaceRecord) => void) {
+    this.#races = races;
+    this.#pause = pause;
+    this.#onMove = onMove;
+  }
+
+  /** Call after every change to a race. Does nothing unless an AI car is up. */
+  wake(race: RaceRecord): void {
+    const turn = this.#races.aiTurn(race);
+    const position = turn && JSON.stringify(turn.moves);
+    if (!turn || !position) return void this.#thinking.delete(race.code);
+    if (this.#thinking.get(race.code) === position) return;
+    this.#thinking.set(race.code, position);
+    void this.#play(race.code, turn, position);
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    await this.#worker?.terminate();
+  }
+
+  async #play(code: string, turn: AiTurn, position: string): Promise<void> {
+    try {
+      const [accel] = await Promise.all([this.#ask(turn), wait(this.#pause)]);
+      // An undo or a rematch in the meantime makes this answer worthless.
+      if (this.#closed || this.#thinking.get(code) !== position) return;
+      this.#thinking.delete(code);
+      this.#onMove(this.#races.playAi(code, turn.moves.length, accel));
+    } catch (error) {
+      if (this.#closed) return;
+      // Opening the race again gives the AI another try.
+      if (this.#thinking.get(code) === position) this.#thinking.delete(code);
+      console.error(`The AI could not move in race ${code}:`, error);
+    }
+  }
+
+  #ask(turn: AiTurn): Promise<Accel> {
+    const worker = (this.#worker ??= this.#startWorker());
+    const id = this.#nextId++;
+    return new Promise((resolve, reject) => {
+      this.#answers.set(id, { resolve, reject });
+      worker.postMessage({ id, ...turn } satisfies AiTask);
+    });
+  }
+
+  #startWorker(): Worker {
+    const worker = new Worker(new URL('./ai-worker.ts', import.meta.url));
+    worker.on('message', ({ id, accel }: AiAnswer) => {
+      this.#answers.get(id)?.resolve(accel);
+      this.#answers.delete(id);
+    });
+    const stop = (error: Error): void => {
+      if (this.#worker === worker) this.#worker = null;
+      for (const { reject } of this.#answers.values()) reject(error);
+      this.#answers.clear();
+    };
+    worker.on('error', stop);
+    worker.on('exit', () => stop(new Error('The AI thread stopped')));
+    return worker;
+  }
+}

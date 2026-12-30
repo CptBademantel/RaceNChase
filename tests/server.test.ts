@@ -53,7 +53,7 @@ class Device {
 let folder: string;
 let app: Awaited<ReturnType<typeof startApp>>;
 const start = async () => {
-  app = await startApp({ port: 0, host: '127.0.0.1', dataDir: join(folder, 'data'), pageDir: join(folder, 'page') });
+  app = await startApp({ port: 0, host: '127.0.0.1', dataDir: join(folder, 'data'), pageDir: join(folder, 'page'), aiPause: 0 });
 };
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'race-n-chase-'));
@@ -174,6 +174,75 @@ describe('lobbies', () => {
       ana.send({ ...create, ...bad });
       expect((await ana.next('error')).message).toBeTruthy();
     }
+  });
+});
+
+describe('AI opponents', () => {
+  it('answer a move by themselves, and undo takes both moves back', async () => {
+    const ana = await Device.connect(app.port, 1);
+    ana.send(create);
+    await ana.race();
+    ana.send({ type: 'addAi', level: 'hard' });
+    ana.send({ type: 'addAi', level: 'hard' });
+    const lobby = await ana.race((r) => r.seats.length === 3);
+    expect(lobby.seats.map((s) => [s.name, s.ai, s.yours])).toEqual([['Ana', null, true], ['Hard AI', 'hard', false], ['Hard AI 2', 'hard', false]]);
+    ana.send({ type: 'start' });
+    await ana.race((r) => r.status === 'racing');
+    ana.send({ type: 'move', turn: 0, accel: { x: 1, y: 0 } });
+    const answered = await ana.race((r) => r.moves.length === 3);
+    expect(answered.canUndo).toBe(true);
+    ana.send({ type: 'undo', turn: 3 });
+    expect((await ana.race()).moves).toEqual([]);
+    ana.send({ type: 'move', turn: 0, accel: { x: 0, y: 0 } });
+    await ana.race((r) => r.moves.length === 3);
+  });
+  it('drop an answer that an undo has overtaken', async () => {
+    const ana = await Device.connect(app.port, 1);
+    ana.send(create);
+    await ana.race();
+    ana.send({ type: 'addAi', level: 'easy' });
+    ana.send({ type: 'start' });
+    await ana.race((r) => r.status === 'racing');
+    ana.send({ type: 'move', turn: 0, accel: { x: 1, y: 0 } });
+    ana.send({ type: 'undo', turn: 1 });
+    ana.send({ type: 'move', turn: 0, accel: { x: 1, y: 1 } });
+    const race = await ana.race((r) => r.moves.length === 2);
+    expect(race.moves[0]).toEqual({ x: 1, y: 1 });
+    expect(ana.seen.filter((m) => m.type === 'error')).toEqual([]);
+  });
+  it('are managed by the host and never keep an empty lobby alive', async () => {
+    const ana = await Device.connect(app.port, 1);
+    const ben = await Device.connect(app.port, 2);
+    ana.send(create);
+    const { code } = await ana.race();
+    ana.send({ type: 'addAi', level: 'medium' });
+    ben.send({ type: 'join', code, names: ['Ben'] });
+    await ben.race((r) => r.seats.length === 3);
+    ben.send({ type: 'addAi', level: 'easy' });
+    expect((await ben.next('error')).message).toContain('host');
+    ana.send({ type: 'removeAi', seat: 0 });
+    expect((await ana.next('error')).message).toContain('already gone');
+    ana.send({ type: 'leave' });
+    expect(await ben.race((r) => r.seats.length === 2)).toMatchObject({ youHost: true });
+    ben.send({ type: 'leave' });
+    await ben.next('closed');
+    ben.send({ type: 'open', code });
+    expect((await ben.next('error')).message).toContain('no race');
+  });
+  it('carry on after a server restart once someone opens the race', async () => {
+    const ana = await Device.connect(app.port, 1);
+    ana.send(create);
+    const { code } = await ana.race();
+    ana.send({ type: 'addAi', level: 'easy' });
+    ana.send({ type: 'start' });
+    await ana.race((r) => r.status === 'racing');
+    ana.send({ type: 'move', turn: 0, accel: { x: 1, y: 0 } });
+    await ana.race((r) => r.moves.length === 1);
+    await app.close();
+    await start();
+    const back = await Device.connect(app.port, 1);
+    back.send({ type: 'open', code });
+    await back.race((r) => r.moves.length === 2);
   });
 });
 

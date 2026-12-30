@@ -5,6 +5,9 @@ import type { Track } from './rules/track.ts';
 
 export const MAX_NAME_LENGTH = 16;
 
+export const AI_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type AiLevel = (typeof AI_LEVELS)[number];
+
 export type RaceStatus = 'lobby' | 'racing' | 'over';
 
 export interface SeatView {
@@ -12,6 +15,8 @@ export interface SeatView {
   /** Whether this device plays the seat. One device can play several. */
   readonly yours: boolean;
   readonly connected: boolean;
+  /** The strength of a computer player, or null for a person. */
+  readonly ai: AiLevel | null;
 }
 
 export interface RaceView {
@@ -24,7 +29,7 @@ export interface RaceView {
   readonly moves: readonly Accel[];
   /** Whether this device may start the race and call a rematch. */
   readonly youHost: boolean;
-  /** Whether the last move was made on this device and can be taken back. */
+  /** Whether this device made the last move, not counting AI cars, and can take it back. */
   readonly canUndo: boolean;
 }
 
@@ -45,6 +50,8 @@ export type ClientMessage =
   | { readonly type: 'close' }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
   | { readonly type: 'leave' }
+  | { readonly type: 'addAi'; readonly level: AiLevel }
+  | { readonly type: 'removeAi'; readonly seat: number }
   | { readonly type: 'start' }
   /** `turn` is the number of moves the player had seen, so a late or doubled click is ignored. */
   | { readonly type: 'move'; readonly turn: number; readonly accel: Accel }

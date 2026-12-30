@@ -38,6 +38,7 @@ There are no accounts: anyone who can reach the server can create, join and watc
 - Each turn a car repeats its last move, changed by -1, 0 or +1 across and down.
 - A move that crosses a wall is a crash. Touching a wall is fine. The car goes back to where it was, stops, and misses half its crash speed in turns, rounded up.
 - A car cannot land on or pass exactly through a point that another car is on.
+- AI opponents play by the same rules. Easy and medium keep to a top speed of 3 and 4, and hard takes the quickest route it can find.
 - Crossing the line backwards takes a lap away.
 - When a car finishes, the round is played out. The car farthest past the line wins.
 
