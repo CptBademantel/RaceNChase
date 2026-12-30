@@ -80,6 +80,14 @@ export class AccountTable {
     return this.#one('SELECT * FROM accounts WHERE id = $1', id);
   }
 
+  /**
+   * Like `find`, and until the end of the transaction nobody else can change the account. The commands for the host
+   * run beside the game, so whatever depends on the PIN or the rights of an account starts with this.
+   */
+  lock(id: number): Promise<AccountRecord | null> {
+    return this.#one('SELECT * FROM accounts WHERE id = $1 FOR UPDATE', id);
+  }
+
   byName(nameKey: string): Promise<AccountRecord | null> {
     return this.#one('SELECT * FROM accounts WHERE name_key = $1', nameKey);
   }

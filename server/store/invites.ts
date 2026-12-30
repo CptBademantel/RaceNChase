@@ -59,6 +59,11 @@ export class InviteTable {
     return (await this.#query('DELETE FROM invites WHERE id = $1 RETURNING id', [id])).length > 0;
   }
 
+  /** Uses an invite up. Returns false when it no longer works. */
+  async take(id: number, now: number): Promise<boolean> {
+    return (await this.#query('DELETE FROM invites WHERE id = $1 AND expires_at > $2 RETURNING id', [id, now])).length > 0;
+  }
+
   async deleteFor(account: number): Promise<void> {
     await this.#query('DELETE FROM invites WHERE account = $1', [account]);
   }

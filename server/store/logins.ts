@@ -43,6 +43,12 @@ export class LoginTable {
     await this.#query('DELETE FROM logins WHERE device = $1', [device]);
   }
 
+  /** The accounts that these devices are logged in to. Leaves out those without one. */
+  async of(devices: readonly string[]): Promise<Map<string, number>> {
+    const rows = await this.#query('SELECT device, account FROM logins WHERE device = ANY($1)', [[...devices]]);
+    return new Map(rows.map((row) => [String(row.device), Number(row.account)]));
+  }
+
   /** Logs out every device of an account and forgets that they have been logged in. */
   async deleteAccount(account: number): Promise<void> {
     await this.#query('DELETE FROM logins WHERE account = $1', [account]);

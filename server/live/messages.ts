@@ -41,8 +41,11 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
 
   return async (client, message) => {
     if (message.type === 'hello') return live.hello(client, message.token);
-    const { token, device } = client;
+    const { device } = client;
     if (!device) return;
+    // What was meant for an account must not be done as somebody else.
+    if (!(await live.isStillLoggedIn(client))) return live.send(client, { type: 'error', message: 'You have been logged out.' });
+    const { token } = client;
     const guest = { client, device, account: accountOf(token) };
     const login = handlerFor(withoutLogin, message);
     if (login) return login(message, guest);

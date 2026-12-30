@@ -87,6 +87,9 @@ class Limit {
 
 const WRONG_LOGIN = 'That name or PIN is wrong.';
 const DEAD_LINK = 'This link does not work any more. Ask for a new one.';
+const BLOCKED = 'This account is blocked. Ask the person who runs this server.';
+const NO_ADMIN_LINKS = 'Admins get a new PIN only from the person who runs this server.';
+const CHANGED = 'This account has just been changed. Try again.';
 
 /** Checked for names without an account, so the answer takes as long as for the others. */
 const NOBODY = hashPin(randomBytes(16).toString('hex'));
@@ -140,6 +143,15 @@ export class Accounts {
     return this.#store.accounts.ofDevice(secretKey(device));
   }
 
+  /** The accounts that these devices are logged in to, by device. Leaves out those without one. */
+  async ofAll(devices: readonly string[]): Promise<Map<string, number>> {
+    const found = await this.#store.logins.of(devices.map(secretKey));
+    return new Map(devices.flatMap((device) => {
+      const account = found.get(secretKey(device));
+      return account === undefined ? [] : [[device, account]];
+    }));
+  }
+
   /** Creates an account and logs the device in. `link` is the secret of an invite. */
   async register(device: string, rawName: string, pin: string, link: string | null = null, address: string | null = null): Promise<AccountRecord> {
     // Comes first, so that without an invite nobody learns which names are taken.
@@ -155,7 +167,7 @@ export class Accounts {
     const hash = await hashPin(pin);
     // What was done on this device as a guest now belongs to the new account.
     return this.#store.together(async (inside) => {
-      if (invite && !(await inside.invites.delete(invite.id))) throw new UserError(DEAD_LINK);
+      if (invite && !(await inside.invites.take(invite.id, Date.now()))) throw new UserError(DEAD_LINK);
       const account = await inside.accounts.add(name, nameKey(name), hash, invite?.admin);
       await inside.logins.add(secretKey(device), account.id);
       await inside.races.moveSeats(device, ownerKey(account.id));
@@ -172,11 +184,21 @@ export class Accounts {
     const account = await this.#store.accounts.byName(nameKey(name));
     await this.#checkPin(account ?? nameKey(name).slice(0, 100), pin, device, address);
     if (!account) throw new UserError(WRONG_LOGIN);
-    if (account.blocked) throw new UserError('This account is blocked. Ask the person who runs this server.');
-    if (tournament !== null) await this.#store.tournaments.moveEntrants(device, ownerKey(account.id), tournament);
-    else if (code !== null) await this.#store.races.moveSeats(device, ownerKey(account.id), code);
-    await this.#store.logins.add(secretKey(device), account.id);
-    return account;
+    return this.#store.together(async (inside) => {
+      const now = await this.#unchanged(inside, account);
+      if (now.blocked) throw new UserError(BLOCKED);
+      if (tournament !== null) await inside.tournaments.moveEntrants(device, ownerKey(account.id), tournament);
+      else if (code !== null) await inside.races.moveSeats(device, ownerKey(account.id), code);
+      await inside.logins.add(secretKey(device), account.id);
+      return now;
+    });
+  }
+
+  /** The account as it is now, unless it got another PIN since it was read. Checking a PIN takes long enough for that. */
+  async #unchanged(inside: Store, before: AccountRecord): Promise<AccountRecord> {
+    const now = await inside.accounts.lock(before.id);
+    if (now?.pin !== before.pin) throw new UserError(CHANGED);
+    return now;
   }
 
   async logOut(device: string): Promise<void> {
@@ -186,26 +208,39 @@ export class Accounts {
   /** Also logs out every other device, in case somebody else knew the old PIN. */
   async changePin(device: string, id: number, old: string, pin: string): Promise<void> {
     requireGoodPin(pin);
-    await this.#checkPin((await this.#store.accounts.find(id))!, old, device, null);
-    await this.#setPin(device, id, await hashPin(pin));
-  }
-
-  async #setPin(device: string, id: number, hash: string, link: InviteRecord | null = null): Promise<void> {
+    const account = (await this.#store.accounts.find(id))!;
+    await this.#checkPin(account, old, device, null);
+    const hash = await hashPin(pin);
     await this.#store.together(async (inside) => {
-      if (link && !(await inside.invites.delete(link.id))) throw new UserError(DEAD_LINK);
-      await inside.accounts.setPin(id, hash);
-      await inside.logins.deleteAccount(id);
+      await this.#unchanged(inside, account);
+      await this.#setPin(inside, id, hash);
       await inside.logins.add(secretKey(device), id);
     });
+  }
+
+  /** Logs the account out everywhere. Links for a new PIN stop working too, since whoever has one could undo this. */
+  async #setPin(inside: Store, id: number, hash: string): Promise<void> {
+    await inside.accounts.setPin(id, hash);
+    await inside.logins.deleteAccount(id);
+    await inside.invites.deleteFor(id);
   }
 
   /** Sets a new PIN with a link from an admin. Works even while wrong PINs keep the account locked. */
   async usePinLink(device: string, link: string, pin: string, address: string | null = null): Promise<void> {
     const invite = await this.#openLink(link, address);
     if (invite.account === null) throw new UserError('This link is for a new account.');
-    if ((await this.#store.accounts.find(invite.account))?.blocked) throw new UserError('This account is blocked. Ask the person who runs this server.');
+    const id = invite.account;
     requireGoodPin(pin);
-    await this.#setPin(device, invite.account, await hashPin(pin), invite);
+    const hash = await hashPin(pin);
+    await this.#store.together(async (inside) => {
+      const account = await inside.accounts.lock(id);
+      if (!account || !(await inside.invites.take(invite.id, Date.now()))) throw new UserError(DEAD_LINK);
+      if (account.blocked) throw new UserError(BLOCKED);
+      // The account may have become one of an admin after the link was made.
+      if (account.admin) throw new UserError(NO_ADMIN_LINKS);
+      await this.#setPin(inside, id, hash);
+      await inside.logins.add(secretKey(device), id);
+    });
   }
 
   /** The invite behind a link, which stays usable until something has come of it. */
@@ -220,24 +255,28 @@ export class Accounts {
 
   /** Makes a link for one new account. Returns its secret, which is not kept and cannot be shown again. */
   async invite(note: string, admin = false): Promise<{ link: string; expiresAt: number }> {
-    return this.#makeLink({ note: note.trim().replace(/\s+/g, ' ').slice(0, MAX_NOTE_LENGTH), admin, account: null, expiresAt: Date.now() + INVITE_LASTS });
+    return this.#makeLink(this.#store, { note: note.trim().replace(/\s+/g, ' ').slice(0, MAX_NOTE_LENGTH), admin, account: null, expiresAt: Date.now() + INVITE_LASTS });
   }
 
   /** Makes a link that lets somebody choose a new PIN. An older one for the same account stops working. */
   async pinLink(name: string): Promise<{ link: string; expiresAt: number; name: string }> {
-    const account = await this.#byName(name);
-    if (account.blocked) throw new UserError('Unblock the account first.');
-    // Whoever has the link gets the account, and one admin must not get into the account of another.
-    if (account.admin) throw new UserError('Admins get a new PIN only from the person who runs this server.');
-    await this.#store.invites.deleteFor(account.id);
-    return { ...(await this.#makeLink({ note: account.name, admin: false, account: account.id, expiresAt: Date.now() + PIN_LINK_LASTS })), name: account.name };
+    const { id } = await this.#byName(name);
+    return this.#store.together(async (inside) => {
+      const account = await inside.accounts.lock(id);
+      if (!account) throw new UserError(CHANGED);
+      if (account.blocked) throw new UserError('Unblock the account first.');
+      // Whoever has the link gets the account, and one admin must not get into the account of another.
+      if (account.admin) throw new UserError(NO_ADMIN_LINKS);
+      await inside.invites.deleteFor(id);
+      return { ...(await this.#makeLink(inside, { note: account.name, admin: false, account: account.id, expiresAt: Date.now() + PIN_LINK_LASTS })), name: account.name };
+    });
   }
 
-  async #makeLink(invite: Omit<InviteRecord, 'id'>): Promise<{ link: string; expiresAt: number }> {
-    await this.#store.invites.deleteBefore(Date.now());
-    if ((await this.#store.invites.all(Date.now())).length >= MAX_INVITES) throw new UserError(`There can be at most ${MAX_INVITES} open invites. Cancel some first.`);
+  async #makeLink(inside: Store, invite: Omit<InviteRecord, 'id'>): Promise<{ link: string; expiresAt: number }> {
+    await inside.invites.deleteBefore(Date.now());
+    if ((await inside.invites.all(Date.now())).length >= MAX_INVITES) throw new UserError(`There can be at most ${MAX_INVITES} open invites. Cancel some first.`);
     const link = randomBytes(16).toString('hex');
-    await this.#store.invites.add(secretKey(link), invite);
+    await inside.invites.add(secretKey(link), invite);
     return { link, expiresAt: invite.expiresAt };
   }
 
@@ -247,9 +286,13 @@ export class Accounts {
 
   async setAdmin(name: string, admin: boolean): Promise<void> {
     const account = await this.#byName(name);
-    if (admin && account.blocked) throw new UserError('Unblock the account first.');
     if (!admin) await this.#requireOtherAdmin(account);
-    await this.#store.accounts.setAdmin(account.id, admin);
+    await this.#store.together(async (inside) => {
+      if (admin && (await inside.accounts.lock(account.id))?.blocked) throw new UserError('Unblock the account first.');
+      await inside.accounts.setAdmin(account.id, admin);
+      // Another admin may have made one, and must not get into the account of an admin with it.
+      if (admin) await inside.invites.deleteFor(account.id);
+    });
   }
 
   /** Without any admin, only the person who runs the server could let people in. */
@@ -282,8 +325,8 @@ export class Accounts {
   /** Blocking also logs the account out everywhere. */
   async block(name: string, blocked: boolean): Promise<void> {
     const account = await this.#byName(name);
-    if (account.admin && blocked) throw new UserError('An admin cannot be blocked.');
     await this.#store.together(async (inside) => {
+      if (blocked && (await inside.accounts.lock(account.id))?.admin) throw new UserError('An admin cannot be blocked.');
       await inside.accounts.setBlocked(account.id, blocked);
       if (!blocked) return;
       await inside.logins.deleteAccount(account.id);
@@ -302,8 +345,11 @@ export class Accounts {
     let pin: string;
     do pin = String(randomInt(10 ** PIN_LENGTH)).padStart(PIN_LENGTH, '0');
     while (isEasyPin(pin));
-    await this.#store.accounts.setPin(account.id, await hashPin(pin));
-    await this.#store.logins.deleteAccount(account.id);
+    const hash = await hashPin(pin);
+    await this.#store.together(async (inside) => {
+      await inside.accounts.lock(account.id);
+      await this.#setPin(inside, account.id, hash);
+    });
     return pin;
   }
 
