@@ -1,7 +1,7 @@
 import { samePoint } from '../../shared/rules/geometry.ts';
 import type { RaceConfig, RaceState } from '../../shared/rules/race.ts';
 import { RaceReplays, type Replayed } from '../../shared/rules/replay.ts';
-import { Standings } from '../../shared/rules/standings.ts';
+import { Standings, winnersWithout } from '../../shared/rules/standings.ts';
 import type { RaceRecord } from '../store.ts';
 
 /** Whoever races a ghost starts from the same point, since that can be worth a turn. */
@@ -23,13 +23,13 @@ const played = (race: RaceRecord): Replayed => replays.of(race.code, configOf(ra
 
 export function stateOf(race: RaceRecord): RaceState {
   const { state } = played(race);
-  return race.walkover ? { ...state, winners: race.walkover } : state;
+  return { ...state, winners: race.walkover ?? winnersWithout((i) => race.seats[i]!.out === true, state, () => new Standings(race.track)) };
 }
 
-/** The last move made by a person: who made it, and its place in the list. */
+/** The last move made by a person who is still in the race: who made it, and its place in the list. */
 export function lastHumanMove(race: RaceRecord): { owner: string; index: number } | null {
   const { movers } = played(race);
-  const index = movers.findLastIndex((player) => race.seats[player]!.owner !== null);
+  const index = movers.findLastIndex((player) => race.seats[player]!.owner !== null && !race.seats[player]!.out);
   return index < 0 ? null : { owner: race.seats[movers[index]!]!.owner!, index };
 }
 
