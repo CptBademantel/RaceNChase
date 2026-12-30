@@ -1,5 +1,6 @@
 .site-header { height: 3.25rem; padding: 0 1.25rem; display: flex; align-items: center; gap: 0.5rem; background: var(--panel); border-bottom: 1px solid var(--rule); }
-.brand { margin-right: auto; white-space: nowrap; font: 700 1.5rem/1.15 var(--title-font); color: var(--text); text-decoration: none; text-shadow: var(--title-glow); }
+.brand { margin-right: auto; display: flex; align-items: center; gap: 0.6rem; white-space: nowrap; font: 700 1.5rem/1.15 var(--title-font); color: var(--text); text-decoration: none; text-shadow: var(--title-glow); }
+.brand::before { content: ''; flex: none; width: 2.6rem; height: 2.6rem; background: url('../images/logo.svg') center / contain no-repeat; }
 .site-header button { padding-block: 0.35rem; }
 .account-button { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .account-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
