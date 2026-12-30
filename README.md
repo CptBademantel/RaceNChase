@@ -134,3 +134,7 @@ A new table goes into its feature's file in `server/store/`. A change to a table
 `npm run test:browser` clicks through login, a race and the editor in Chromium. Before the first time, run `npx playwright install chromium`.
 
 GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml` and `browser.yml`. Only a new release changes the server, see [Releases](docs/releases.md).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share the game for any noncommercial purpose. Commercial use is not allowed.
