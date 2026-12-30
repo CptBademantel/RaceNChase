@@ -15,9 +15,9 @@ concurrency:
 
 jobs:
   build:
-    name: Types, build and scripts
+    name: Types, build and Docker
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,6 +36,14 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/setup.ps1", [ref]$null, [ref]$errors)
           $errors | ForEach-Object { Write-Host "::error file=setup.ps1,line=$($_.Extent.StartLineNumber)::$($_.Message)" }
           exit $errors.Count
+      # Docker is already on this machine, so this builds the image, starts
+      # everything in compose.yaml and waits until it is healthy.
+      - run: ./setup.sh
+      - name: Open the page and the live connection
+        run: node .github/smoke.ts http://localhost:3000
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs
 
   # The track tests drive whole races and take most of the time, so the test
   # files are shared out over several machines. For more, add to the list.
@@ -55,21 +63,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
-
-  docker:
-    name: Docker
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-      # Docker is already on this machine, so this builds the image, starts
-      # everything in compose.yaml and waits until it is healthy.
-      - run: ./setup.sh
-      - name: Open the page and the live connection
-        run: node .github/smoke.ts http://localhost:3000
-      - name: Show the logs
-        if: failure()
-        run: docker compose logs

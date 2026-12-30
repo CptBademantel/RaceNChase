@@ -1,5 +1,7 @@
 // Checks that a running game serves its page and answers on the live connection.
 // Run it with: node .github/smoke.ts http://localhost:3000
+export {}; // Makes this a module, which may wait at the top level.
+
 const address = process.argv[2] ?? 'http://localhost:3000';
 
 const get = async (url: URL | string): Promise<string> => {
