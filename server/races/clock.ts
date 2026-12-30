@@ -10,13 +10,17 @@ export function freshClock(race: RaceRecord): { clock?: Clock } {
   return limit ? { clock: { left: race.seats.map(() => limit.start * 1000), idle: 0, expired: [] } } : {};
 }
 
-/** The clocks that tick right now. Only in memory, so a restart pauses every clock. */
+/** The clocks that tick right now. Only in memory, so whatever stops the server has to save them first. */
 export class TickingClocks {
   /** When the ticking clock of each race started, by race code. */
   readonly #since = new Map<string, number>();
 
   has(race: RaceRecord): boolean {
     return this.#since.has(race.code);
+  }
+
+  codes(): string[] {
+    return [...this.#since.keys()];
   }
 
   start(race: RaceRecord): void {

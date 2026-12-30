@@ -156,6 +156,8 @@ export function serveLive(
       clients.clear();
       for (const client of open) client.socket.terminate();
       wss.close();
+      // Before anything that takes a while, since the clocks go on until then.
+      await inTurn(() => races.restClocks()).catch(report);
       await ai.close();
       await drawings.close();
       await queue;

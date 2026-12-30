@@ -1,15 +1,23 @@
+import { MIN_PLAYERS } from '../../shared/rules/race.ts';
 import { UserError } from '../errors.ts';
-import type { RaceRecord } from '../store.ts';
+import { DELETED, type RaceRecord } from '../store.ts';
 import type { RaceBook } from './book.ts';
 import { playsIn, withoutPremove } from './seats.ts';
 import { stateOf } from './state.ts';
 
-/** The next race for the cars of a finished one. Wins add up, and whoever gave up is back. */
+/** The next race for the cars of a finished one. Wins add up, and whoever gave up is back, except for deleted accounts. */
 export function nextRace(race: RaceRecord): RaceRecord {
   const { winners } = stateOf(race);
-  const seats = race.seats.map(({ out: _, missed: __, ...s }, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
+  const seats = race.seats.map(({ out: _, missed: __, ...s }, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) })).filter((s) => s.owner !== DELETED);
   const { results: _, bests: __, walkover: ___, clock: ____, ...rest } = race;
   return { ...rest, seats, moves: [], rematches: (race.rematches ?? 0) + 1 };
+}
+
+/** Nobody would ever move the car of a deleted account, so the others go on without it if there are enough of them. */
+export function rematchOf(race: RaceRecord): RaceRecord {
+  const next = nextRace(race);
+  if (!race.solo && next.seats.length < MIN_PLAYERS) throw new UserError('Nobody is left to race against. Go to the lobby to find others.');
+  return next;
 }
 
 /**
