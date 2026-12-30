@@ -91,7 +91,7 @@ describe('the garage of an account', () => {
     expect(await store.garage.deeds(1)).toEqual({ ...once, finish: 2, win: 2, clean: 2 });
   });
 
-  it('counts strong AI cars, and drives alone only as finished races', async () => {
+  it('counts strong AI cars, and counts drives alone only as finished races', async () => {
     await play(await against('easy'));
     expect(await store.garage.deeds(1)).toMatchObject({ win: 1, strong: 0 });
     expect((await play(await against('hard'))).unlocks).toEqual([{ seat: 0, names: ['Police car'] }]);
