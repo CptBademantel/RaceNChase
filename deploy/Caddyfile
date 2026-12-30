@@ -18,3 +18,8 @@
 	# Caddy sets X-Forwarded-For itself and drops what a visitor sends in it.
 	reverse_proxy 127.0.0.1:3000
 }
+
+# Other addresses, such as the one with www, lead to the game. Without any, this stands for an address that cannot exist.
+{$OTHER_DOMAINS:http://none.invalid} {
+	redir https://{$DOMAIN}{uri}
+}
