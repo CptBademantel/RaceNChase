@@ -12,6 +12,7 @@ import { updateRaceList, updateTournamentList } from './home/race-lists.ts';
 import { updateTracks } from './home/tracks.ts';
 import { showLobby } from './lobby/lobby.ts';
 import { followAddress, goHome } from './navigation.ts';
+import { receiveChat } from './race/chat.ts';
 import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
@@ -23,6 +24,7 @@ document.querySelector<HTMLElement>('#app')!.append(siteHeader(goHome, account.b
 function receive(message: ServerMessage): void {
   // Must not get in the way of a move that is on its way to the server.
   if (message.type === 'watchers') return updateWatchers(message.code, message.watchers);
+  if (message.type === 'chat' || message.type === 'said') return receiveChat(message);
   // News about friends does not answer a click.
   if (message.type !== 'me' && message.type !== 'bestRuns') state.waiting = false;
   switch (message.type) {

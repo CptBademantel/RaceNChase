@@ -10,6 +10,7 @@ import type { Tournaments } from '../tournaments.ts';
 import type { Tracks } from '../tracks.ts';
 import type { AccountScreens } from './accounts.ts';
 import type { AdminScreens } from './admin.ts';
+import type { ChatScreens } from './chat.ts';
 import type { FriendScreens } from './friends.ts';
 import type { ListScreens } from './lists.ts';
 import type { Presence } from './presence.ts';
@@ -56,7 +57,7 @@ export interface LiveBase {
 
 /** What the features do for each other. */
 export interface LiveParts extends
-  AccountScreens, AdminScreens, FriendScreens, ListScreens, Presence, RaceScreens, TournamentScreens, TrackScreens, WatchScreens {}
+  AccountScreens, AdminScreens, ChatScreens, FriendScreens, ListScreens, Presence, RaceScreens, TournamentScreens, TrackScreens, WatchScreens {}
 
 /**
  * The live connection as each feature sees it. While the parts are being made, only what is in

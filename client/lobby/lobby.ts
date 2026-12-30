@@ -8,6 +8,7 @@ import { timeDetail, timeName } from '../clock.ts';
 import { el, plural } from '../dom.ts';
 import { goHome } from '../navigation.ts';
 import { zonesText } from '../zones.ts';
+import { showWithChat } from '../race/chat.ts';
 import { currentJoinForm, dropJoinForm, keepJoinForm } from './join-form.ts';
 import { aiPicker, inviteFriends, linkToJoin } from './parts.ts';
 
@@ -44,7 +45,7 @@ export function showLobby(view: RaceView): void {
   actions.push(back);
 
   page.className = 'page lobby';
-  page.replaceChildren(
+  showWithChat(view,
     el('section', { className: 'panel' },
       el('h1', { textContent: `Race ${view.code}` }),
       el('p', { textContent: `${view.track.name}, ${plural(view.laps, 'lap')}` }),
