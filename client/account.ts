@@ -11,7 +11,7 @@ export const changeText = (change: number): string => (change < 0 ? `−${-chang
 export const friendStatus = (friend: FriendView): string => (friend.race ? 'in a race' : friend.online ? 'online' : 'offline');
 
 const inviteText = (i: InviteView): string =>
-  `${i.from} invites you to race on ${i.trackName}, ${i.laps} ${i.laps === 1 ? 'lap' : 'laps'}, ${i.time === 'none' ? 'no time limit' : timeName(i.time)}.`;
+  i.tournament !== null ? `${i.from} invites you to the tournament ${i.tournament}, ${timeName(i.time)}.` : `${i.from} invites you to race on ${i.trackName}, ${i.laps} ${i.laps === 1 ? 'lap' : 'laps'}, ${i.time === 'none' ? 'no time limit' : timeName(i.time)}.`;
 
 function button(text: string, onclick: () => void, className = ''): HTMLButtonElement {
   const result = el('button', { type: 'button', textContent: text, className });
