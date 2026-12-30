@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { Accounts, ownerKey } from '../server/accounts.ts';
+import { parseMessage } from '../server/messages.ts';
 import { startApp } from '../server/app.ts';
 import { Races } from '../server/races.ts';
 import { Store } from '../server/store.ts';
@@ -280,5 +281,24 @@ describe('over the network', () => {
     await other.me((me) => expect(me?.name).toBe('Ana'));
     await other.race((r) => expect(r?.youHost).toBe(true));
     expect((await store.races.recent(9)).filter((r) => r.seats[0]!.owner === device(2))).toHaveLength(1);
+  });
+  it('brings the theme and the choice of zones along to other devices', async () => {
+    const [pc, phone, ben] = [await connect(1), await connect(2), await connect(3)];
+    pc.send({ type: 'saveSettings', theme: 'winter' });
+    await vi.waitFor(() => expect(pc.errors).toEqual(['Log in first.']));
+    pc.send({ type: 'register', name: 'Ana', pin: PIN });
+    ben.send({ type: 'register', name: 'Ben', pin: PIN });
+    await pc.me((me) => expect(me?.settings).toEqual({ theme: null, zones: null }));
+    pc.send({ type: 'saveSettings', theme: 'winter' });
+    pc.send({ type: 'saveSettings', zones: [] });
+    await pc.me((me) => expect(me?.settings).toEqual({ theme: 'winter', zones: [] }));
+    phone.send({ type: 'login', name: 'Ana', pin: PIN });
+    await phone.me((me) => expect(me?.settings).toEqual({ theme: 'winter', zones: [] }));
+    // A device that is already open hears of a change, and other accounts do not get it.
+    phone.send({ type: 'saveSettings', theme: 'tokyo', zones: ['oil'] });
+    await pc.me((me) => expect(me?.settings).toEqual({ theme: 'tokyo', zones: ['oil'] }));
+    await ben.me((me) => expect(me?.settings).toEqual({ theme: null, zones: null }));
+    expect(parseMessage(JSON.stringify({ type: 'saveSettings', theme: '"><b>' }))).toBeNull();
+    expect(parseMessage(JSON.stringify({ type: 'saveSettings', zones: ['lava'] }))).toBeNull();
   });
 });

@@ -11,6 +11,8 @@ import type { Query } from '../database.ts';
 export const STEPS: readonly string[] = [
   // Friends lists look through all open lobbies for invites. Finished races pile up and would make that slow.
   "CREATE INDEX races_in_lobby ON races (updated_at) WHERE status = 'lobby'",
+  // What an account brings along to every device.
+  'ALTER TABLE accounts ADD COLUMN theme text, ADD COLUMN zones jsonb',
 ];
 
 /** Any number, as long as nothing else in the database locks the same one. */

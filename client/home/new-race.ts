@@ -4,7 +4,8 @@ import { account, send } from '../app.ts';
 import { timeChoices, timeName } from '../clock.ts';
 import { el } from '../dom.ts';
 import { nameFields, savedNames } from '../names.ts';
-import { saveZoneKinds, zoneChoices } from '../zones.ts';
+import { chooseZones } from '../settings.ts';
+import { zoneChoices } from '../zones.ts';
 import { askForBestRuns, bestRunSection } from './best-runs.ts';
 import { choice } from './choice.ts';
 import { trackSection, updateTracks } from './tracks.ts';
@@ -22,8 +23,7 @@ function zoneSection(): HTMLElement {
   return el('fieldset', {},
     el('legend', { textContent: 'Zones on the track' }),
     zoneChoices(choice.zones, (kinds) => {
-      choice.zones = kinds;
-      saveZoneKinds(kinds);
+      chooseZones(kinds);
       updateTracks();
     }),
     el('p', { className: 'hint', textContent: 'A zone only counts when your move ends in it. Switch off the ones you do not want.' }));

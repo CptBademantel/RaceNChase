@@ -38,10 +38,18 @@ function currentTheme(): string {
   return THEMES.find((t) => t.id === id)?.id ?? THEMES[0].id;
 }
 
-function useTheme(id: string): void {
+/** The theme that was chosen in this browser, or null when nobody has chosen one. */
+export const storedTheme = (): string | null => localStorage.getItem(THEME_KEY);
+
+/** Changes the look of the page right away and remembers it in this browser. */
+export function showTheme(id: string): void {
+  // An account can have a theme that this version of the page does not know.
+  if (!THEMES.some((t) => t.id === id)) return;
   document.documentElement.dataset.theme = id;
   document.querySelector<HTMLElement>('body > .scene')!.dataset.theme = id;
   localStorage.setItem(THEME_KEY, id);
+  const card = document.querySelector<HTMLInputElement>(`input[name=theme][value=${id}]`);
+  if (card) card.checked = true;
 }
 
 /** The theme in small. Its attribute gives everything inside the colors of that theme instead of the page's. */
@@ -54,11 +62,11 @@ function preview(id: string): HTMLElement {
   return el('span', { className: 'theme-preview', ariaHidden: 'true' }, scene, track);
 }
 
-/** A card per theme that changes the look of the page right away and remembers it on this device. */
-export function themeSetting(): HTMLElement {
+/** A card per theme. */
+export function themeSetting(onChoose: (id: string) => void): HTMLElement {
   return el('div', { className: 'theme-choices' }, ...THEMES.map(({ id, label }) => {
     const input = el('input', { type: 'radio', name: 'theme', value: id, checked: id === currentTheme() });
-    input.onchange = () => useTheme(id);
+    input.onchange = () => onChoose(id);
     const choice = el('label', { className: 'theme-choice' }, input, preview(id), el('span', { className: 'theme-name', textContent: label }));
     choice.dataset.theme = id;
     return choice;

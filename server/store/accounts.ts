@@ -1,4 +1,5 @@
 import type { Query, Row } from '../database.ts';
+import type { NewSettings, Settings } from '../../shared/protocol.ts';
 
 export interface AccountRecord {
   readonly id: number;
@@ -13,6 +14,7 @@ export interface AccountRecord {
   readonly admin: boolean;
   /** Takes no login any more. */
   readonly blocked: boolean;
+  readonly settings: Settings;
 }
 
 /** Wrong PINs in a row, and until when no further one is taken. */
@@ -42,6 +44,7 @@ export const toAccount = (row: Row): AccountRecord => ({
   lockedUntil: Number(row.locked_until),
   admin: row.admin === true,
   blocked: row.blocked === true,
+  settings: { theme: row.theme === null ? null : String(row.theme), zones: row.zones as Settings['zones'] },
 });
 
 /** Names, PINs and what an account may do. */
@@ -66,6 +69,11 @@ export class AccountTable {
 
   async setBlocked(id: number, blocked: boolean): Promise<void> {
     await this.#query('UPDATE accounts SET blocked = $2 WHERE id = $1', [id, blocked]);
+  }
+
+  /** Leaves out what is not given. */
+  async saveSettings(id: number, { theme, zones }: NewSettings): Promise<void> {
+    await this.#query('UPDATE accounts SET theme = coalesce($2, theme), zones = coalesce($3::jsonb, zones) WHERE id = $1', [id, theme ?? null, zones ? JSON.stringify(zones) : null]);
   }
 
   find(id: number): Promise<AccountRecord | null> {
