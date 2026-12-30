@@ -18,6 +18,7 @@ import { messageHandler } from './live/messages.ts';
 import { presence } from './live/presence.ts';
 import { raceScreens } from './live/races.ts';
 import { tournamentScreens } from './live/tournaments.ts';
+import { sessionScreens } from './live/sessions.ts';
 import { trackScreens } from './live/tracks.ts';
 import { watchScreens } from './live/watching.ts';
 import { parseMessage } from './messages.ts';
@@ -42,6 +43,7 @@ function connectParts(base: LiveBase): Live {
     ...listScreens(live),
     ...presence(live),
     ...raceScreens(live),
+    ...sessionScreens(live),
     ...tournamentScreens(live),
     ...trackScreens(live),
     ...watchScreens(live),
@@ -136,6 +138,7 @@ export function serveLive(
   return {
     close: async () => {
       clearInterval(heartbeat);
+      live.stopChecking();
       limits.close();
       const open = [...clients];
       clients.clear();
