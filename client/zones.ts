@@ -1,6 +1,6 @@
 import { ZONE_KINDS, type Zone, type ZoneKind } from '../shared/rules/track.ts';
-import { path } from './board.ts';
 import { el, svg } from './dom.ts';
+import { path } from './shapes.ts';
 
 export const ZONE_NAMES: Readonly<Record<ZoneKind, string>> = { oil: 'Oil', gravel: 'Gravel', turbo: 'Turbo' };
 

@@ -2,7 +2,7 @@ import type { RaceSummary, TournamentSummary } from '../../shared/protocol.ts';
 import { send } from '../app.ts';
 import { timeName } from '../clock.ts';
 import { el, plural } from '../dom.ts';
-import { openNewTournament } from '../tournament-page.ts';
+import { openNewTournament } from '../navigation.ts';
 import { tournamentRows } from '../tournament.ts';
 
 const raceList = el('div', { className: 'race-list' });

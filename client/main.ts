@@ -3,6 +3,7 @@ import { RULES_VERSION } from '../shared/rules/version.ts';
 import { linkInAddress } from './account.ts';
 import { codeInAddress, EDITOR } from './address.ts';
 import { account, connect, notice, page, showNotice, state } from './app.ts';
+import { showEditor } from './editor-page.ts';
 import { forgetDrawing } from './editor.ts';
 import { showGate } from './gate.ts';
 import { siteHeader } from './header.ts';
@@ -12,13 +13,14 @@ import { showHome } from './home/home.ts';
 import { updateRaceList, updateTournamentList } from './home/race-lists.ts';
 import { updateTracks } from './home/tracks.ts';
 import { showLobby } from './lobby/lobby.ts';
-import { followAddress, goHome } from './navigation.ts';
+import { followAddress, goHome, setPages } from './navigation.ts';
 import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
 
 // Starts the page and passes each message from the server on to the part that it is about.
 
+setPages({ showGate, showHome, showEditor, showNewTournament });
 document.querySelector<HTMLElement>('#app')!.append(siteHeader(goHome, account.button), account.invites, notice, page);
 
 function receive(message: ServerMessage): void {

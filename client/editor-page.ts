@@ -6,11 +6,6 @@ import { goHome } from './navigation.ts';
 
 let editor: Editor | null = null;
 
-export function openEditor(id: string): void {
-  history.pushState(null, '', EDITOR + id);
-  showEditor();
-}
-
 export function showEditor(): void {
   // Coming back online must not throw away what is on the paper.
   if (editor?.paper.isConnected) return;
