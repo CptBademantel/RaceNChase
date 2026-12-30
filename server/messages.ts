@@ -1,4 +1,4 @@
-import { AI_LEVELS, type ClientMessage } from '../shared/protocol.ts';
+import { AI_LEVELS, CAR_COLORS, type ClientMessage } from '../shared/protocol.ts';
 import { TRACK_LIMITS, type TrackDraft } from '../shared/rules/draft.ts';
 import type { Point } from '../shared/rules/geometry.ts';
 
@@ -62,6 +62,10 @@ export function parseMessage(text: string): ClientMessage | null {
     }
     case 'deleteTrack':
       return typeof m.id === 'string' ? { type: 'deleteTrack', id: m.id } : null;
+    case 'setColor': {
+      const color = CAR_COLORS.find((c) => c === m.color);
+      return color && typeof m.seat === 'number' ? { type: 'setColor', seat: m.seat, color } : null;
+    }
     case 'undo':
       return typeof m.turn === 'number' ? { type: 'undo', turn: m.turn } : null;
     case 'close':

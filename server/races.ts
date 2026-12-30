@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView } from '../shared/protocol.ts';
+import { CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type CarColor, type RaceSummary, type RaceView } from '../shared/protocol.ts';
 import {
   isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, playMove, replay, startRace, type Accel, type RaceConfig, type RaceState,
 } from '../shared/rules/race.ts';
@@ -52,6 +52,18 @@ function toSeats(names: readonly string[], owner: string): Seat[] {
   });
 }
 
+const colorOf = (seats: readonly Seat[], i: number): CarColor => seats[i]!.color ?? CAR_COLORS[i]!;
+
+/** Adds seats and gives each the first color that is still free. */
+function seated(seats: readonly Seat[], added: readonly Seat[]): Seat[] {
+  const result = [...seats];
+  for (const seat of added) {
+    const taken = result.map((_, i) => colorOf(result, i));
+    result.push({ ...seat, color: CAR_COLORS.find((c) => !taken.includes(c))! });
+  }
+  return result;
+}
+
 /** All race actions. Every one checks who is asking and saves the result. */
 export class Races {
   readonly #store: Store;
@@ -75,7 +87,7 @@ export class Races {
     const seats = toSeats(names, token);
     const race: RaceRecord = { code: this.#freeCode(), status: 'lobby', track, laps, seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
-    return this.#save({ ...race, seats });
+    return this.#save({ ...race, seats: seated([], seats) });
   }
 
   join(token: string, code: string, names: readonly string[]): RaceRecord {
@@ -86,7 +98,7 @@ export class Races {
     if (seats.length > room) {
       throw new UserError(room === 0 ? 'That race is full.' : `There is room for ${room} more ${room === 1 ? 'player' : 'players'}.`);
     }
-    return this.#save({ ...race, seats: [...race.seats, ...seats] });
+    return this.#save({ ...race, seats: seated(race.seats, seats) });
   }
 
   /** Gives up this device's seats before the start. Returns null when nobody is left and the race is gone. */
@@ -107,7 +119,7 @@ export class Races {
     const base = `${level[0]!.toUpperCase()}${level.slice(1)} AI`;
     let name = base;
     for (let n = 2; race.seats.some((s) => s.name === name); n++) name = `${base} ${n}`;
-    return this.#save({ ...race, seats: [...race.seats, { name, owner: null, ai: level }] });
+    return this.#save({ ...race, seats: seated(race.seats, [{ name, owner: null, ai: level }]) });
   }
 
   removeAi(token: string, code: string, seat: number): RaceRecord {
@@ -116,6 +128,17 @@ export class Races {
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (!race.seats[seat]?.ai) throw new UserError('That AI car is already gone.');
     return this.#save({ ...race, seats: race.seats.filter((_, i) => i !== seat) });
+  }
+
+  /** An AI car gives up its color and takes the player's old one. Between people the first to pick keeps it. */
+  setColor(token: string, code: string, seat: number, color: CarColor): RaceRecord {
+    const race = this.get(code);
+    if (race.status !== 'lobby') throw new UserError('The race has already started.');
+    if (race.seats[seat]?.owner !== token) throw new UserError('That is not your car.');
+    const old = colorOf(race.seats, seat);
+    const holder = race.seats.findIndex((_, i) => i !== seat && colorOf(race.seats, i) === color);
+    if (holder >= 0 && !race.seats[holder]!.ai) throw new UserError(`${race.seats[holder]!.name} already has that color.`);
+    return this.#save({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...s, color } : i === holder ? { ...s, color: old } : s)) });
   }
 
   start(token: string, code: string): RaceRecord {
@@ -166,16 +189,27 @@ export class Races {
     const race = this.get(code);
     this.#requireHost(race, token);
     if (race.status !== 'over') throw new UserError('Finish this race first.');
-    return this.#save({ ...race, moves: [], status: 'racing' });
+    const { winners } = stateOf(race);
+    const seats = race.seats.map((s, i) => ({ ...s, wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
+    return this.#save({ ...race, seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
   }
 
   view(race: RaceRecord, token: string, isConnected: (token: string) => boolean): RaceView {
+    const winners = race.status === 'over' ? stateOf(race).winners : [];
     return {
       code: race.code,
       status: race.status,
       track: race.track,
       laps: race.laps,
-      seats: race.seats.map((s) => ({ name: s.name, yours: s.owner === token, connected: s.owner === null || isConnected(s.owner), ai: s.ai ?? null })),
+      raceNumber: (race.rematches ?? 0) + 1,
+      seats: race.seats.map((s, i) => ({
+        name: s.name,
+        yours: s.owner === token,
+        connected: s.owner === null || isConnected(s.owner),
+        ai: s.ai ?? null,
+        color: colorOf(race.seats, i),
+        wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0),
+      })),
       moves: race.moves,
       youHost: hostOf(race) === token,
       canUndo: race.status !== 'lobby' && lastHumanMove(race)?.owner === token,

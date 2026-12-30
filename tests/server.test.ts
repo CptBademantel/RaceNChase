@@ -142,9 +142,17 @@ describe('one device', () => {
       ana.send({ type: 'move', turn: race.moves.length, accel: { x: 0, y: 0 } });
       race = await ana.race();
     }
-    expect(race.status).toBe('over');
+    expect(race).toMatchObject({ status: 'over', raceNumber: 1 });
+    expect(race.seats.map((s) => s.wins)).toEqual([1, 0]);
+    ana.send({ type: 'undo', turn: race.moves.length });
+    race = await ana.race();
+    expect(race.seats.map((s) => s.wins)).toEqual([0, 0]);
+    ana.send({ type: 'move', turn: race.moves.length, accel: { x: 0, y: 0 } });
+    race = await ana.race();
     ana.send({ type: 'rematch' });
-    expect(await ana.race()).toMatchObject({ status: 'racing', moves: [] });
+    const again = await ana.race();
+    expect(again).toMatchObject({ status: 'racing', moves: [], raceNumber: 2 });
+    expect(again.seats.map((s) => s.wins)).toEqual([1, 0]);
   });
 });
 
@@ -177,6 +185,32 @@ describe('lobbies', () => {
       ana.send({ ...create, ...bad });
       expect((await ana.next('error')).message).toBeTruthy();
     }
+  });
+});
+
+describe('car colors', () => {
+  it('can be picked before the start, but not taken from another person', async () => {
+    const ana = await Device.connect(app.port, 1);
+    const ben = await Device.connect(app.port, 2);
+    ana.send(create);
+    const { code } = await ana.race();
+    ana.send({ type: 'addAi', level: 'easy' });
+    ben.send({ type: 'join', code, names: ['Ben'] });
+    const colors = (r: RaceView) => r.seats.map((s) => s.color);
+    expect(colors(await ben.race())).toEqual(['blue', 'red', 'green']);
+    ben.send({ type: 'setColor', seat: 2, color: 'black' });
+    expect(colors(await ben.race())).toEqual(['blue', 'red', 'black']);
+    ben.send({ type: 'setColor', seat: 2, color: 'blue' });
+    expect((await ben.next('error')).message).toBe('Ana already has that color.');
+    ben.send({ type: 'setColor', seat: 0, color: 'pink' });
+    expect((await ben.next('error')).message).toBe('That is not your car.');
+    ben.send({ type: 'setColor', seat: 2, color: 'red' });
+    expect(colors(await ben.race())).toEqual(['blue', 'black', 'red']);
+    await ana.race((r) => colors(r)[2] === 'red');
+    ana.send({ type: 'start' });
+    await ben.race((r) => r.status === 'racing');
+    ben.send({ type: 'setColor', seat: 2, color: 'teal' });
+    expect((await ben.next('error')).message).toContain('already started');
   });
 });
 

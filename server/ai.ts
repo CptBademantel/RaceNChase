@@ -1,7 +1,7 @@
 import { isOnSegment, leavesTrackAt, type Point } from '../shared/rules/geometry.ts';
 import type { AiLevel } from '../shared/protocol.ts';
 import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
-import { pointIndex, stepsToLine } from '../shared/rules/route.ts';
+import { lapSteps, pointIndex, stepsToLine } from '../shared/rules/route.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
 
 /** How fast each level dares to drive. Hard has no limit and takes the quickest route there is. */
@@ -23,8 +23,7 @@ class TrackMap {
   constructor(track: Track) {
     this.track = track;
     this.toLine = stepsToLine(track);
-    const onLine = this.toLine.filter((_, i) => pastLine(track, this.#point(i)) === 0);
-    this.lapSteps = Math.min(...onLine.filter((steps) => steps > 1));
+    this.lapSteps = lapSteps(track, this.toLine);
   }
 
   index(p: Point): number {
@@ -74,10 +73,6 @@ class TrackMap {
       turns++;
     }
     return turns;
-  }
-
-  #point(i: number): Point {
-    return { x: i % (this.track.width + 1), y: Math.floor(i / (this.track.width + 1)) };
   }
 }
 

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { AiLevel, RaceStatus } from '../shared/protocol.ts';
+import type { AiLevel, CarColor, RaceStatus } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import type { Track } from '../shared/rules/track.ts';
 
@@ -10,6 +10,10 @@ export interface Seat {
   /** The secret token of the device that plays this seat, or null for an AI car. Never sent to other devices. */
   readonly owner: string | null;
   readonly ai?: AiLevel;
+  /** Missing in races saved before cars had a choice of color. */
+  readonly color?: CarColor;
+  /** Races won before the current one. */
+  readonly wins?: number;
 }
 
 export interface RaceRecord {
@@ -20,6 +24,8 @@ export interface RaceRecord {
   readonly laps: number;
   readonly seats: readonly Seat[];
   readonly moves: readonly Accel[];
+  /** How many rematches came before this race. */
+  readonly rematches?: number;
   readonly updatedAt: number;
 }
 

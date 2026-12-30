@@ -116,6 +116,8 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
         return show(races.addAi(token, code, message.level));
       case 'removeAi':
         return show(races.removeAi(token, code, message.seat));
+      case 'setColor':
+        return show(races.setColor(token, code, message.seat, message.color));
       case 'start':
         return show(races.start(token, code));
       case 'move':

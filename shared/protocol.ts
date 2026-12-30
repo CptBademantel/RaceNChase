@@ -9,6 +9,10 @@ export const MAX_NAME_LENGTH = 16;
 export const AI_LEVELS = ['easy', 'medium', 'hard'] as const;
 export type AiLevel = (typeof AI_LEVELS)[number];
 
+/** The colors a car can have, in the order they are handed out. */
+export const CAR_COLORS = ['blue', 'red', 'green', 'orange', 'purple', 'teal', 'pink', 'black'] as const;
+export type CarColor = (typeof CAR_COLORS)[number];
+
 export type RaceStatus = 'lobby' | 'racing' | 'over';
 
 export interface SeatView {
@@ -18,6 +22,9 @@ export interface SeatView {
   readonly connected: boolean;
   /** The strength of a computer player, or null for a person. */
   readonly ai: AiLevel | null;
+  readonly color: CarColor;
+  /** Races won since the lobby, this one included once it is over. A draw counts for everyone in it. */
+  readonly wins: number;
 }
 
 export interface RaceView {
@@ -25,6 +32,8 @@ export interface RaceView {
   readonly status: RaceStatus;
   readonly track: Track;
   readonly laps: number;
+  /** 1 for the first race, one more with every rematch. */
+  readonly raceNumber: number;
   readonly seats: readonly SeatView[];
   /** Every choice so far. The browser rebuilds the race from it with the shared rules. */
   readonly moves: readonly Accel[];
@@ -59,6 +68,8 @@ export type ClientMessage =
   | { readonly type: 'leave' }
   | { readonly type: 'addAi'; readonly level: AiLevel }
   | { readonly type: 'removeAi'; readonly seat: number }
+  /** Changes the color of one of this device's cars, before the start. */
+  | { readonly type: 'setColor'; readonly seat: number; readonly color: CarColor }
   | { readonly type: 'start' }
   /** `turn` is the number of moves the player had seen, so a late or doubled click is ignored. */
   | { readonly type: 'move'; readonly turn: number; readonly accel: Accel }
