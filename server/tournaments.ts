@@ -3,7 +3,7 @@ import { MAX_LAPS, MAX_PLAYERS } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
 import { withZones, zoneKindsOf, type Track, type ZoneKind } from '../shared/rules/track.ts';
 import {
-  drawBracket, drawHeats, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, nextDuels, type Heat, type TournamentFormat,
+  cupOf, drawBracket, drawHeats, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, nextDuels, type Heat, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
@@ -55,7 +55,7 @@ export class Tournaments {
   async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; zones: readonly ZoneKind[]; rated: boolean; player: string }): Promise<TournamentRecord> {
     const { format, trackIds, laps, time, zones, rated } = options;
     const host = await this.#toEntrant([options.player], token);
-    const name = options.name.trim().replace(/\s+/g, ' ') || `${host.name}'s cup`;
+    const name = options.name.trim().replace(/\s+/g, ' ') || cupOf(host.name);
     if (name.length > MAX_TOURNAMENT_NAME) throw new UserError(`The name can have at most ${MAX_TOURNAMENT_NAME} characters.`);
     if (trackIds.length < 1 || trackIds.length > MAX_ROUNDS) throw new UserError(`Choose 1 to ${MAX_ROUNDS} tracks.`);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
@@ -110,7 +110,18 @@ export class Tournaments {
   async remove(token: string, code: string, entrant: number): Promise<Change | null> {
     const t = await this.#get(code);
     this.#requireHost(t, token);
+    if (t.entrants[entrant]?.owner !== token && (await this.#isInRatedRace(t, entrant))) {
+      throw new UserError(`${t.entrants[entrant]!.name} is in a rated race. You can remove them when it is over.`);
+    }
     return this.#withdraw(t, entrant);
+  }
+
+  /** Whether taking a player out would now decide a race that changes ratings. Before the first move it only makes the race unrated. */
+  async #isInRatedRace(t: TournamentRecord, entrant: number): Promise<boolean> {
+    const heat = t.rounds.at(-1)?.find((h) => isRunning(h) && h.cars.includes(entrant));
+    if (!heat) return false;
+    const race = await this.#races.get(heat.code!);
+    return race.status === 'racing' && race.rated === true && race.moves.length > 0 && this.#races.isStillIn(race, heat.cars.indexOf(entrant));
   }
 
   /** Opens the races of the next round. When the host is away, any other player may do it. */

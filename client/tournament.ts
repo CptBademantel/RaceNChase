@@ -2,7 +2,7 @@ import { MAX_NAME_LENGTH, type ClientMessage, type EntrantView, type HeatView, t
 import { MAX_LAPS } from '../shared/rules/race.ts';
 import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
 import {
-  duelWinner, knockoutRounds, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, pointsFor, tableOf, WAIT_MINUTES, type TournamentFormat,
+  cupOf, duelWinner, knockoutRounds, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, pointsFor, tableOf, WAIT_MINUTES, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
 import { withZones, type Track } from '../shared/rules/track.ts';
 import { aiLabel } from './ai.ts';
@@ -57,9 +57,9 @@ export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }
   /** In the order in which they are raced. */
   let chosen = tracks.slice(0, 3).map((t) => t.track.id);
 
-  const name = el('input', { maxLength: MAX_TOURNAMENT_NAME, placeholder: `${player}'s cup`, autocomplete: 'off' });
+  const name = el('input', { maxLength: MAX_TOURNAMENT_NAME, placeholder: cupOf(player), autocomplete: 'off' });
   const own = el('input', { value: player, maxLength: MAX_NAME_LENGTH, required: true, readOnly: hasAccount, autocomplete: 'off' });
-  own.oninput = () => (name.placeholder = own.value.trim() ? `${own.value.trim()}'s cup` : '');
+  own.oninput = () => (name.placeholder = own.value.trim() ? cupOf(own.value.trim()) : '');
   const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1) })));
   const rated = el('input', { type: 'checkbox', checked: true });
   const create = el('button', { type: 'submit', className: 'primary', textContent: 'Create tournament' });
@@ -216,7 +216,7 @@ function heatCard(t: TournamentView, heat: HeatView, isLast: boolean, send: (mes
   const result = (car: number | null, place: number | null): string => {
     if (!heat.places || car === null) return '';
     if (place === null) return 'out';
-    return isKnockout ? '' : `+${pointsFor(place)}`;
+    return isKnockout ? '' : `${heat.cars.length === 1 ? 'free pass, ' : ''}+${pointsFor(place)}`;
   };
   const hasResult = heat.places?.some((p) => p !== null) === true;
   const label = isDone ? 'Result' : isInHeat(t, heat) ? 'Go' : 'Watch';

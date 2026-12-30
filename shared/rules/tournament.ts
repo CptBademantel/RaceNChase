@@ -10,6 +10,8 @@ export const MIN_ENTRANTS = 2;
 export const MAX_ENTRANTS = 16;
 export const MAX_ROUNDS = 10;
 export const MAX_TOURNAMENT_NAME = 30;
+/** What a tournament is called when its host does not give it a name. */
+export const cupOf = (host: string): string => `${host}'s cup`;
 
 /** Championship points for each place in a race. A car that drops out gets none. */
 export const POINTS: readonly number[] = [5, 3, 2, 1];
@@ -44,7 +46,8 @@ export function championshipTable(players: number, rounds: readonly (readonly He
       const row = rows[cars[i] ?? -1];
       if (!row) return;
       row.points += pointsFor(place);
-      if (place === 1) row.wins++;
+      // A free pass gives points, but nobody was beaten.
+      if (place === 1 && cars.length > 1) row.wins++;
     });
   }
   const ahead = (a: (typeof rows)[number], b: (typeof rows)[number]): number => b.points - a.points || b.wins - a.wins;
@@ -63,11 +66,23 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
 /** How many draws to compare when looking for races between players who have not met yet. */
 const DRAWS = 300;
 
+/** Whoever has sat out least so far. A draw decides between several. */
+function drawFreePass(active: readonly number[], rounds: readonly (readonly Heat[])[], random: () => number): number {
+  const passes = (player: number): number => rounds.flat().filter((heat) => heat.cars.length === 1 && heat.cars[0] === player).length;
+  const least = Math.min(...active.map(passes));
+  return shuffled(active.filter((player) => passes(player) === least), random)[0]!;
+}
+
 /**
  * Splits the players into as few races as possible, of nearly the same size. The draw is random, but
  * prefers players who have met least so far. In each race the best placed player starts last.
+ * When there are only races of two for an odd number of players, one gets a free pass with the points of a win.
  */
 export function drawHeats(active: readonly number[], perRace: number, rounds: readonly (readonly Heat[])[], random: () => number = Math.random): Heat[] {
+  if (perRace === 2 && active.length % 2 === 1 && active.length > 1) {
+    const free = drawFreePass(active, rounds, random);
+    return [...drawHeats(active.filter((player) => player !== free), perRace, rounds, random), { cars: [free], places: [1] }];
+  }
   const count = Math.max(...active, 0) + 1;
   const met = new Map<number, number>();
   const pairs = (cars: readonly (number | null)[]): number[] =>

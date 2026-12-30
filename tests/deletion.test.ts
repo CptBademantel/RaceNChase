@@ -125,7 +125,20 @@ describe('deleting an account', () => {
     ben.send({ type: 'deleteAccount', pin: PIN });
     await cy.until(() => expect(cy.last('race')?.race).toMatchObject({ status: 'over', walkover: [seat] }));
     cy.send({ type: 'open', code: cup });
-    await cy.until(() => expect(cy.last('tournament')?.tournament).toMatchObject({ status: 'over', entrants: [{ name: 'Deleted player', left: true }, { name: 'Cy' }] }));
+    await cy.until(() => expect(cy.last('tournament')?.tournament).toMatchObject({ status: 'over', name: "Deleted player's cup", entrants: [{ name: 'Deleted player', left: true }, { name: 'Cy' }] }));
+    for (const table of ['races', 'tournaments']) expect(JSON.stringify(await database.query(`SELECT * FROM ${table}`)), table).not.toContain('Ben');
+  });
+
+  it('keeps the names that people gave to their tournaments', async () => {
+    const [ana, ben] = [await player(1, 'Ana'), await player(2, 'Ben')];
+    ana.send({ type: 'createTournament', name: "Ana's big cup", format: 'championship', trackIds: ['first-loop'], laps: 1, time: 'blitz', zones: [], rated: false, player: 'x' });
+    await ana.until(() => expect(ana.last('tournament')).toBeDefined());
+    const { code } = ana.last('tournament')!.tournament;
+    ben.send({ type: 'join', code, names: ['x'] });
+    await ben.until(() => expect(ben.last('tournament')).toBeDefined());
+    ben.send({ type: 'deleteAccount', pin: PIN });
+    await ana.until(() => expect(ana.last('tournament')!.tournament.entrants).toHaveLength(1));
+    expect(ana.last('tournament')!.tournament.name).toBe("Ana's big cup");
   });
 });
 
