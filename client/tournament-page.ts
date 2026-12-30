@@ -1,16 +1,10 @@
 import type { TournamentView } from '../shared/protocol.ts';
-import { NEW_TOURNAMENT } from './address.ts';
 import { account, leavePage, page, send, state } from './app.ts';
 import { currentJoinForm, dropJoinForm, keepJoinForm } from './lobby/join-form.ts';
 import { aiPicker, inviteFriends, linkToJoin } from './lobby/parts.ts';
 import { NAMES_KEY, savedNames } from './names.ts';
 import { goHome } from './navigation.ts';
 import { tournamentForm, tournamentPage } from './tournament.ts';
-
-export function openNewTournament(): void {
-  history.pushState(null, '', NEW_TOURNAMENT);
-  showNewTournament();
-}
 
 export function showNewTournament(): void {
   // News about the account must not throw away what is in the form.

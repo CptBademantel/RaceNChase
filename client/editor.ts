@@ -4,8 +4,9 @@ import { ACCELS, speedOf } from '../shared/rules/steering.ts';
 import { pointIndex, stepsToLine } from '../shared/rules/route.ts';
 import { ZONE_KINDS, type Track, type Zone, type ZoneKind } from '../shared/rules/track.ts';
 import { parseTrack, toTrackFile } from '../shared/tracks/index.ts';
-import { arrowAt, gridPath, path } from './board.ts';
+import { arrowAt } from './board.ts';
 import { el, svg } from './dom.ts';
+import { gridPath, path } from './shapes.ts';
 import { drawZones, ZONE_EFFECTS, ZONE_NAMES } from './zones.ts';
 
 const DRAFT_KEY = 'race-n-chase-drawing';

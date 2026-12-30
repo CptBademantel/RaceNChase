@@ -8,7 +8,8 @@ import {
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
 import type { Races } from './races.ts';
-import { levelsOf, type AiAhead } from './races/ai.ts';
+import { aiName, levelsOf, type AiAhead } from './races/ai.ts';
+import { openInvite, withDeclined, withInvite } from './races/invites.ts';
 import { seatsFor } from './races/seats.ts';
 import { placesOf } from './races/state.ts';
 import type { Entrant, RaceRecord, Seat, Store, TournamentHeat, TournamentRecord } from './store.ts';
@@ -72,10 +73,7 @@ export class Tournaments {
   async addAi(token: string, code: string, level: AiLevel): Promise<TournamentRecord> {
     const t = await this.#lobby(code);
     this.#requireHost(t, token);
-    const base = `${level[0]!.toUpperCase()}${level.slice(1)} AI`;
-    let name = base;
-    for (let n = 2; t.entrants.some((e) => e.name === name); n++) name = `${base} ${n}`;
-    return this.#add(t, { name, owner: null, ai: level });
+    return this.#add(t, { name: aiName(level, t.entrants), owner: null, ai: level });
   }
 
   /** Asks a friend into the lobby. The caller makes sure that they are friends. */
@@ -84,19 +82,19 @@ export class Tournaments {
     if (!t.entrants.some((e) => e.owner === token)) throw new UserError('Join the tournament before you invite others.');
     if (t.entrants.some((e) => accountOf(e.owner) === account)) throw new UserError('They are already in this tournament.');
     if (t.entrants.length >= MAX_ENTRANTS) throw new UserError('That tournament is full.');
-    if (t.invites?.some((i) => i.account === account)) return;
-    await this.#save({ ...t, invites: [...(t.invites ?? []), { account, from }] });
+    const invites = withInvite(t, account, from);
+    if (invites !== t.invites) await this.#save({ ...t, invites });
   }
 
   async declineInvite(account: number, code: string): Promise<void> {
     const t = await this.#store.tournaments.find(code);
     if (t?.status !== 'lobby' || !t.invites) return;
-    await this.#save({ ...t, invites: t.invites.map((i) => (i.account === account ? { ...i, declined: true } : i)) });
+    await this.#save({ ...t, invites: withDeclined(t.invites, account) });
   }
 
   async invitesFor(account: number): Promise<InviteView[]> {
     return (await this.#store.tournaments.inviting(account)).flatMap((t) => {
-      const invite = t.invites?.find((i) => i.account === account && !i.declined);
+      const invite = openInvite(t, account);
       if (!invite || t.entrants.length >= MAX_ENTRANTS || t.entrants.some((e) => accountOf(e.owner) === account)) return [];
       return [{ code: t.code, from: invite.from, tournament: t.name, trackName: '', laps: t.laps, time: t.time }];
     });
