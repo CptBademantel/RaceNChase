@@ -1,0 +1,117 @@
+import type { Point, Polygon } from '../shared/rules/geometry.ts';
+import { isOver, moveOptions, type Accel, type MoveOption, type RaceState } from '../shared/rules/race.ts';
+import type { Track } from '../shared/rules/track.ts';
+import { svg } from './dom.ts';
+
+/** Pen colors, by seat. The names double as a label for players who cannot tell the colors apart. */
+export const PENS = ['#1d4fd7', '#d0262d', '#14803c', '#b45309'] as const;
+
+const path = (polygon: Polygon): string => `M${polygon.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
+
+/** The paper, track and start line, which stay the same for the whole race. */
+export function drawTrack(track: Track): SVGSVGElement {
+  const { width, height, outer, inner, forward } = track;
+  const [s, e] = track.line;
+  const surface = path(outer) + path(inner);
+  const vertical = Array.from({ length: width + 1 }, (_, x) => `M${x} 0V${height}`).join('');
+  const horizontal = Array.from({ length: height + 1 }, (_, y) => `M0 ${y}H${width}`).join('');
+  const arrow = { x: (s.x + e.x) / 2 + forward.x * 2, y: (s.y + e.y) / 2 + forward.y * 2 };
+  const angle = (Math.atan2(forward.y, forward.x) * 180) / Math.PI;
+  const line = { x1: s.x, y1: s.y, x2: e.x, y2: e.y };
+  return svg(
+    'svg',
+    { viewBox: `0 0 ${width} ${height}`, class: 'board' },
+    svg('path', { d: surface, class: 'surface', 'fill-rule': 'evenodd' }),
+    svg('path', { d: vertical + horizontal, class: 'grid' }),
+    svg('path', { d: 'M-1.2 0H1.2M.4 -.8 1.2 0 .4 .8', class: 'arrow', transform: `translate(${arrow.x} ${arrow.y}) rotate(${angle})` }),
+    svg('line', { ...line, class: 'line-base' }),
+    svg('line', { ...line, class: 'line-dash' }),
+    svg('path', { d: surface, class: 'wall' }),
+  );
+}
+
+export interface BoardMoves {
+  /** Called when the player picks a destination. Null while it is not this device's turn. */
+  readonly onPick: ((accel: Accel) => void) | null;
+}
+
+/** Redraws trails, cars and the nine destinations on top of the track. */
+export class Board {
+  readonly element: SVGSVGElement;
+  readonly #layer = svg('g');
+  readonly #preview = svg('g', { class: 'preview' });
+
+  constructor(track: Track) {
+    this.element = drawTrack(track);
+    this.element.append(this.#layer);
+  }
+
+  render(state: RaceState, { onPick }: BoardMoves): void {
+    this.#preview.replaceChildren();
+    this.#layer.replaceChildren(
+      ...state.cars.map((car, i) => this.#trail(car.path, PENS[i]!)),
+      this.#preview,
+      ...state.cars.map((car, i) => this.#car(car.pos, i, i === state.current && !isOver(state))),
+    );
+    if (!onPick) return;
+    const car = state.cars[state.current]!;
+    const pen = PENS[state.current]!;
+    this.#layer.append(...moveOptions(state).map((option) => this.#option(option, car.pos, pen, onPick)));
+  }
+
+  #trail(steps: RaceState['cars'][number]['path'], pen: string): SVGElement {
+    const group = svg('g', { stroke: pen, fill: pen });
+    for (const step of steps) {
+      if (step.kind === 'move') {
+        group.append(
+          svg('line', { x1: step.from.x, y1: step.from.y, x2: step.to.x, y2: step.to.y, class: 'trail' }),
+          svg('circle', { cx: step.from.x, cy: step.from.y, r: 0.14, stroke: 'none' }),
+        );
+      } else {
+        const { x, y } = step.hit ?? step.from;
+        group.append(
+          svg('line', { x1: step.from.x, y1: step.from.y, x2: x, y2: y, class: 'trail crashed' }),
+          svg('path', { d: `M${x - 0.4} ${y - 0.4}l.8 .8m0 -.8l-.8 .8`, class: 'hit' }),
+        );
+      }
+    }
+    return group;
+  }
+
+  #car(pos: Point, player: number, active: boolean): SVGElement {
+    const group = svg('g', { transform: `translate(${pos.x} ${pos.y})`, class: 'car' });
+    if (active) group.append(svg('circle', { r: 0.72, class: 'halo', stroke: PENS[player]! }));
+    const label = svg('text', { y: 0.24 });
+    label.textContent = String(player + 1);
+    group.append(svg('circle', { r: 0.44, fill: PENS[player]! }), label);
+    return group;
+  }
+
+  #option(option: MoveOption, from: Point, pen: string, onPick: (accel: Accel) => void): SVGElement {
+    const { to, kind, accel } = option;
+    const group = svg('g', { transform: `translate(${to.x} ${to.y})`, class: `option ${kind}`, 'data-accel': `${accel.x},${accel.y}` });
+    const title = svg('title');
+    title.textContent = { safe: 'Move here', crash: 'This hits a wall', blocked: 'Another car is in the way' }[kind];
+    group.append(title, svg('rect', { x: -0.5, y: -0.5, width: 1, height: 1, class: 'target' }));
+    if (kind === 'safe') group.append(svg('circle', { r: 0.3, fill: '#fff', stroke: pen, class: 'dot' }));
+    if (kind === 'crash') group.append(svg('path', { d: 'M-.24 -.24.24 .24M.24 -.24-.24 .24', class: 'cross' }));
+    if (kind === 'blocked') group.append(svg('circle', { r: 0.62, class: 'bar' }));
+    if (kind === 'blocked') return group;
+
+    group.addEventListener('click', () => onPick(accel));
+    group.addEventListener('pointerenter', () => {
+      const vel = { x: to.x - from.x, y: to.y - from.y };
+      this.#preview.replaceChildren(
+        svg('line', { x1: from.x, y1: from.y, x2: to.x, y2: to.y, stroke: kind === 'crash' ? '#111' : pen, class: 'planned' }),
+      );
+      // Where the car can go the turn after, which is what decides whether it can still brake in time.
+      if (kind === 'safe') {
+        this.#preview.append(
+          svg('rect', { x: to.x + vel.x - 1.3, y: to.y + vel.y - 1.3, width: 2.6, height: 2.6, rx: 0.3, stroke: pen, class: 'reach' }),
+        );
+      }
+    });
+    group.addEventListener('pointerleave', () => this.#preview.replaceChildren());
+    return group;
+  }
+}

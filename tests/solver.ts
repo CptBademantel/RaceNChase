@@ -1,0 +1,52 @@
+import { leavesTrackAt, samePoint, type Point } from '../shared/rules/geometry.ts';
+import { ACCELS, crashPenalty, speedOf, type Accel } from '../shared/rules/race.ts';
+import { lineCrossing, type Track } from '../shared/rules/track.ts';
+
+interface Node {
+  pos: Point;
+  vel: Point;
+  laps: number;
+  parent: Node | null;
+  accel: Accel;
+}
+
+/**
+ * Finds the fewest turns one car alone needs for a race, and the choices that
+ * get it there. With `allowCrashes` it may also crash on purpose.
+ */
+export function solve(track: Track, start: Point, laps: number, allowCrashes = false): { turns: number; moves: Accel[] } {
+  const exits = new Map<string, boolean>();
+  const crashes = (a: Point, b: Point): boolean => {
+    const key = `${a.x},${a.y},${b.x},${b.y}`;
+    let result = exits.get(key);
+    if (result === undefined) exits.set(key, (result = leavesTrackAt(a, b, track.outer, track.inner) !== null));
+    return result;
+  };
+  const zero = { x: 0, y: 0 };
+  const buckets: Node[][] = [[{ pos: start, vel: zero, laps: 0, parent: null, accel: zero }]];
+  const seen = new Set<string>();
+  for (let turns = 0; turns < buckets.length; turns++) {
+    for (const node of buckets[turns] ?? []) {
+      if (node.laps >= laps) {
+        const moves: Accel[] = [];
+        for (let n: Node = node; n.parent; n = n.parent) moves.unshift(n.accel);
+        return { turns, moves };
+      }
+      const key = `${node.pos.x},${node.pos.y},${node.vel.x},${node.vel.y},${node.laps}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      for (const accel of ACCELS) {
+        const vel = { x: node.vel.x + accel.x, y: node.vel.y + accel.y };
+        const pos = { x: node.pos.x + vel.x, y: node.pos.y + vel.y };
+        const crash = crashes(node.pos, pos);
+        if (crash && !allowCrashes) continue;
+        const next: Node = crash
+          ? { pos: node.pos, vel: zero, laps: node.laps, parent: node, accel }
+          : { pos, vel, laps: node.laps + lineCrossing(track, node.pos, pos), parent: node, accel };
+        if (next.laps < 0 || (samePoint(next.pos, node.pos) && samePoint(node.vel, zero))) continue;
+        (buckets[turns + 1 + (crash ? crashPenalty(speedOf(vel)) : 0)] ??= []).push(next);
+      }
+    }
+  }
+  throw new Error('No route to the finish');
+}

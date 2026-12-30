@@ -1,0 +1,80 @@
+import { createReadStream, statSync } from 'node:fs';
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, resolve, sep } from 'node:path';
+import { serveLive } from './live.ts';
+import { Races } from './races.ts';
+import { Store } from './store.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+
+/** Serves the built game page. */
+function serveFiles(folder: string): RequestListener {
+  const root = resolve(folder);
+  return (request, response) => {
+    const fail = (status: number, text: string): void => void response.writeHead(status, { 'content-type': 'text/plain' }).end(text);
+    if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Method not allowed');
+    let file: string;
+    try {
+      const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+      file = resolve(join(root, path === '/' ? 'index.html' : path));
+      if (!file.startsWith(root + sep) || !statSync(file).isFile()) return fail(404, 'Not found');
+    } catch {
+      return fail(404, 'Not found');
+    }
+    response.writeHead(200, {
+      'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+      // Built files carry a hash in their name, so only the page itself must be checked again.
+      'cache-control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    if (request.method === 'HEAD') return void response.end();
+    createReadStream(file).on('error', () => response.destroy()).pipe(response);
+  };
+}
+
+export interface AppOptions {
+  readonly port: number;
+  readonly host: string;
+  /** Folder for the database. Leave it out to keep everything in memory. */
+  readonly dataDir?: string;
+  /** Folder with the built page. Leave it out to serve the page through Vite for development. */
+  readonly pageDir?: string;
+}
+
+export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
+  const store = new Store(options.dataDir);
+  const races = new Races(store);
+  let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
+  const http = createServer((request, response) => listener(request, response));
+  const live = serveLive(http, races, store);
+
+  let closePage = async (): Promise<void> => {};
+  if (options.pageDir) {
+    listener = serveFiles(options.pageDir);
+  } else {
+    const { createServer: createVite } = await import('vite');
+    const vite = await createVite({ server: { middlewareMode: true, hmr: { server: http } } });
+    listener = vite.middlewares;
+    closePage = () => vite.close();
+  }
+
+  await new Promise<void>((done, fail) => {
+    http.once('error', fail);
+    http.listen(options.port, options.host, done);
+  });
+  return {
+    port: (http.address() as AddressInfo).port,
+    close: async () => {
+      live.close();
+      await closePage();
+      http.closeAllConnections();
+      await new Promise((done) => http.close(done));
+      store.close();
+    },
+  };
+}

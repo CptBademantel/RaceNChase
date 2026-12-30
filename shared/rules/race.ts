@@ -1,0 +1,183 @@
+import { isOnSegment, leavesTrackAt, samePoint, type Point } from './geometry.ts';
+import { lineCrossing, pastLine, type Track } from './track.ts';
+
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 4;
+export const MAX_LAPS = 5;
+
+export interface RaceConfig {
+  readonly track: Track;
+  readonly laps: number;
+  readonly players: number;
+}
+
+/** A change of speed: -1, 0 or +1 in each direction. */
+export type Accel = Point;
+
+export type OptionKind = 'safe' | 'crash' | 'blocked';
+
+export interface MoveOption {
+  readonly accel: Accel;
+  readonly to: Point;
+  readonly kind: OptionKind;
+}
+
+export interface Step {
+  readonly kind: 'move' | 'crash';
+  readonly from: Point;
+  /** Where the car was heading. After a crash it is back at `from`. */
+  readonly to: Point;
+  /** For a crash, the place where the car hit the wall. */
+  readonly hit?: Point;
+}
+
+export interface Car {
+  readonly pos: Point;
+  readonly vel: Point;
+  /** Forward line crossings minus backward ones. */
+  readonly laps: number;
+  readonly turns: number;
+  /** Turns this car still has to miss after a crash. */
+  readonly missing: number;
+  /** How far past the line the car ended its finishing move, or null while racing. */
+  readonly finishedPast: number | null;
+  readonly path: readonly Step[];
+}
+
+export type RaceEvent =
+  | { readonly type: 'crash'; readonly player: number; readonly speed: number; readonly missing: number }
+  | { readonly type: 'missed'; readonly player: number; readonly left: number }
+  | { readonly type: 'lap'; readonly player: number; readonly laps: number }
+  | { readonly type: 'finish'; readonly player: number };
+
+export interface RaceState {
+  readonly config: RaceConfig;
+  readonly cars: readonly Car[];
+  readonly current: number;
+  readonly round: number;
+  /** Empty until the race is over. More than one entry is a draw. */
+  readonly winners: readonly number[];
+  /** What happened between the previous choice and this one. */
+  readonly events: readonly RaceEvent[];
+}
+
+export const ACCELS: readonly Accel[] = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ x, y })));
+
+export const speedOf = (v: Point): number => Math.max(Math.abs(v.x), Math.abs(v.y));
+
+export const crashPenalty = (speed: number): number => Math.ceil(speed / 2);
+
+export const isOver = (state: RaceState): boolean => state.winners.length > 0;
+
+export function startRace(config: RaceConfig): RaceState {
+  const { players, laps, track } = config;
+  if (!Number.isInteger(players) || players < MIN_PLAYERS || players > Math.min(MAX_PLAYERS, track.starts.length)) {
+    throw new Error(`Unsupported number of players: ${players}`);
+  }
+  if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new Error(`Unsupported number of laps: ${laps}`);
+  return {
+    config,
+    cars: track.starts.slice(0, players).map((pos) => ({
+      pos,
+      vel: { x: 0, y: 0 },
+      laps: 0,
+      turns: 0,
+      missing: 0,
+      finishedPast: null,
+      path: [],
+    })),
+    current: 0,
+    round: 1,
+    winners: [],
+    events: [],
+  };
+}
+
+/** The nine destinations of the car whose turn it is. */
+export function moveOptions(state: RaceState): MoveOption[] {
+  if (isOver(state)) return [];
+  const { track } = state.config;
+  const car = state.cars[state.current]!;
+  // A car that has finished has left the track and blocks nobody.
+  const others = state.cars.filter((c, i) => i !== state.current && c.finishedPast === null);
+
+  const options = ACCELS.map((accel): MoveOption => {
+    const to = { x: car.pos.x + car.vel.x + accel.x, y: car.pos.y + car.vel.y + accel.y };
+    let kind: OptionKind = 'safe';
+    if (leavesTrackAt(car.pos, to, track.outer, track.inner) !== null) kind = 'crash';
+    else if (others.some((o) => isOnSegment(o.pos, car.pos, to))) kind = 'blocked';
+    return { accel, to, kind };
+  });
+
+  // Fully boxed in by other cars: the car runs into them, so the race cannot get stuck.
+  return options.every((o) => o.kind === 'blocked') ? options.map((o) => ({ ...o, kind: 'crash' })) : options;
+}
+
+/** Plays one choice for the current car and moves on to the next player who can choose. */
+export function playMove(state: RaceState, accel: Accel): RaceState {
+  const option = moveOptions(state).find((o) => samePoint(o.accel, accel));
+  if (!option || option.kind === 'blocked') throw new Error('That move is not available');
+
+  const { track, laps: lapsToWin } = state.config;
+  const player = state.current;
+  const car = state.cars[player]!;
+  const { to } = option;
+  const vel = { x: to.x - car.pos.x, y: to.y - car.pos.y };
+  const cars = [...state.cars];
+  const events: RaceEvent[] = [];
+
+  if (option.kind === 'crash') {
+    const speed = speedOf(vel);
+    const missing = crashPenalty(speed);
+    const at = leavesTrackAt(car.pos, to, track.outer, track.inner) ?? 0;
+    const hit = { x: car.pos.x + vel.x * at, y: car.pos.y + vel.y * at };
+    cars[player] = {
+      ...car,
+      vel: { x: 0, y: 0 },
+      turns: car.turns + 1,
+      missing,
+      path: [...car.path, { kind: 'crash', from: car.pos, to, hit }],
+    };
+    events.push({ type: 'crash', player, speed, missing });
+  } else {
+    const crossing = lineCrossing(track, car.pos, to);
+    const laps = car.laps + crossing;
+    const finished = laps >= lapsToWin;
+    cars[player] = {
+      ...car,
+      pos: to,
+      vel,
+      laps,
+      turns: car.turns + 1,
+      finishedPast: finished ? pastLine(track, to) : null,
+      path: [...car.path, { kind: 'move', from: car.pos, to }],
+    };
+    if (finished) events.push({ type: 'finish', player });
+    else if (crossing > 0 && laps > 0) events.push({ type: 'lap', player, laps });
+  }
+
+  let current = player;
+  let round = state.round;
+  for (;;) {
+    current++;
+    if (current === cars.length) {
+      const best = Math.max(...cars.map((c) => c.finishedPast ?? -1));
+      if (best >= 0) {
+        const winners = cars.flatMap((c, i) => (c.finishedPast === best ? [i] : []));
+        return { ...state, cars, current: player, round, winners, events };
+      }
+      current = 0;
+      round++;
+    }
+    const next = cars[current]!;
+    if (next.missing === 0) break;
+    cars[current] = { ...next, missing: next.missing - 1, turns: next.turns + 1 };
+    events.push({ type: 'missed', player: current, left: next.missing - 1 });
+  }
+  return { ...state, cars, current, round, events };
+}
+
+/** Rebuilds a race from its list of choices. Undo and saved races both use this. */
+export function replay(config: RaceConfig, moves: readonly Accel[]): RaceState {
+  return moves.reduce(playMove, startRace(config));
+}
