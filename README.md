@@ -13,14 +13,29 @@ Get the code, then run the setup script in its folder:
 
 It installs Docker if that is missing, starts the game and prints the addresses to open. On macOS it needs [Homebrew](https://brew.sh) to install Docker. On Windows it may ask you to restart once and run it again. Run the script again after pulling a new version.
 
-If Docker is already running, `docker compose up -d --build` does the same. Races are kept in the `race-n-chase-data` volume, so they survive updates. The game uses port 3000. To change that, put `PORT=8080` in a file named `.env` in this folder.
+If Docker is already running, `docker compose up -d --build` does the same. The game uses port 3000. To change that, put `PORT=8080` in a file named `.env` in this folder.
 
-Without Docker you need [Node.js](https://nodejs.org) 22.18 or newer:
+### Saved data
+
+All data is in a PostgreSQL database, which runs in a second container and keeps its files in the `race-n-chase-postgres` volume, so it survives updates. `docker compose down` keeps it, `docker compose down -v` deletes it.
+
+Older versions saved to a SQLite file in the `race-n-chase-data` volume. The first start of this version copies its races and tracks to PostgreSQL. The file stays there as a backup.
+
+To make a backup, and to load it into an empty database:
+
+```
+docker compose exec -T database pg_dump -U race race > backup.sql
+docker compose exec -T database psql -U race race < backup.sql
+```
+
+### Without Docker
+
+You need [Node.js](https://nodejs.org) 22.18 or newer and a PostgreSQL database:
 
 ```
 npm ci
 npm run build
-npm start
+DATABASE_URL=postgres://user:password@localhost:5432/race npm start
 ```
 
 These settings are for running it without Docker:
@@ -29,9 +44,10 @@ These settings are for running it without Docker:
 | --- | --- | --- |
 | `PORT` | `3000` | Port for the page and the live connection |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` to allow only this machine. |
-| `DATA_DIR` | `data` | Folder for the SQLite database with all races |
+| `DATABASE_URL` | none, required | The PostgreSQL database for all data |
+| `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-There are no accounts: anyone who can reach the server can create and join races, and watch those that allow it. Keep it inside your network. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -80,6 +96,16 @@ While you wait for the others you can plan your next move, in every mode. It is 
 
 The times are in `shared/rules/time.ts`.
 
+## Accounts, friends and ratings
+
+"Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
+
+- **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to an hour. The server checks at most 30 PINs a minute in total. Devices that are already logged in are not affected.
+- **A forgotten PIN** can only be replaced by the person who runs the server. This prints a new one: `docker compose exec game node server/reset-pin.ts "Name"`
+- **Friends** are added by name and have to accept. They see each other's ratings and whether they are online or in a race, and can invite each other from the lobby.
+- **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
+- **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
+
 ## Watching
 
 Races that somebody is playing right now are listed on the start page under "Watch live". Opening the link or code of a running race works too. The host can choose "Only the players" in the lobby, which hides the race from everyone else once it starts.
@@ -94,7 +120,7 @@ Everyone picks a color for their cars in the lobby. The bar above the board list
 
 Twelve tracks come with the game. Big Oval, First Loop and Twin Hairpins are made up. Martinsville and Daytona Oval are NASCAR ovals, and Monaco, Monza, Silverstone, Bathurst, Le Mans, Spa-Francorchamps and the Nürburgring Nordschleife are road circuits. They follow the shape of the real ones loosely, not to scale. A lap of the Nordschleife takes about 90 turns, three times as many as Big Oval.
 
-"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. After that you can add oil, gravel and turbo zones, which may reach over the walls. Click a zone to change it, remove it or turn its arrows. Saved tracks are on the server, so everyone can race on them, but only the browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
+"Draw your own track" on the start page opens the editor. Click the paper to place the corners of the outer wall, then the inner wall, then the start line. After that you can add oil, gravel and turbo zones, which may reach over the walls. Click a zone to change it, remove it or turn its arrows. Saved tracks are on the server, so everyone can race on them, but only the account or browser that drew a track can change or delete it. "Save as file" and "Open file" move tracks between servers.
 
 The paper can be up to 120 by 80 squares. The editor refuses walls that cross, a start line with room for fewer than two cars, tracks no car can get around, and zones that could trap a car.
 
@@ -110,6 +136,6 @@ To add a theme, copy a block in `client/themes.css` and give it a new name, add 
 - `server/` checks every move, stores races and keeps all devices in step.
 - `client/` draws the page.
 
-`npm run dev` starts a server that reloads on changes, `npm test` runs the tests, and `npm run typecheck` checks the types.
+`npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
 
 GitHub runs all of this on every pull request and on `master`, and also starts the game in Docker. The steps are in `.github/workflows/checks.yml`.

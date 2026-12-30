@@ -66,7 +66,7 @@ export function parseMessage(text: string): ClientMessage | null {
     case 'create': {
       const time = TIME_MODES.find((t) => t === m.time);
       return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && isNames(m.names)
-        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, names: m.names }
+        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, rated: m.rated === true, names: m.names }
         : null;
     }
     case 'open':
@@ -97,6 +97,17 @@ export function parseMessage(text: string): ClientMessage | null {
       const color = CAR_COLORS.find((c) => c === m.color);
       return color && typeof m.seat === 'number' ? { type: 'setColor', seat: m.seat, color } : null;
     }
+    case 'register':
+    case 'login':
+      return typeof m.name === 'string' && typeof m.pin === 'string' ? { type: m.type, name: m.name, pin: m.pin } : null;
+    case 'changePin':
+      return typeof m.old === 'string' && typeof m.pin === 'string' ? { type: 'changePin', old: m.old, pin: m.pin } : null;
+    case 'addFriend':
+    case 'removeFriend':
+    case 'invite':
+      return typeof m.name === 'string' ? { type: m.type, name: m.name } : null;
+    case 'declineInvite':
+      return typeof m.code === 'string' ? { type: 'declineInvite', code: m.code } : null;
     case 'setWatch': {
       const watch = WATCH_MODES.find((w) => w === m.watch);
       return watch ? { type: 'setWatch', watch } : null;
@@ -107,6 +118,7 @@ export function parseMessage(text: string): ClientMessage | null {
     case 'leave':
     case 'start':
     case 'rematch':
+    case 'logout':
       return { type: m.type };
     default:
       return null;

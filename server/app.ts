@@ -2,6 +2,9 @@ import { createReadStream, statSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
+import { Accounts } from './accounts.ts';
+import type { Database } from './database.ts';
+import { importSqlite } from './import-sqlite.ts';
 import { serveLive } from './live.ts';
 import { Races } from './races.ts';
 import { Store } from './store.ts';
@@ -41,7 +44,9 @@ function serveFiles(folder: string): RequestListener {
 export interface AppOptions {
   readonly port: number;
   readonly host: string;
-  /** Folder for the database. Leave it out to keep everything in memory. */
+  /** Where everything is saved. It stays open when the app closes. */
+  readonly database: Database;
+  /** Folder that may hold the SQLite file of an older version, to carry its data over. */
   readonly dataDir?: string;
   /** Folder with the built page. Leave it out to serve the page through Vite for development. */
   readonly pageDir?: string;
@@ -50,12 +55,13 @@ export interface AppOptions {
 }
 
 export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
-  const store = new Store(options.dataDir);
-  const tracks = new Tracks(store);
+  const store = await Store.open(options.database);
+  if (options.dataDir) await importSqlite(store, options.dataDir);
+  const tracks = await Tracks.open(store);
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));
-  const live = serveLive(http, races, tracks, store, options.aiPause ?? 600);
+  const live = serveLive(http, races, tracks, new Accounts(store), store, options.aiPause ?? 600);
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {
@@ -78,7 +84,6 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
       await closePage();
       http.closeAllConnections();
       await new Promise((done) => http.close(done));
-      store.close();
     },
   };
 }
