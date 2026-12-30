@@ -1,4 +1,5 @@
 import { ZONE_KINDS, type Zone, type ZoneKind } from '../shared/rules/track.ts';
+import { arrowRow } from './arrows.ts';
 import { path } from './board.ts';
 import { el, svg } from './dom.ts';
 
@@ -27,8 +28,10 @@ export function drawZones(zones: readonly Zone[], attributes: Record<string, str
     // Several tracks can be on one page, so each pattern needs its own id. It starts in the middle of its zone.
     const id = `zone-${patterns++}`;
     const middle = (key: 'x' | 'y'): number => (Math.min(...zone.area.map((p) => p[key])) + Math.max(...zone.area.map((p) => p[key]))) / 2;
-    const angle = zone.kind === 'turbo' ? (Math.atan2(zone.push.y, zone.push.x) * 180) / Math.PI : 0;
-    const tile = { id, x: -1, y: -1, width: 2, height: 2, viewBox: '-1 -1 2 2', patternUnits: 'userSpaceOnUse', patternTransform: `translate(${middle('x')} ${middle('y')}) rotate(${angle})` };
+    const { angle, count } = zone.kind === 'turbo' ? arrowRow(zone) : { angle: 0, count: 1 };
+    // An even number of arrows has a gap in the middle, so that none is cut off at the ends.
+    const x = count % 2 === 0 ? 0 : -1;
+    const tile = { id, x, y: -1, width: 2, height: 2, viewBox: '-1 -1 2 2', patternUnits: 'userSpaceOnUse', patternTransform: `translate(${middle('x')} ${middle('y')}) rotate(${angle})` };
     const d = path(zone.area);
     group.append(
       svg('pattern', tile, svg('path', { d: TILES[zone.kind], class: `zone-mark ${zone.kind}` })),
