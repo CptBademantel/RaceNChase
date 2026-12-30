@@ -7,7 +7,7 @@ import { svg } from './dom.ts';
 /** The pen for each car color. All are dark enough for the white number on the car. */
 export const PENS: Record<CarColor, string> = {
   blue: '#1d4fd7', red: '#d0262d', green: '#14803c', orange: '#b45309',
-  purple: '#7c3aed', teal: '#0e7490', pink: '#be185d', black: '#1f2937',
+  purple: '#7c3aed', teal: '#0e7490', pink: '#be185d', gray: '#4b5563',
 };
 
 export const path = (polygon: Polygon): string => `M${polygon.map((p) => `${p.x} ${p.y}`).join('L')}Z`;

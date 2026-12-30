@@ -10,7 +10,7 @@ export const AI_LEVELS = ['easy', 'medium', 'hard'] as const;
 export type AiLevel = (typeof AI_LEVELS)[number];
 
 /** The colors a car can have, in the order they are handed out. */
-export const CAR_COLORS = ['blue', 'red', 'green', 'orange', 'purple', 'teal', 'pink', 'black'] as const;
+export const CAR_COLORS = ['blue', 'red', 'green', 'orange', 'purple', 'teal', 'pink', 'gray'] as const;
 export type CarColor = (typeof CAR_COLORS)[number];
 
 export type RaceStatus = 'lobby' | 'racing' | 'over';

@@ -198,14 +198,14 @@ describe('car colors', () => {
     ben.send({ type: 'join', code, names: ['Ben'] });
     const colors = (r: RaceView) => r.seats.map((s) => s.color);
     expect(colors(await ben.race())).toEqual(['blue', 'red', 'green']);
-    ben.send({ type: 'setColor', seat: 2, color: 'black' });
-    expect(colors(await ben.race())).toEqual(['blue', 'red', 'black']);
+    ben.send({ type: 'setColor', seat: 2, color: 'gray' });
+    expect(colors(await ben.race())).toEqual(['blue', 'red', 'gray']);
     ben.send({ type: 'setColor', seat: 2, color: 'blue' });
     expect((await ben.next('error')).message).toBe('Ana already has that color.');
     ben.send({ type: 'setColor', seat: 0, color: 'pink' });
     expect((await ben.next('error')).message).toBe('That is not your car.');
     ben.send({ type: 'setColor', seat: 2, color: 'red' });
-    expect(colors(await ben.race())).toEqual(['blue', 'black', 'red']);
+    expect(colors(await ben.race())).toEqual(['blue', 'gray', 'red']);
     await ana.race((r) => colors(r)[2] === 'red');
     ana.send({ type: 'start' });
     await ben.race((r) => r.status === 'racing');
