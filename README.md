@@ -4,13 +4,16 @@ A turn-based racing game on graph paper, played in the browser and hosted on you
 
 ## Run it
 
-With Docker:
+Get the code, then run the setup script in its folder:
 
-```
-docker compose up -d --build
-```
+| System | Command |
+| --- | --- |
+| Arch Linux, macOS | `./setup.sh` |
+| Windows | Double-click `setup.bat` |
 
-Then open `http://<address of the machine>:3000`. Races are kept in the `race-n-chase-data` volume, so they survive updates. To use another port, set `PORT`, for example `PORT=8080 docker compose up -d`.
+It installs Docker if that is missing, starts the game and prints the addresses to open. On macOS it needs [Homebrew](https://brew.sh) to install Docker. On Windows it may ask you to restart once and run it again. Run the script again after pulling a new version.
+
+If Docker is already running, `docker compose up -d --build` does the same. Races are kept in the `race-n-chase-data` volume, so they survive updates. The game uses port 3000. To change that, put `PORT=8080` in a file named `.env` in this folder.
 
 Without Docker you need [Node.js](https://nodejs.org) 22.18 or newer:
 
