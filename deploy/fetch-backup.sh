@@ -11,6 +11,7 @@ folder=${2:-$HOME/race-n-chase-backups}
 [[ $server != -* ]] || fail 'The server comes first, for example root@play.example.com.'
 
 # Sends one line with name, size and age in hours, and then the file. One connection asks for a password only once.
+# shellcheck disable=SC2016 # The server fills these in.
 send_newest='set -e
 file=$(ls -t /var/backups/race-n-chase/*.dump | head -n 1)
 echo "$(basename "$file") $(stat -c %s "$file") $(( ($(date +%s) - $(stat -c %Y "$file")) / 3600 ))"
@@ -20,6 +21,7 @@ umask 077
 mkdir -p "$folder"
 part=$(mktemp "$folder/.fetching-XXXXXX")
 trap 'rm -f "$part" "$part.info"' EXIT
+# shellcheck disable=SC2029
 ssh "$server" "$send_newest" | { IFS= read -r info && printf '%s\n' "$info" > "$part.info" && cat > "$part"; } \
   || fail "No backup came from $server. Can this computer log in there with ssh, and has the server been set up with deploy/setup.sh?"
 read -r name size hours < "$part.info"
