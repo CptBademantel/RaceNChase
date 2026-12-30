@@ -80,7 +80,25 @@ describe('deleting an account', () => {
     const again = await player(3, 'Ana');
     expect(again.last('races')!.races.every((r) => !r.yours)).toBe(true);
     ben.send({ type: 'rematch' });
-    await ben.until(() => expect(ben.last('race')?.race.status).toBe('racing'));
+    await ben.until(() => expect(ben.last('error')?.message).toContain('Nobody is left'));
+    expect((await store.races.find(code))!.status).toBe('over');
+  });
+
+  it.each([false, true])('leaves its car out of a rematch, so the others can drive (rated: %s)', async (rated) => {
+    const [ana, ben, cy] = [await player(1, 'Ana'), await player(2, 'Ben'), await player(3, 'Cy')];
+    const code = await raceOf(ana, [ben, cy], rated);
+    ana.send({ type: 'deleteAccount', pin: PIN });
+    await ben.until(() => expect(ben.last('race')?.race.seats[0]!.out).toBe(true));
+    cy.send({ type: 'giveUp', seat: 2 });
+    await ben.until(() => expect(ben.last('race')?.race.status).toBe('over'));
+    ben.send({ type: 'rematch' });
+    await cy.until(() => expect(cy.last('race')?.race).toMatchObject({ status: 'racing', moves: [], seats: [{ name: 'Ben', wins: 1 }, { name: 'Cy', wins: 0 }] }));
+    if (rated) expect(cy.last('race')!.race.clock!.left).toHaveLength(2);
+    for (const [i, who] of [ben, cy, ben].entries()) {
+      who.send({ type: 'move', turn: i, accel: { x: 0, y: 0 } });
+      await cy.until(() => expect(cy.last('race')?.race.moves).toHaveLength(i + 1));
+    }
+    expect((await store.races.find(code))!.seats).toHaveLength(2);
   });
 
   it('lets a rated race and a tournament go on for the others', async () => {

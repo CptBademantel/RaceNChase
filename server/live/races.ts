@@ -1,7 +1,7 @@
 import { UserError } from '../errors.ts';
 import { playsIn } from '../races/seats.ts';
 import { mayWatch } from '../races/watching.ts';
-import type { RaceRecord } from '../store.ts';
+import { DELETED, type RaceRecord } from '../store.ts';
 import type { Handlers, Live, ScreenHandlers, Visitor } from './live.ts';
 import { WAIT } from './tournaments.ts';
 import { noWatching } from './watching.ts';
@@ -72,7 +72,7 @@ export function raceScreens(live: Live): RaceScreens {
   /** Otherwise a rated race could be won against somebody who has gone. */
   const requireEveryone = async (code: string, token: string): Promise<void> => {
     const race = await races.get(code);
-    const away = race.seats.find((s) => ![...clients].some((c) => c.token === s.owner && c.code === code));
+    const away = race.seats.find((s) => s.owner !== DELETED && ![...clients].some((c) => c.token === s.owner && c.code === code));
     if (away && (await races.view(race, token, live.isConnected)).rated) {
       throw new UserError(`${away.name} is not here. A rated race starts when everyone has it open.`);
     }

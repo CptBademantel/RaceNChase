@@ -2,7 +2,7 @@ import type { RaceView } from '../shared/protocol.ts';
 import { isOver, moveOptions, movesLater, playMove, rollOn, type Accel, type RaceState } from '../shared/rules/race.ts';
 import { MISSED_TURNS_ALLOWED } from '../shared/rules/tournament.ts';
 import { UserError } from './errors.ts';
-import { backToLobby, nextRace } from './races/again.ts';
+import { backToLobby, rematchOf } from './races/again.ts';
 import { RaceBook } from './races/book.ts';
 import { freshClock, limitOf, TickingClocks } from './races/clock.ts';
 import { RaceInvites } from './races/invites.ts';
@@ -83,9 +83,10 @@ export class Races {
    * plays in the race is looking at it. Call after every change to a race and whenever a device comes or goes.
    */
   async runClock(race: RaceRecord, watched: boolean): Promise<RaceRecord> {
-    const people = race.seats.filter((s) => s.owner !== null).length;
-    const tick = watched && race.status === 'racing' && !race.waiting && race.clock !== undefined
-      && race.clock.idle < IDLE_ROUNDS * people && race.seats[stateOf(race).current]!.owner !== null;
+    const drivers = race.seats.filter((s, i) => s.owner !== null && race.status === 'racing' && this.isStillIn(race, i)).length;
+    // In a tournament everyone who stays away is soon out of the race, and the others wait for its result.
+    const isIdle = !race.tournament && race.clock !== undefined && race.clock.idle >= IDLE_ROUNDS * drivers;
+    const tick = watched && race.status === 'racing' && !race.waiting && race.clock !== undefined && !isIdle && race.seats[stateOf(race).current]!.owner !== null;
     if (tick === this.#clocks.has(race)) return race;
     if (tick) {
       this.#clocks.start(race);
@@ -94,6 +95,14 @@ export class Races {
     const left = this.#clocks.left(race);
     this.#clocks.stop(race);
     return race.clock ? this.#book.save({ ...race, clock: { ...race.clock, left } }) : race;
+  }
+
+  /** Pauses every clock and saves the time left. Call before the server stops, since a clock ticks only in memory. */
+  async restClocks(): Promise<void> {
+    for (const code of this.#clocks.codes()) {
+      const race = await this.#store.races.find(code);
+      if (race) await this.runClock(race, false);
+    }
   }
 
   /** Milliseconds until the current car runs out of time, or null while no clock is ticking. */
@@ -167,7 +176,9 @@ export class Races {
     const next = playMove(state, accel);
     const limit = limitOf(race);
     let { clock } = race;
-    if (clock && limit && race.seats[player]!.owner !== null) {
+    // A car without a driver rolls on by itself, which says nothing about whether somebody is there.
+    if (clock && race.seats[player]!.out) clock = { ...clock, expired: clock.expired.filter((i) => i !== player) };
+    else if (clock && limit && race.seats[player]!.owner !== null) {
       const left = this.#clocks.left(race);
       left[player] = Math.min(left[player]! + limit.perTurn * 1000, limit.start * 1000);
       clock = { left, idle: expired ? clock.idle + 1 : 0, expired: [...clock.expired.filter((i) => i !== player), ...(expired ? [player] : [])] };
@@ -223,7 +234,8 @@ export class Races {
     if (race.tournament) throw new UserError('A race in a tournament has no rematch.');
     // Alone it goes on against the best run so far, unless it was a friend's.
     const ghost = race.solo && !race.ghost?.friend ? ghostOf(await bestRun(this.#store, token, race.track, race.laps), token) : {};
-    return this.#book.save({ ...nextRace(race), ...ghost, ...freshClock(race), status: 'racing' });
+    const next = rematchOf(race);
+    return this.#book.save({ ...next, ...ghost, ...freshClock(next), status: 'racing' });
   }
 
   backToLobby(token: string, code: string, isHere: (owner: string) => boolean): Promise<RaceRecord> {

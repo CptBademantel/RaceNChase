@@ -101,6 +101,34 @@ describe('the clock', () => {
     await tick(code);
     expect((await view(code)).clock!.running).toBe(true);
   });
+  it('does not count players who gave up, or what their cars do by themselves', async () => {
+    const code = await begin('bullet', ['ana', 'ben', 'cy']);
+    await races.giveUp('ben', code, 1);
+    // Three rounds of the two who still drive. The car of Ben rolls on in between.
+    for (let i = 0; i < 6; i++) {
+      expect((await tick(code)).clock!.idle).toBe(i);
+      expect((await view(code)).clock!.running).toBe(true);
+      pass(10);
+      await races.timeUp(code);
+    }
+    await tick(code);
+    expect(await view(code)).toMatchObject({ status: 'racing', clock: { running: false } });
+    expect((await races.get(code)).clock!.idle).toBe(6);
+    await move('ana', code);
+    await tick(code);
+    expect((await view(code)).clock!.running).toBe(true);
+  });
+  it('goes on in a tournament until everyone who stays away is out', async () => {
+    const seats = ['ana', 'ben', 'cy'].map((owner) => ({ name: owner, owner }));
+    const { code } = await races.forTournaments.create({ code: 'CUPS', name: 'Cup', round: 1 }, firstLoop, 1, 'bullet', false, seats);
+    await races.forTournaments.begin(code, () => true);
+    for (let i = 0; i < 20 && (await races.get(code)).status === 'racing'; i++) {
+      await tick(code);
+      pass(10);
+      await races.timeUp(code);
+    }
+    expect(await races.get(code)).toMatchObject({ status: 'over', walkover: [2] });
+  });
   it('is not there for AI cars or without a limit', async () => {
     const { code } = await races.lobby.create('ana', 'first-loop', 1, 'bullet', [], ['Ana']);
     await races.lobby.addAi('ana', code, 'easy');
@@ -266,5 +294,25 @@ describe('over the network', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     ana.send({ type: 'open', code });
     expect(await ana.race((r) => r.clock!.running)).toMatchObject({ moves: [keep] });
+  });
+
+  it('keeps the time that is left when the server restarts in the middle of a turn', async () => {
+    const [ana, ben] = [await device(1), await device(2)];
+    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, zones: [], time: 'bullet', names: ['Ana'] });
+    const { code } = await ana.race(() => true);
+    ben.send({ type: 'join', code, names: ['Ben'] });
+    await ana.race((r) => r.seats.length === 2);
+    ana.send({ type: 'start' });
+    await ben.race((r) => r.clock?.running === true);
+    await vi.advanceTimersByTimeAsync(4000);
+    await app.close();
+    const [now, after] = (await store.races.find(code))!.clock!.left;
+    expect(now).toBeLessThanOrEqual(6000);
+    expect(now).toBeGreaterThan(5000);
+    expect(after).toBe(10_000);
+    app = await startApp({ port: 0, host: '127.0.0.1', database, pageDir: '.', aiPause: 0 });
+    const eve = await device(3);
+    eve.send({ type: 'open', code });
+    expect((await eve.race(() => true)).clock).toEqual({ left: [now, 10_000], running: false, expired: [] });
   });
 });
