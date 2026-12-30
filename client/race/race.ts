@@ -8,6 +8,7 @@ import { countdown } from '../clock.ts';
 import { el, sureButton } from '../dom.ts';
 import { ghostNow, newBests } from '../ghost.ts';
 import { goHome } from '../navigation.ts';
+import { showWithChat, updateChat } from './chat.ts';
 import { describe, headline } from './headline.ts';
 import { clocks, raceInfo } from './info.ts';
 import { missingLines } from './leaving.ts';
@@ -101,5 +102,6 @@ export function showRace(view: RaceView): void {
   if (board.element.isConnected) {
     page.querySelector('.info')!.replaceWith(info);
     page.querySelector('.side')!.replaceWith(side);
-  } else page.replaceChildren(info, board.element, side);
+    updateChat(view);
+  } else showWithChat(view, info, board.element, side);
 }

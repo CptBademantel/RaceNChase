@@ -99,6 +99,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 | [Best runs](docs/best-runs.md) | Racing against ghosts |
 | [Tournaments](docs/tournaments.md) | Championship and knockout |
 | [Watching](docs/watching.md) | Who can watch a race |
+| [Chat](docs/chat.md) | Talking at a race |
 | [Colors and scores](docs/colors.md) | Car colors and wins |
 | [Tracks](docs/tracks.md) | The built-in tracks and the editor |
 | [Releases](docs/releases.md) | Version numbers, and how a release gets on the server |

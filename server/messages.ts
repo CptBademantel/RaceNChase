@@ -1,6 +1,7 @@
 import type { ClientMessage } from '../shared/protocol.ts';
 import { accountsParsers } from './messages/accounts.ts';
 import { adminParsers } from './messages/admin.ts';
+import { chatParsers } from './messages/chat.ts';
 import { friendsParsers } from './messages/friends.ts';
 import { isObject, type Fields, type ParsersOf } from './messages/form.ts';
 import { racesParsers } from './messages/races.ts';
@@ -13,6 +14,7 @@ import { watchingParsers } from './messages/watching.ts';
 const PARSERS: ParsersOf<ClientMessage> = {
   ...accountsParsers,
   ...adminParsers,
+  ...chatParsers,
   ...friendsParsers,
   ...racesParsers,
   ...runsParsers,
