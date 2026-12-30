@@ -9,3 +9,4 @@ Players find these under "Rules" in the header bar. That text is in `client/rule
 - AI opponents play by the same rules. Easy and medium keep to a top speed of 3 and 4, and both keep ways out open where other cars could trap them. Hard takes the quickest route it can find. Perfect knows the fewest turns to the finish from every point at every speed, and looks several moves ahead to block other cars and avoid being blocked.
 - Crossing the line backwards takes a lap away.
 - When a car finishes, the round is played out. The car farthest past the line wins.
+- Whoever gives up is out, and the car rolls on by itself. The race goes on for the others and ends when one is left, who wins. In a rated race giving up counts as last place.
