@@ -1,0 +1,183 @@
+/*
+ * The moving background behind the page, one scene per theme. index.html has
+ * six empty layers, and a theme places as many of them as it needs.
+ *
+ * Only transform and opacity may move. The browser hands those to the graphics
+ * chip, so nothing is redrawn and phones stay cool. The theme picker shows the
+ * same scenes in small, so sizes are relative to the scene (cqw, cqh). With reduced motion
+ * switched on in the system, every scene stands still.
+ */
+.scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; container-type: size; pointer-events: none; background: var(--background); }
+.scene i { position: absolute; display: none; }
+
+@keyframes slide-left { to { transform: translateX(calc(-1 * var(--tile))); } }
+@keyframes slide-down { to { transform: translateY(var(--tile)); } }
+@keyframes slide-diagonal { to { transform: translate(calc(-1 * var(--tile)), calc(-1 * var(--tile-y))); } }
+@keyframes turn { to { transform: rotate(1turn); } }
+@keyframes breathe { 50% { opacity: 0.45; } }
+@keyframes bob { 50% { transform: translateY(-14px); } }
+
+/* ---------- Neon: lights racing along the lines of a dark grid */
+.scene[data-theme='neon'] {
+  i { display: block; }
+  :nth-child(1) { inset: 0; background: linear-gradient(#3b438066 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, #3b438066 1px, transparent 1px) 0 0 / 48px 48px; }
+  :nth-child(2) { inset: -20%; background: radial-gradient(circle at 25% 30%, #7a45ff38, transparent 38%), radial-gradient(circle at 80% 75%, #1ff0e624, transparent 35%); animation: breathe 9s ease-in-out infinite; }
+  :nth-child(n + 3) { left: 0; width: 240px; height: 3px; margin-top: -1px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--light)); transform: translateX(-240px); animation: race-right var(--time) linear infinite; }
+  :nth-child(3) { --light: #1ff0e6; --time: 11s; top: 144px; }
+  :nth-child(4) { --light: #ff66d8; --time: 15s; top: 432px; animation-delay: -6s; }
+  :nth-child(5) { --light: #b680ff; --time: 13s; bottom: auto; top: 672px; animation-delay: -9s; }
+  :nth-child(6) { --light: #ffa224; --time: 14s; left: auto; right: 0; top: 288px; background: linear-gradient(270deg, transparent, var(--light)); transform: translateX(240px); animation-name: race-left; animation-delay: -3s; }
+}
+/* The last part of each round is a pause outside the screen. */
+@keyframes race-right { 65%, 100% { transform: translateX(100cqw); } }
+@keyframes race-left { 65%, 100% { transform: translateX(-100cqw); } }
+
+/* ---------- Paper: pencil sketches and paper planes over a drifting sheet */
+.scene[data-theme='paper'] {
+  :nth-child(-n + 4) { display: block; }
+  :nth-child(1) { --tile: 32px; --tile-y: 32px; inset: 0 -32px -32px 0; background: linear-gradient(#cfdfe9 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, #cfdfe9 1px, transparent 1px) 0 0 / 32px 32px; animation: slide-diagonal 16s linear infinite; }
+  :nth-child(2) { --tile: 560px; --tile-y: 480px; inset: 0 -560px -480px 0; background: url('./scenes/doodles.svg'); animation: slide-diagonal 120s linear infinite; }
+  :nth-child(3), :nth-child(4) { left: 0; top: 22%; width: 90px; aspect-ratio: 12 / 7; background: url('./scenes/plane.svg') center / contain no-repeat; transform: translateX(-120px); animation: glide 26s linear infinite; }
+  :nth-child(4) { top: 78%; width: 60px; animation-duration: 34s; animation-delay: -14s; }
+}
+@keyframes glide {
+  0% { transform: translate(-120px, 0) rotate(4deg); }
+  25% { transform: translate(25cqw, 5cqh) rotate(-6deg); }
+  50% { transform: translate(52cqw, -4cqh) rotate(5deg); }
+  75%, 100% { transform: translate(calc(100cqw + 20px), -14cqh) rotate(-8deg); }
+}
+
+/* ---------- Cyberpunk: rain over a city at night */
+.scene[data-theme='cyberpunk'] {
+  i { display: block; }
+  :nth-child(1) { inset: 0; background: radial-gradient(ellipse 70% 55% at 75% 100%, #ff2a5040, transparent), radial-gradient(ellipse 80% 60% at 20% 100%, #00d5e838, transparent); animation: breathe 7s ease-in-out infinite; }
+  :nth-child(2) { --tile: 720px; inset: auto -720px 0 0; height: 300px; background: url('./scenes/city-far.svg') 0 100% repeat-x; animation: slide-left 140s linear infinite; }
+  :nth-child(3) { --tile: 960px; inset: auto -960px 0 0; height: 220px; background: url('./scenes/city-near.svg') 0 100% repeat-x; animation: slide-left 80s linear infinite; }
+  :nth-child(4) { inset: auto 0 0; height: 2px; box-shadow: 0 0 60px 30px #fcee0a26; animation: flicker 8s linear infinite; }
+  :nth-child(5), :nth-child(6) { --tile: 280px; inset: -40% -20%; background: url('./scenes/rain.svg'); rotate: 12deg; animation: slide-down 1.6s linear infinite; }
+  :nth-child(5) { opacity: 0.55; background-size: 120px 140px; --tile: 140px; }
+}
+@keyframes flicker { 0%, 61%, 64%, 70%, 73%, 100% { opacity: 1; } 62%, 63%, 71%, 72% { opacity: 0.2; } }
+
+/* ---------- Steampunk: clockwork and steam. The small gear has half the teeth, so it turns twice as fast. */
+.scene[data-theme='steampunk'] {
+  --size: clamp(260px, 52cqmin, 520px);
+  i { display: block; }
+  :nth-child(1) { inset: 0; background: radial-gradient(circle at 15% 100%, #c9702a4d, transparent 45%), radial-gradient(circle at 90% 0%, #c9702a33, transparent 40%); animation: breathe 6s ease-in-out infinite; }
+  :nth-child(2), :nth-child(4) { width: var(--size); aspect-ratio: 1; background: url('./scenes/gear-large.svg') center / contain no-repeat; animation: turn 90s linear infinite; }
+  :nth-child(2) { left: calc(var(--size) * -0.42); bottom: calc(var(--size) * -0.3); }
+  :nth-child(4) { right: calc(var(--size) * -0.35); top: calc(var(--size) * -0.2); animation-duration: 120s; }
+  /* Both centers are 300 of 424 units apart, up and to the right, where a tooth meets a gap. */
+  :nth-child(3) { width: calc(var(--size) * 0.5283); aspect-ratio: 1; left: calc(var(--size) * 0.3159); bottom: calc(var(--size) * 0.4359); background: url('./scenes/gear-small.svg') center / contain no-repeat; animation: turn 45s linear infinite reverse; }
+  :nth-child(5), :nth-child(6) { bottom: -60px; left: 12%; width: 260px; aspect-ratio: 1; background: url('./scenes/steam.svg') center / contain no-repeat; opacity: 0; animation: rise 14s ease-out infinite; }
+  :nth-child(6) { left: 72%; animation-duration: 18s; animation-delay: -8s; }
+}
+@keyframes rise {
+  0% { transform: translateY(0) scale(0.4); opacity: 0; }
+  20% { opacity: 0.7; }
+  100% { transform: translate(60px, -75cqh) scale(1.9); opacity: 0; }
+}
+
+/* ---------- Jump n Run: a blocky world rolling by */
+.scene[data-theme='platformer'] {
+  background: linear-gradient(#6fc3ff, #c4ebff);
+  i { display: block; }
+  :nth-child(1) { --tile: 720px; inset: 0 -720px auto 0; height: 352px; background: url('./scenes/clouds.svg') repeat-x; animation: slide-left 90s linear infinite; }
+  :nth-child(2) { --tile: 960px; inset: auto -960px 48px 0; height: 272px; background: url('./scenes/hills.svg') 0 100% repeat-x; animation: slide-left 110s linear infinite; }
+  :nth-child(3) { --tile: 128px; inset: auto -128px 0 0; height: 64px; background: url('./scenes/ground.svg') repeat-x; animation: slide-left 8s linear infinite; }
+  :nth-child(4), :nth-child(5) { width: 160px; height: 48px; left: 2%; top: 46%; background: url('./scenes/platform.svg'); animation: bob 5s ease-in-out infinite; }
+  :nth-child(5) { left: auto; right: 2%; top: 64%; animation-delay: -2s; }
+  :nth-child(6) { width: 40px; height: 32px; left: calc(2% + 60px); top: calc(46% - 52px); background: url('./scenes/gem.svg'); animation: spin-gem 3s ease-in-out infinite; }
+}
+@keyframes spin-gem { 50% { transform: scaleX(0.15); } }
+
+/* ---------- Synthwave: a grid rolling towards you from the sunset */
+.scene[data-theme='synthwave'] {
+  background: linear-gradient(#160833, #4a1261 45%, #b02a72 62%, #1c0b3a 62%);
+  :nth-child(-n + 4) { display: block; }
+  :nth-child(1) { inset: 0 0 38%; background: url('./scenes/stars.svg'); animation: breathe 6s ease-in-out infinite; }
+  :nth-child(2) { width: 44cqmin; aspect-ratio: 1; left: calc(50% - 22cqmin); bottom: 36%; border-radius: 50%; background: linear-gradient(#ffd76a, #ff5f7a 60%, #d92a8c); mask: linear-gradient(#000 50%, transparent 50% 53%, #000 53% 62%, transparent 62% 66%, #000 66% 74%, transparent 74% 79%, #000 79% 86%, transparent 86%); }
+  :nth-child(3) { left: 0; right: 0; top: 62%; bottom: 0; background: linear-gradient(#5a1a72, #1c0b3a); }
+  :nth-child(4) { left: -100%; right: -100%; top: 62%; height: 1200px; transform-origin: 50% 0; background: linear-gradient(#ff4fb0 2px, transparent 2px) 0 0 / 80px 80px, linear-gradient(90deg, #ff4fb0 2px, transparent 2px) 50% 0 / 80px 80px; opacity: 0.55; animation: roll 3.5s linear infinite; }
+}
+@keyframes roll {
+  from { transform: perspective(260px) rotateX(72deg) translateY(-80px); }
+  to { transform: perspective(260px) rotateX(72deg); }
+}
+
+/* ---------- Retro arcade: a starfield in chunky steps behind scanlines */
+.scene[data-theme='arcade'] {
+  :nth-child(-n + 5) { display: block; }
+  :nth-child(1), :nth-child(2) { --tile: 320px; inset: -320px 0 0; background: url('./scenes/pixel-stars.svg'); opacity: 0.45; animation: slide-down 40s steps(80) infinite; }
+  :nth-child(2) { background-position: 130px 70px; opacity: 0.9; animation-duration: 20s; }
+  :nth-child(3), :nth-child(4) { left: 0; top: 24%; width: 48px; height: 24px; background: url('./scenes/saucer.svg'); transform: translateX(-60px); animation: patrol 24s steps(120) infinite; }
+  :nth-child(4) { top: 82%; animation-direction: reverse; animation-duration: 32s; animation-delay: -12s; }
+  :nth-child(5) { inset: 0; background: repeating-linear-gradient(#0000 0 2px, #00000073 2px 4px); }
+}
+@keyframes patrol { to { transform: translateX(calc(100cqw + 60px)); } }
+
+/* ---------- Blueprint: a plan that draws itself */
+.scene[data-theme='blueprint'] {
+  i { display: block; }
+  :nth-child(1) { inset: 0; background: linear-gradient(#ffffff1f 1px, transparent 1px) 0 0 / 120px 120px, linear-gradient(90deg, #ffffff1f 1px, transparent 1px) 0 0 / 120px 120px, linear-gradient(#ffffff0f 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, #ffffff0f 1px, transparent 1px) 0 0 / 24px 24px; }
+  :nth-child(2), :nth-child(3) { width: 420px; height: 330px; left: -80px; bottom: 6%; background: url('./scenes/car-plan.svg'); opacity: 0; animation: sketch 18s ease-in-out infinite; }
+  :nth-child(3) { left: auto; right: -110px; bottom: auto; top: 8%; animation-delay: -9s; }
+  /* Measuring lines with a tick at each end. */
+  :nth-child(n + 4) { left: 3%; top: 40%; width: 60%; height: 16px; background: linear-gradient(#cfe4ff, #cfe4ff) 0 50% / 100% 1px no-repeat, linear-gradient(#cfe4ff, #cfe4ff) 0 0 / 2px 100% no-repeat, linear-gradient(#cfe4ff, #cfe4ff) 100% 0 / 2px 100% no-repeat; transform: scaleX(0); transform-origin: 0 50%; animation: measure 12s ease-in-out infinite; }
+  :nth-child(5) { left: 35%; top: 96%; animation-delay: -4s; }
+  :nth-child(6) { left: 97%; top: 12%; width: 70cqh; rotate: 90deg; animation-delay: -8s; }
+}
+@keyframes sketch { 0%, 100% { opacity: 0; } 35%, 65% { opacity: 0.5; } }
+@keyframes measure { 0% { transform: scaleX(0); opacity: 0.6; } 40%, 75% { transform: scaleX(1); opacity: 0.6; } 95%, 100% { transform: scaleX(1); opacity: 0; } }
+
+/* ---------- Space: stars, a ringed planet and a turning station */
+.scene[data-theme='space'] {
+  :nth-child(-n + 5) { display: block; }
+  :nth-child(1) { inset: 0; background: radial-gradient(ellipse 60% 50% at 20% 25%, #2a4fa047, transparent), radial-gradient(ellipse 55% 60% at 85% 80%, #8a3a7a3d, transparent); }
+  :nth-child(2), :nth-child(3) { --tile: 360px; inset: 0 -360px 0 0; background: url('./scenes/stars.svg'); opacity: 0.6; animation: slide-left 120s linear infinite; }
+  :nth-child(3) { --tile: 540px; right: -540px; background-size: 540px; opacity: 1; animation-duration: 90s; }
+  :nth-child(4) { width: 360px; height: 240px; left: -70px; bottom: 4%; background: url('./scenes/planet.svg'); animation: bob 16s ease-in-out infinite; }
+  :nth-child(5) { width: 260px; height: 260px; right: -80px; top: 12%; background: url('./scenes/station.svg'); animation: turn 80s linear infinite; }
+}
+
+/* ---------- Rally: driving through a forest, with sun between the trees and dust in the air */
+.scene[data-theme='rally'] {
+  background: linear-gradient(#3b5c3c, #203a2a 70%);
+  i { display: block; }
+  :nth-child(1) { --tile: 720px; inset: auto -720px 0 0; height: 300px; background: url('./scenes/pines-far.svg') repeat-x; animation: slide-left 70s linear infinite; }
+  :nth-child(2), :nth-child(3) { inset: -20% 0 0; background: linear-gradient(100deg, transparent 18%, #ffe9a03b 22% 27%, transparent 33% 52%, #ffe9a02e 57% 60%, transparent 66%); transform-origin: 50% 0; animation: sunbeams 11s ease-in-out infinite; }
+  :nth-child(3) { scale: -1 1; animation-duration: 15s; animation-delay: -6s; }
+  :nth-child(4) { --tile: 900px; inset: auto -900px 0 0; height: 240px; background: url('./scenes/pines-near.svg') repeat-x; animation: slide-left 40s linear infinite; }
+  :nth-child(5), :nth-child(6) { width: 420px; height: 180px; left: 0; bottom: -70px; background: radial-gradient(closest-side, #c9a06e73, transparent); transform: translateX(100cqw); animation: dust 13s linear infinite; }
+  :nth-child(6) { animation-delay: -6.5s; }
+}
+@keyframes sunbeams { 0%, 100% { transform: rotate(-4deg); opacity: 0.35; } 50% { transform: rotate(5deg); opacity: 1; } }
+@keyframes dust { to { transform: translateX(-420px) scale(1.5); } }
+
+/* ---------- Tokyo night: lanterns over a wet street, with city lights passing by */
+.scene[data-theme='tokyo'] {
+  background: linear-gradient(#0e1026, #241a40 72%, #12122a 72%);
+  i { display: block; }
+  :nth-child(1) { --tile: 800px; inset: auto -800px 28% 0; height: 320px; background: url('./scenes/city-lights.svg') repeat-x; animation: slide-left 60s linear infinite; }
+  :nth-child(2) { --tile: 800px; inset: 72% -800px auto 0; height: 200px; background: url('./scenes/wet-street.svg') repeat-x; animation: slide-left 60s linear infinite; }
+  :nth-child(n + 3) { width: 90px; height: 190px; top: 40px; left: 2%; background: url('./scenes/lantern.svg'); transform-origin: 50% 0; animation: sway 6s ease-in-out infinite alternate; }
+  :nth-child(4) { left: 9%; top: -10px; animation-duration: 7s; animation-delay: -3s; }
+  :nth-child(5) { left: auto; right: 2%; animation-duration: 6.5s; animation-delay: -5s; }
+  :nth-child(6) { left: auto; right: 9%; top: -20px; animation-duration: 7.5s; animation-delay: -2s; }
+}
+@keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+
+/* ---------- Winter: snow falling on a forest */
+.scene[data-theme='winter'] {
+  background: linear-gradient(#8fbfdc, #d3e8f4 75%);
+  :nth-child(-n + 4) { display: block; }
+  :nth-child(1) { inset: auto 0 30px; height: 200px; background: url('./scenes/pines-winter.svg') repeat-x; opacity: 0.7; }
+  :nth-child(2) { inset: auto -10% -60px; height: 130px; border-radius: 50% 50% 0 0; background: #f7fbfe; }
+  :nth-child(3), :nth-child(4) { --tile: 300px; inset: -300px -10% 0; background: url('./scenes/snow.svg'); rotate: 6deg; animation: slide-down 14s linear infinite; }
+  :nth-child(3) { --tile: 180px; background-size: 180px; opacity: 0.7; animation-duration: 16s; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene i { animation: none !important; }
+  .scene[data-theme='blueprint'] :nth-child(-n + 3) { opacity: 0.5; }
+}
