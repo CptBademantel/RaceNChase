@@ -1,8 +1,10 @@
 import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage, type TrackView } from '../shared/protocol.ts';
-import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
+import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import { Standings } from '../shared/rules/standings.ts';
+import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { Board, drawTrack, penStyle } from './board.ts';
+import { Clocks, timeDetail, timeName } from './clock.ts';
 import { Connection } from './connection.ts';
 import { el } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
@@ -26,6 +28,7 @@ let raceState: RaceState | null = null;
 let board: { code: string; board: Board; standings: Standings } | null = null;
 /** True between a click and the server's answer, so a second click does nothing. */
 let waiting = false;
+const clocks = new Clocks();
 
 const editorInAddress = (): boolean => location.hash.startsWith(EDITOR);
 const codeInAddress = (): string => (editorInAddress() ? '' : location.hash.slice(1).toUpperCase());
@@ -181,10 +184,21 @@ function updateRaceList(races: readonly RaceSummary[]): void {
           return el('div', { className: 'race-row' },
             el('div', {},
               el('strong', { textContent: r.players.join(', ') }),
-              el('span', { className: 'hint', textContent: `${r.trackName}, ${plural(r.laps, 'lap')}, code ${r.code}` })),
+              el('span', { className: 'hint', textContent: `${r.trackName}, ${plural(r.laps, 'lap')}, ${r.time === 'none' ? '' : `${timeName(r.time)}, `}code ${r.code}` })),
             button);
         })),
   );
+}
+
+/** The time mode picked on the home page. */
+let chosenTime: TimeMode = 'none';
+
+function timeChoices(): HTMLElement {
+  return el('div', { className: 'time-choices' }, ...TIME_MODES.map((mode) => {
+    const input = el('input', { type: 'radio', name: 'time', value: mode, checked: mode === chosenTime });
+    input.onchange = () => (chosenTime = mode);
+    return el('label', { className: 'time-choice' }, input, el('span', {}, el('b', { textContent: timeName(mode) }), el('span', { className: 'hint', textContent: timeDetail(mode) })));
+  }));
 }
 
 function showHome(): void {
@@ -204,13 +218,17 @@ function showHome(): void {
     el('fieldset', {}, el('legend', { textContent: 'Track' }), trackList, draw),
     el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps),
     el('fieldset', {},
+      el('legend', { textContent: 'Time' }),
+      timeChoices(),
+      el('p', { className: 'hint', textContent: 'When your time runs out, your car keeps its speed for that turn. The clock never fills above its starting time.' })),
+    el('fieldset', {},
       el('legend', { textContent: 'Players at this screen' }),
       names.element,
       el('p', { className: 'hint', textContent: 'After you create the race, you can add AI opponents, and others can join from their own device.' })),
     el('button', { type: 'submit', className: 'primary', textContent: 'Create race' }));
   form.onsubmit = (event) => {
     event.preventDefault();
-    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), names: names.read() });
+    connection.send({ type: 'create', trackId: chosenTrack, laps: Number(laps.value), time: chosenTime, names: names.read() });
   };
 
   const code = el('input', { id: 'code', maxLength: 4, required: true, autocomplete: 'off', className: 'code-input' });
@@ -314,6 +332,7 @@ function showLobby(view: RaceView): void {
     el('section', { className: 'panel' },
       el('h1', { textContent: `Race ${view.code}` }),
       el('p', { textContent: `${view.track.name}, ${plural(view.laps, 'lap')}` }),
+      el('p', { textContent: view.time === 'none' ? 'No time limit' : `${timeName(view.time)}: ${timeDetail(view.time)}` }),
       el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
       el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
       local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
@@ -373,21 +392,50 @@ function headline(view: RaceView, state: RaceState): { title: string; detail: st
   const seat = view.seats[state.current]!;
   const finishing = state.cars.some((c) => c.finishedPast !== null);
   const lastRound = finishing ? ' Last round: the car farthest past the line wins.' : '';
-  if (seat.ai) return { title: `${seat.name} is thinking`, detail: `The computer moves in a moment.${lastRound}` };
+  const planner = plannerOf(view, state);
+  const plan = planner === null ? '' : view.seats[planner]!.premove ? ' Your next move is planned. Pick it again to cancel.' : ' You can already plan your next move.';
+  if (seat.ai) return { title: `${seat.name} is thinking`, detail: `The computer moves in a moment.${plan}${lastRound}` };
   if (!seat.yours) {
     const away = seat.connected ? '' : ' They are disconnected right now.';
-    return { title: `${seat.name} is choosing`, detail: `Waiting for their move.${away}${lastRound}` };
+    return { title: `${seat.name} is choosing`, detail: `Waiting for their move.${away}${plan}${lastRound}` };
   }
   const allCrash = moveOptions(state).every((o) => o.kind === 'crash');
   return {
     title: `${seat.name}, your turn`,
-    detail: (allCrash ? 'There is no way to avoid a crash now.' : 'Pick one of the marked points.') + lastRound,
+    detail: (seat.premoveLost ? 'Another car blocked your planned move. ' : '') + (allCrash ? 'There is no way to avoid a crash now.' : 'Pick one of the marked points.') + lastRound,
   };
 }
 
+/**
+ * The car this device can plan a move for while it waits, or null. People who share a screen
+ * cannot plan ahead: the others would see it, and the next click belongs to somebody else.
+ */
+function plannerOf(view: RaceView, state: RaceState): number | null {
+  const mine = view.seats.flatMap((s, i) => (s.yours ? [i] : []));
+  return mine.length === 1 && movesLater(state, mine[0]!) ? mine[0]! : null;
+}
+
+/** The car that a pick on this device steers now: the one that is up, or the one that plans ahead. */
+const moverOf = (view: RaceView, state: RaceState): number | null =>
+  !isOver(state) && view.seats[state.current]!.yours ? state.current : plannerOf(view, state);
+
+/** The second click of a double click must not plan or cancel anything. */
+const DOUBLE_CLICK = 250;
+let lastPick = 0;
+
 function pick(accel: Accel): void {
-  if (waiting || !race) return;
-  waiting = connection.send({ type: 'move', turn: race.moves.length, accel });
+  if (waiting || !race || !raceState) return;
+  const mover = moverOf(race, raceState);
+  if (mover === null) return;
+  const now = performance.now();
+  if (mover === raceState.current) {
+    waiting = connection.send({ type: 'move', turn: race.moves.length, accel });
+  } else if (now - lastPick > DOUBLE_CLICK) {
+    const { premove } = race.seats[mover]!;
+    const cancel = premove !== null && premove.x === accel.x && premove.y === accel.y;
+    connection.send({ type: 'premove', step: raceState.cars[mover]!.path.length, accel: cancel ? null : accel });
+  }
+  lastPick = now;
 }
 
 const ARROWS = ['↖', '↑', '↗', '←', '•', '→', '↙', '↓', '↘'];
@@ -397,12 +445,16 @@ const PUSHES = ['up and left', 'up', 'up and right', 'left', 'keep speed', 'righ
  * The nine choices as buttons. The points on the board are too small for
  * fingers on a phone, and at high speed they can lie beyond the edge of the paper.
  */
-function movePad(state: RaceState, myTurn: boolean): HTMLElement {
-  const options = myTurn ? moveOptions(state) : [];
+function movePad(view: RaceView, state: RaceState, mover: number | null): HTMLElement {
+  const options = mover === null ? [] : moveOptions(state, mover);
+  const later = mover !== state.current;
+  const premove = mover === null ? null : view.seats[mover]!.premove;
   return el('div', { className: 'pad', role: 'group', ariaLabel: 'Change your speed' }, ...ARROWS.map((arrow, i) => {
     const option = options[i];
     const note = option?.kind === 'crash' ? ', hits a wall' : option?.kind === 'blocked' ? ', blocked by a car' : '';
-    const button = el('button', { type: 'button', textContent: arrow, className: option?.kind ?? '', disabled: !option || option.kind === 'blocked', ariaLabel: PUSHES[i]! + note, title: PUSHES[i]! + note });
+    const chosen = option !== undefined && premove !== null && premove.x === option.accel.x && premove.y === option.accel.y;
+    const button = el('button', { type: 'button', textContent: arrow, className: `${option?.kind ?? ''}${later ? ' later' : ''}`, disabled: !option || (option.kind === 'blocked' && !later), ariaLabel: PUSHES[i]! + note, title: PUSHES[i]! + note });
+    if (later) button.setAttribute('aria-pressed', String(chosen));
     if (option) button.onclick = () => pick(option.accel);
     return button;
   }));
@@ -422,7 +474,8 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
       el('div', { className: 'car-name' },
         el('span', { className: 'place', textContent: `${place}.` }),
         el('span', { className: 'pen', textContent: String(player + 1) }),
-        el('strong', { textContent: seat.name, title: seat.name })),
+        el('strong', { textContent: seat.name, title: seat.name }),
+        clocks.face(view, player, state.current)),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: seat.connected ? status : `${status}, disconnected` }),
         stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), stat('Wins', String(seat.wins), 'stat later')),
@@ -432,7 +485,7 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
     el('div', { className: 'race-facts' },
       el('strong', { textContent: view.track.name }),
       el('span', { className: 'hint', textContent: `Race ${view.raceNumber}, round ${state.round}` }),
-      el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, code ${view.code}` })),
+      el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, ${view.time === 'none' ? '' : `${timeName(view.time)}, `}code ${view.code}` })),
     el('ol', { className: 'cars' }, ...cards));
 }
 
@@ -449,7 +502,9 @@ function showRace(view: RaceView): void {
   if (board?.code !== view.code) board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
   const myTurn = !isOver(state) && view.seats[state.current]!.yours;
   const colors = view.seats.map((s) => s.color);
-  board.board.render(state, { colors, onPick: myTurn ? pick : null, follow: carToFollow(view, state) });
+  const mover = moverOf(view, state);
+  board.board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, follow: carToFollow(view, state) });
+  clocks.reset();
 
   const { title, detail } = headline(view, state);
   document.title = myTurn ? `Your turn: ${view.seats[state.current]!.name}` : `Race ${view.code}`;
@@ -472,6 +527,8 @@ function showRace(view: RaceView): void {
   };
 
   const color = colors[isOver(state) ? state.winners[0]! : state.current]!;
+  const expired = isOver(state) ? [] : (view.clock?.expired ?? []);
+  const paused = view.clock !== null && !view.clock.running && !isOver(state) && !view.seats[state.current]!.ai;
   const watching = !view.seats.some((s) => s.yours);
   // A phone hides the arrows, the hint and this row, and shows the buttons that do something now next to the headline.
   const phoneButtons = [canRematch && rematchButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
@@ -479,10 +536,14 @@ function showRace(view: RaceView): void {
     el('div', { className: 'headline', style: penStyle(color) },
       board.board.map,
       el('div', { className: 'headline-text', role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
+      !isOver(state) && clocks.face(view, state.current, state.current),
       el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [homeButton()]))),
-    !watching && !isOver(state) && movePad(state, myTurn),
-    el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
-    el('div', { className: 'buttons' }, canRematch && rematchButton(), undoButton('Undo last move'), homeButton()),
+    !watching && !isOver(state) && movePad(view, state, mover),
+    el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
+      ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),
+      paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
+      ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
+    el('div', { className: 'buttons' }, canRematch && rematchButton(), !view.clock && undoButton('Undo last move'), homeButton()),
     el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';
@@ -494,8 +555,8 @@ function showRace(view: RaceView): void {
 }
 
 window.addEventListener('keydown', (event) => {
-  // Keys pressed in the settings menu are not moves.
-  if (event.target instanceof Element && event.target.closest('[popover]')) return;
+  // Keys pressed in the settings menu or the rules are not moves.
+  if (event.target instanceof Element && event.target.closest('[popover], dialog')) return;
   if (editor?.paper.isConnected) {
     const typing = event.target instanceof HTMLInputElement;
     if (!typing && (event.ctrlKey || event.metaKey) && event.key === 'z') {
@@ -505,9 +566,11 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || !raceState || isOver(raceState)) return;
-  if (!race?.seats[raceState.current]?.yours || !/^[1-9]$/.test(event.key)) return;
+  if (!race || !/^[1-9]$/.test(event.key)) return;
+  const mover = moverOf(race, raceState);
+  if (mover === null) return;
   const key = Number(event.key) - 1;
   const accel = { x: (key % 3) - 1, y: 1 - Math.floor(key / 3) };
-  const option = moveOptions(raceState).find((o) => o.accel.x === accel.x && o.accel.y === accel.y);
-  if (option && option.kind !== 'blocked') pick(accel);
+  const option = moveOptions(raceState, mover).find((o) => o.accel.x === accel.x && o.accel.y === accel.y);
+  if (option && (option.kind !== 'blocked' || mover !== raceState.current)) pick(accel);
 });

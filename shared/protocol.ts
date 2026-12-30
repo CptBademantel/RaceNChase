@@ -1,5 +1,6 @@
 import type { Accel } from './rules/race.ts';
 import type { TrackDraft } from './rules/draft.ts';
+import type { TimeMode } from './rules/time.ts';
 import type { Track } from './rules/track.ts';
 
 /** Messages between the browser and the server. Both sides use these types. */
@@ -25,6 +26,19 @@ export interface SeatView {
   readonly color: CarColor;
   /** Races won since the lobby, this one included once it is over. A draw counts for everyone in it. */
   readonly wins: number;
+  /** The move this device has planned for its next turn. Always null for seats of other devices. */
+  readonly premove: Accel | null;
+  /** Whether another car got in the way of the planned move, so this turn has to be played by hand. */
+  readonly premoveLost: boolean;
+}
+
+export interface ClockView {
+  /** Milliseconds left by seat, at the moment this was sent. Means nothing for AI cars, which have no clock. */
+  readonly left: readonly number[];
+  /** Whether the clock of the current car is ticking. It rests while an AI car is up or everyone is away. */
+  readonly running: boolean;
+  /** The seats that ran out of time on their latest move. */
+  readonly expired: readonly number[];
 }
 
 export interface RaceView {
@@ -32,6 +46,9 @@ export interface RaceView {
   readonly status: RaceStatus;
   readonly track: Track;
   readonly laps: number;
+  readonly time: TimeMode;
+  /** Null without a time limit. */
+  readonly clock: ClockView | null;
   /** 1 for the first race, one more with every rematch. */
   readonly raceNumber: number;
   readonly seats: readonly SeatView[];
@@ -54,6 +71,7 @@ export interface RaceSummary {
   readonly status: RaceStatus;
   readonly trackName: string;
   readonly laps: number;
+  readonly time: TimeMode;
   readonly players: readonly string[];
   readonly full: boolean;
   readonly yours: boolean;
@@ -61,7 +79,7 @@ export interface RaceSummary {
 
 export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
-  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly names: readonly string[] }
+  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly names: readonly string[] }
   | { readonly type: 'open'; readonly code: string }
   | { readonly type: 'close' }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
@@ -73,6 +91,11 @@ export type ClientMessage =
   | { readonly type: 'start' }
   /** `turn` is the number of moves the player had seen, so a late or doubled click is ignored. */
   | { readonly type: 'move'; readonly turn: number; readonly accel: Accel }
+  /**
+   * Plans the next move of this device's only car, or drops the plan with null. `step` is the number of
+   * moves that car has made, so a plan that arrives after the turn it was meant for is ignored.
+   */
+  | { readonly type: 'premove'; readonly step: number; readonly accel: Accel | null }
   | { readonly type: 'undo'; readonly turn: number }
   | { readonly type: 'rematch' }
   /** Saves a drawn track. With an id it replaces that track, without one it adds a new track. */

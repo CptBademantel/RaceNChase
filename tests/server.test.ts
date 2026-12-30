@@ -67,7 +67,7 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-const create = { type: 'create', trackId: 'first-loop', laps: 1, names: ['Ana'] } as const;
+const create = { type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: ['Ana'] } as const;
 
 async function twoDevices() {
   const ana = await Device.connect(app.port, 1);

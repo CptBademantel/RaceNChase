@@ -1,10 +1,14 @@
 import { AI_LEVELS, CAR_COLORS, type ClientMessage } from '../shared/protocol.ts';
 import { TRACK_LIMITS, type TrackDraft } from '../shared/rules/draft.ts';
 import type { Point } from '../shared/rules/geometry.ts';
+import type { Accel } from '../shared/rules/race.ts';
+import { TIME_MODES } from '../shared/rules/time.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
 const isStep = (v: unknown): v is -1 | 0 | 1 => v === -1 || v === 0 || v === 1;
+
+const toAccel = (v: unknown): Accel | null => (isObject(v) && isStep(v.x) && isStep(v.y) ? { x: v.x, y: v.y } : null);
 
 const toPoint = (v: unknown): Point | null =>
   isObject(v) && Number.isInteger(v.x) && Number.isInteger(v.y) ? { x: v.x as number, y: v.y as number } : null;
@@ -38,18 +42,24 @@ export function parseMessage(text: string): ClientMessage | null {
   switch (m.type) {
     case 'hello':
       return typeof m.token === 'string' && /^[0-9a-f]{32}$/.test(m.token) ? { type: 'hello', token: m.token } : null;
-    case 'create':
-      return typeof m.trackId === 'string' && typeof m.laps === 'number' && isNames(m.names)
-        ? { type: 'create', trackId: m.trackId, laps: m.laps, names: m.names }
+    case 'create': {
+      const time = TIME_MODES.find((t) => t === m.time);
+      return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isNames(m.names)
+        ? { type: 'create', trackId: m.trackId, laps: m.laps, time, names: m.names }
         : null;
+    }
     case 'open':
       return typeof m.code === 'string' ? { type: 'open', code: m.code } : null;
     case 'join':
       return typeof m.code === 'string' && isNames(m.names) ? { type: 'join', code: m.code, names: m.names } : null;
-    case 'move':
-      return typeof m.turn === 'number' && isObject(m.accel) && isStep(m.accel.x) && isStep(m.accel.y)
-        ? { type: 'move', turn: m.turn, accel: { x: m.accel.x, y: m.accel.y } }
-        : null;
+    case 'move': {
+      const accel = toAccel(m.accel);
+      return typeof m.turn === 'number' && accel ? { type: 'move', turn: m.turn, accel } : null;
+    }
+    case 'premove': {
+      const accel = toAccel(m.accel);
+      return typeof m.step === 'number' && (accel || m.accel === null) ? { type: 'premove', step: m.step, accel } : null;
+    }
     case 'addAi': {
       const level = AI_LEVELS.find((l) => l === m.level);
       return level ? { type: 'addAi', level } : null;

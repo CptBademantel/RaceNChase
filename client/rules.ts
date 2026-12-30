@@ -1,0 +1,104 @@
+import { crashPenalty } from '../shared/rules/race.ts';
+import { TIME_LIMITS, TIME_MODES } from '../shared/rules/time.ts';
+import { gridPath, penStyle } from './board.ts';
+import { timeName } from './clock.ts';
+import { el, svg } from './dom.ts';
+
+const EXAMPLE_SPEED = 5;
+
+/** What the window shows, from top to bottom. A new part of the game only needs another section here. */
+const SECTIONS: readonly { readonly title: string; readonly picture?: () => Element; readonly rules: readonly string[] }[] = [
+  {
+    title: 'Moving',
+    picture: movePicture,
+    rules: [
+      'Your car repeats its last move every turn. You can change that move by one square across, up or down, or both.',
+      'The nine points show where you can go. The one in the middle keeps your speed and direction.',
+      'You can only gain or lose one square of speed per turn, so brake before the corner.',
+      'Everyone starts on the line, standing still.',
+    ],
+  },
+  {
+    title: 'Crashing',
+    rules: [
+      'A move that crosses a wall is a crash. Touching a wall is fine.',
+      `After a crash your car is back where it was and stands still. You miss half your crash speed in turns, rounded up: at speed ${EXAMPLE_SPEED} that is ${crashPenalty(EXAMPLE_SPEED)} turns.`,
+    ],
+  },
+  {
+    title: 'Other cars',
+    rules: [
+      'You cannot land on a point where another car is, or pass exactly through it. Everywhere else you can pass.',
+      'Blocking others is allowed. If cars leave you no free point at all, you crash.',
+    ],
+  },
+  {
+    title: 'Winning',
+    rules: [
+      'You finish when your last lap ends on the finish line or beyond it.',
+      'The round is then played out, so going first is no advantage.',
+      'If several cars finish in that round, the one farthest past the line wins. Equally far is a draw, and counts as a win for each of them.',
+      'Crossing the line backwards takes a lap away.',
+    ],
+  },
+  {
+    title: 'Playing against the clock',
+    picture: timeTable,
+    rules: [
+      'The clock never fills above its starting time.',
+      'When your time runs out, your car keeps its speed for that turn, even into a wall. If another car blocks that, it takes the slowest safe move.',
+      'AI cars have no clock, and moves cannot be undone.',
+    ],
+  },
+  {
+    title: 'Planning ahead',
+    rules: [
+      'While you wait, you can pick your next move. It is made as soon as your turn comes, and nobody else sees it. Pick it again to cancel.',
+      'If another car is in the way by then, the plan is dropped and you choose as usual.',
+      'This only works when you are the only player on your device.',
+    ],
+  },
+];
+
+/** A car that went three across and one up, with the nine points it can go to next. */
+function movePicture(): SVGSVGElement {
+  const points = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => svg('circle', { cx: 7 + x, cy: 1 + y, r: 0.26, class: 'dot' })));
+  const picture = svg('svg', { viewBox: '-0.5 -0.5 10 4', class: 'move-picture', role: 'img', 'aria-label': 'A car moved three squares across and one up. Its nine next points lie around the same move again.' },
+    svg('path', { d: gridPath(9, 3), class: 'grid' }),
+    svg('line', { x1: 1, y1: 3, x2: 4, y2: 2, class: 'trail' }),
+    svg('line', { x1: 4, y1: 2, x2: 7, y2: 1, class: 'planned' }),
+    ...points,
+    svg('circle', { cx: 1, cy: 3, r: 0.16, class: 'car-body' }),
+    svg('circle', { cx: 4, cy: 2, r: 0.4, class: 'car-body' }));
+  picture.setAttribute('style', penStyle('blue'));
+  return picture;
+}
+
+function timeTable(): HTMLElement {
+  const row = (tag: 'th' | 'td', ...cells: string[]): HTMLElement => el('tr', {}, ...cells.map((textContent) => el(tag, { textContent })));
+  return el('table', {},
+    el('thead', {}, row('th', 'Mode', 'Start', 'After every turn')),
+    el('tbody', {}, ...TIME_MODES.map((mode) => {
+      const limit = TIME_LIMITS[mode];
+      return limit ? row('td', timeName(mode), `${limit.start} seconds`, `+${limit.perTurn} seconds`) : null;
+    })));
+}
+
+/** The window with the rules. It opens on top of any page, and a race goes on behind it. */
+export function rulesWindow(): HTMLDialogElement {
+  const close = el('button', { type: 'button', textContent: 'Close' });
+  const title = el('h1', { id: 'rules-title', textContent: 'Rules' });
+  const text = el('div', { className: 'rules-text', tabIndex: 0 },
+    ...SECTIONS.map(({ title, picture, rules }) => el('section', {},
+      el('h2', { textContent: title }),
+      picture?.() ?? null,
+      el('ul', {}, ...rules.map((textContent) => el('li', { textContent }))))));
+  const dialog = el('dialog', { className: 'rules' }, el('div', { className: 'rules-top' }, title, close), text);
+  dialog.setAttribute('aria-labelledby', title.id);
+  close.onclick = () => dialog.close();
+  // The dialog has no padding of its own, so a click that hits it directly is a click beside the window.
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+  return dialog;
+}
