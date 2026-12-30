@@ -137,4 +137,4 @@ GitHub runs all of this on every pull request and on `master`, and also starts t
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share the game for any noncommercial purpose. Commercial use is not allowed.
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share the game for any noncommercial purpose. Commercial use is not allowed. The license also applies to all earlier versions, from before it was added.
