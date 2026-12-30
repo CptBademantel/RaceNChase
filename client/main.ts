@@ -1,4 +1,5 @@
 import type { ServerMessage } from '../shared/protocol.ts';
+import { RULES_VERSION } from '../shared/rules/version.ts';
 import { linkInAddress } from './account.ts';
 import { codeInAddress, EDITOR } from './address.ts';
 import { account, connect, notice, page, showNotice, state } from './app.ts';
@@ -75,6 +76,7 @@ function receive(message: ServerMessage): void {
       if (codeInAddress() !== message.tournament.code) history.pushState(null, '', `#${message.tournament.code}`);
       return showTournament(message.tournament);
     case 'race':
+      if (message.race.rules !== RULES_VERSION) return showNotice('The driving rules have changed. Reload the page.');
       state.race = message.race;
       state.tournament = null;
       if (codeInAddress() !== message.race.code) history.pushState(null, '', `#${message.race.code}`);
