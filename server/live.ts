@@ -8,6 +8,7 @@ import { Drawings } from './drawings.ts';
 import { UserError } from './errors.ts';
 import { accountScreens } from './live/accounts.ts';
 import { adminScreens } from './live/admin.ts';
+import { chatScreens } from './live/chat.ts';
 import { friendScreens } from './live/friends.ts';
 import { MessageLimits } from './live/limits.ts';
 import { listScreens } from './live/lists.ts';
@@ -34,6 +35,7 @@ function connectParts(base: LiveBase): Live {
   const parts: LiveParts = {
     ...accountScreens(live),
     ...adminScreens(live),
+    ...chatScreens(live),
     ...friendScreens(live),
     ...listScreens(live),
     ...presence(live),
@@ -102,8 +104,8 @@ export function serveLive(
       if (!message) return send(client, { type: 'error', message: 'The server did not understand that. Reload the page.' });
       void inTurn(async () => {
         await handle(client, message);
-        // A move or a look at best runs changes nothing about friends, and the end of a race is covered by update.
-        if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'bestRuns') live.refreshMe();
+        // A move, a line in the chat or a look at best runs changes nothing about friends, and the end of a race is covered by update.
+        if (message.type !== 'move' && message.type !== 'premove' && message.type !== 'say' && message.type !== 'bestRuns') live.refreshMe();
       }).catch((error: unknown) => sendError(client, error));
     });
   });

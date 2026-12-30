@@ -1,5 +1,6 @@
 import type { AccountNews, AccountRequest, LoginRequest } from './protocol/accounts.ts';
 import type { AdminNews, AdminRequest } from './protocol/admin.ts';
+import type { ChatNews, ChatRequest } from './protocol/chat.ts';
 import type { FriendRequest } from './protocol/friends.ts';
 import type { RaceNews, RaceRequest } from './protocol/races.ts';
 import type { RunNews, RunRequest } from './protocol/runs.ts';
@@ -11,6 +12,7 @@ import type { WatchNews, WatchRequest } from './protocol/watching.ts';
 
 export * from './protocol/accounts.ts';
 export * from './protocol/admin.ts';
+export * from './protocol/chat.ts';
 export * from './protocol/friends.ts';
 export * from './protocol/races.ts';
 export * from './protocol/runs.ts';
@@ -22,6 +24,7 @@ export type ClientMessage =
   | LoginRequest
   | AccountRequest
   | AdminRequest
+  | ChatRequest
   | FriendRequest
   | RaceRequest
   | RunRequest
@@ -32,6 +35,7 @@ export type ClientMessage =
 export type ServerMessage =
   | AccountNews
   | AdminNews
+  | ChatNews
   | RaceNews
   | RunNews
   | TournamentNews

@@ -1,0 +1,43 @@
+.chat-body { background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.8rem; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 0.5rem; height: 16rem; }
+.chat-body h2 { font-size: 1.05rem; }
+.chat-lines { margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 0.3rem; align-content: start; }
+.chat-lines li { overflow-wrap: anywhere; }
+.chat-lines:empty::before { content: 'Nobody has written anything yet.'; color: var(--muted); font-size: 0.875rem; }
+.chat-lines strong, .chat-text { unicode-bidi: isolate; }
+.chat-pen { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.35rem; border-radius: 50%; background: var(--pen); }
+.chat-pen.watching { background: none; border: 2px solid var(--muted); }
+.chat form { display: flex; gap: 0.4rem; }
+.chat input { flex: 1; min-width: 0; }
+.chat-toggle { display: none; }
+
+/* Below the track in the lobby, and below the arrows in a race, where it takes the height that is left. */
+.lobby > .panel, .live > .board { grid-row: span 2; }
+.lobby { grid-template-rows: auto 1fr; }
+.live { grid-template-rows: auto auto 1fr; }
+.live .chat-body { grid-template-rows: minmax(0, 1fr) auto; height: clamp(10rem, 100vh - 49.5rem, 26rem); }
+.live .chat-body h2 { display: none; }
+
+/* Without room for it, a race has a button in the corner of the board, which opens the chat over it. */
+@media (max-width: 820px), (max-height: 920px) {
+  .live > .board { grid-area: 2 / 1 / span 2; }
+  .live > .side { grid-area: 2 / 2 / span 2; }
+  .live > .chat { grid-area: 2 / 1 / span 2; position: sticky; bottom: 0; z-index: 2; align-self: end; justify-self: end; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 0.4rem; justify-items: end; padding: 0.4rem; min-width: 0; max-height: 100%; }
+  .live > .chat.open { width: min(23rem, 100%); }
+  .live .chat-toggle { grid-row: 2; display: flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
+  .live .chat-body { display: none; }
+  .live .open .chat-body { display: grid; width: 100%; height: auto; min-height: 0; max-height: 18rem; }
+}
+@media (max-width: 820px) {
+  /* The track is only to look at, so on one column the chat goes before it. */
+  .lobby > .panel { grid-row: auto; }
+  .lobby > .board { order: 1; }
+}
+/* The same places as the board has in small-screens.css. */
+@media (max-width: 820px), (pointer: coarse) and (max-height: 500px) {
+  .live > .chat { grid-area: 3 / 1; }
+  .live > .chat.open { width: 100%; }
+  .live:has(.chat) .log { padding-right: 7.5rem; }
+}
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .live > .chat { grid-area: 1 / 2 / -1 / 3; }
+}

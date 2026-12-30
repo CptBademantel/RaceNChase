@@ -2,6 +2,7 @@ import type { ClientMessage } from '../../shared/protocol.ts';
 import { accountOf } from '../accounts.ts';
 import { accountMessages, loginMessages } from './accounts.ts';
 import { adminMessages } from './admin.ts';
+import { chatScreenMessages } from './chat.ts';
 import { deletionMessages } from './deletion.ts';
 import { friendMessages } from './friends.ts';
 import type { Client, Handlers, Live } from './live.ts';
@@ -20,6 +21,7 @@ const handlerFor = (handlers: object, { type }: ClientMessage): AnyHandler | und
 export function messageHandler(live: Live): (client: Client, message: ClientMessage) => Promise<void> {
   const withoutLogin = loginMessages(live);
   const atRace = {
+    ...chatScreenMessages(live),
     ...raceScreenMessages(live),
     ...watchScreenMessages(live),
   };

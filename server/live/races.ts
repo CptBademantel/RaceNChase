@@ -64,6 +64,7 @@ export function raceScreens(live: Live): RaceScreens {
     await update(race);
     // The clocks of the other races run again when somebody is back.
     if (race.tournament && before.tournament !== race.tournament.code) await live.refreshTournament(race.tournament.code);
+    if (before.code !== race.code) await live.sendChat(client, race);
     if (before.code !== race.code) await live.lookedAway(token, before);
   };
 
