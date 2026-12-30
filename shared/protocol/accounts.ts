@@ -1,4 +1,5 @@
 import type { RatedMode, Rating } from '../rules/rating.ts';
+import type { ZoneKind } from '../rules/track.ts';
 import type { AdminView } from './admin.ts';
 import type { FriendView, InviteView } from './friends.ts';
 import type { TrackView } from './tracks.ts';
@@ -9,9 +10,23 @@ export const MAX_NOTE_LENGTH = 40;
 
 export type Ratings = Readonly<Record<RatedMode, Rating>>;
 
+/** What an account brings along to every device. Null for what it has never chosen. */
+export interface Settings {
+  readonly theme: string | null;
+  /** The kinds of zones it last wanted to race with. */
+  readonly zones: readonly ZoneKind[] | null;
+}
+
+/** New settings. What is left out stays as it is. */
+export interface NewSettings {
+  theme?: string;
+  zones?: readonly ZoneKind[];
+}
+
 /** Everything about the account that a device is logged in to. */
 export interface MeView {
   readonly name: string;
+  readonly settings: Settings;
   readonly ratings: Ratings;
   readonly friends: readonly FriendView[];
   /** Names of people who want to be friends. */
@@ -38,6 +53,7 @@ export type LoginRequest =
 export type AccountRequest =
   | { readonly type: 'logout' }
   | { readonly type: 'changePin'; readonly old: string; readonly pin: string }
+  | ({ readonly type: 'saveSettings' } & Readonly<NewSettings>)
   | { readonly type: 'deleteAccount'; readonly pin: string };
 
 /** Messages from the server. */
@@ -47,4 +63,5 @@ export type AccountNews =
   | { readonly type: 'welcome'; readonly tracks: readonly TrackView[]; readonly me: MeView | null }
   /** Sent whenever something about the account or its friends changes. Null after logging out. */
   | { readonly type: 'me'; readonly me: MeView | null }
+  | { readonly type: 'settingsSaved' }
   | { readonly type: 'pinChanged' };
