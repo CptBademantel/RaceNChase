@@ -8,6 +8,7 @@ import { INVITE_TABLES, InviteTable } from './store/invites.ts';
 import { RATING_TABLES, RatingTable } from './store/ratings.ts';
 import { FRIEND_TABLES, FriendTable } from './store/friends.ts';
 import { RUN_TABLES, RunTable } from './store/runs.ts';
+import { bringUpToDate } from './store/steps.ts';
 import { IMPORT_TABLES, ImportTable } from './store/imports.ts';
 
 // So that the rest of the server finds every saved thing here.
@@ -62,9 +63,9 @@ export class Store {
     this.imports = new ImportTable(query);
   }
 
-  /** Creates the tables that are still missing. What is already there stays. */
+  /** Brings a database of any older version up to date. What is in it stays. */
   static async open(database: Database): Promise<Store> {
-    for (const table of TABLES) await database.query(table);
+    await database.transaction((query) => bringUpToDate(query, TABLES));
     return new Store(database);
   }
 
