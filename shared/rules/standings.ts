@@ -44,3 +44,10 @@ export class Standings {
     return (toLine === Infinity ? this.#lap : toLine) + (laps - car.laps - 1) * this.#lap;
   }
 }
+
+/** Who has won when some cars are out. Such a car rolls on by itself and may still be the first across the line. */
+export function winnersWithout(isOut: (player: number) => boolean, state: RaceState, standings: () => Standings): readonly number[] {
+  if (!state.winners.some(isOut)) return state.winners;
+  const left = standings().of(state).filter((s) => !isOut(s.player));
+  return left.filter((s) => s.place === left[0]!.place).map((s) => s.player);
+}

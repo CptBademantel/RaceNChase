@@ -27,7 +27,7 @@ export interface Seat {
   readonly premoveLost?: boolean;
   /** Only in tournaments: how many turns in a row this player has let the time run out. */
   readonly missed?: number;
-  /** Only in tournaments: this player is out of the race, and the car rolls on by itself. */
+  /** This player gave up or dropped out of a tournament, and the car rolls on by itself. */
   readonly out?: boolean;
 }
 
