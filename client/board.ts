@@ -6,24 +6,35 @@ import { svg } from './dom.ts';
 /** Pen colors, by seat. The names double as a label for players who cannot tell the colors apart. */
 export const PENS = ['#1d4fd7', '#d0262d', '#14803c', '#b45309'] as const;
 
-const path = (polygon: Polygon): string => `M${polygon.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
+export const path = (polygon: Polygon): string => `M${polygon.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
+
+export function gridPath(width: number, height: number): string {
+  const vertical = Array.from({ length: width + 1 }, (_, x) => `M${x} 0V${height}`);
+  const horizontal = Array.from({ length: height + 1 }, (_, y) => `M0 ${y}H${width}`);
+  return [...vertical, ...horizontal].join('');
+}
+
+/** The arrow just past the start line that shows which way the race goes. */
+export function arrowAt([s, e]: Track['line'], forward: Point): SVGElement {
+  const length = Math.hypot(forward.x, forward.y);
+  const x = (s.x + e.x) / 2 + (forward.x / length) * 2;
+  const y = (s.y + e.y) / 2 + (forward.y / length) * 2;
+  const angle = (Math.atan2(forward.y, forward.x) * 180) / Math.PI;
+  return svg('path', { d: 'M-1.2 0H1.2M.4 -.8 1.2 0 .4 .8', class: 'arrow', transform: `translate(${x} ${y}) rotate(${angle})` });
+}
 
 /** The paper, track and start line, which stay the same for the whole race. */
 export function drawTrack(track: Track): SVGSVGElement {
   const { width, height, outer, inner, forward } = track;
   const [s, e] = track.line;
   const surface = path(outer) + path(inner);
-  const vertical = Array.from({ length: width + 1 }, (_, x) => `M${x} 0V${height}`).join('');
-  const horizontal = Array.from({ length: height + 1 }, (_, y) => `M0 ${y}H${width}`).join('');
-  const arrow = { x: (s.x + e.x) / 2 + forward.x * 2, y: (s.y + e.y) / 2 + forward.y * 2 };
-  const angle = (Math.atan2(forward.y, forward.x) * 180) / Math.PI;
   const line = { x1: s.x, y1: s.y, x2: e.x, y2: e.y };
   return svg(
     'svg',
     { viewBox: `0 0 ${width} ${height}`, class: 'board' },
     svg('path', { d: surface, class: 'surface', 'fill-rule': 'evenodd' }),
-    svg('path', { d: vertical + horizontal, class: 'grid' }),
-    svg('path', { d: 'M-1.2 0H1.2M.4 -.8 1.2 0 .4 .8', class: 'arrow', transform: `translate(${arrow.x} ${arrow.y}) rotate(${angle})` }),
+    svg('path', { d: gridPath(width, height), class: 'grid' }),
+    arrowAt(track.line, forward),
     svg('line', { ...line, class: 'line-base' }),
     svg('line', { ...line, class: 'line-dash' }),
     svg('path', { d: surface, class: 'wall' }),

@@ -5,7 +5,7 @@ import firstLoopFile from './first-loop.json' with { type: 'json' };
 import twinHairpins from './twin-hairpins.json' with { type: 'json' };
 
 /** Track files store points as [x, y] pairs to stay short and readable. */
-interface TrackFile {
+export interface TrackFile {
   id: string;
   name: string;
   width: number;
@@ -40,6 +40,15 @@ export function parseTrack(file: TrackFile): Track {
 }
 
 export const firstLoop = parseTrack(firstLoopFile);
+
+export function toTrackFile(track: Track): TrackFile {
+  const pair = (p: Point): number[] => [p.x, p.y];
+  const { id, name, width, height, outer, inner, line, forward, starts } = track;
+  return {
+    id, name, width, height,
+    outer: outer.map(pair), inner: inner.map(pair), line: line.map(pair), forward: pair(forward), starts: starts.map(pair),
+  };
+}
 
 /** The tracks that come with the game, easiest first. */
 export const builtInTracks: readonly Track[] = [parseTrack(bigOval), firstLoop, parseTrack(twinHairpins)];

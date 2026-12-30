@@ -1,4 +1,5 @@
 import type { Accel } from './rules/race.ts';
+import type { TrackDraft } from './rules/draft.ts';
 import type { Track } from './rules/track.ts';
 
 /** Messages between the browser and the server. Both sides use these types. */
@@ -33,6 +34,12 @@ export interface RaceView {
   readonly canUndo: boolean;
 }
 
+export interface TrackView {
+  readonly track: Track;
+  /** Whether this device drew the track and may change or delete it. */
+  readonly yours: boolean;
+}
+
 export interface RaceSummary {
   readonly code: string;
   readonly status: RaceStatus;
@@ -56,10 +63,15 @@ export type ClientMessage =
   /** `turn` is the number of moves the player had seen, so a late or doubled click is ignored. */
   | { readonly type: 'move'; readonly turn: number; readonly accel: Accel }
   | { readonly type: 'undo'; readonly turn: number }
-  | { readonly type: 'rematch' };
+  | { readonly type: 'rematch' }
+  /** Saves a drawn track. With an id it replaces that track, without one it adds a new track. */
+  | { readonly type: 'saveTrack'; readonly id: string | null; readonly draft: TrackDraft }
+  | { readonly type: 'deleteTrack'; readonly id: string };
 
 export type ServerMessage =
-  | { readonly type: 'welcome'; readonly tracks: readonly Track[] }
+  | { readonly type: 'welcome'; readonly tracks: readonly TrackView[] }
+  | { readonly type: 'tracks'; readonly tracks: readonly TrackView[] }
+  | { readonly type: 'trackSaved'; readonly id: string }
   | { readonly type: 'races'; readonly races: readonly RaceSummary[] }
   | { readonly type: 'race'; readonly race: RaceView }
   /** The race this device was looking at is no longer there. */

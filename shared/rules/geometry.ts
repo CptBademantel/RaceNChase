@@ -116,3 +116,12 @@ export function isOnSegment(p: Point, a: Point, b: Point): boolean {
     p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)
   );
 }
+
+/** Whether two straight lines share at least one point, ends included. */
+export function segmentsTouch(a: Point, b: Point, c: Point, d: Point): boolean {
+  const side = (p: Point, q: Point, r: Point): number => Math.sign(cross(q.x - p.x, q.y - p.y, r.x - p.x, r.y - p.y));
+  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+  return isOnSegment(c, a, b) || isOnSegment(d, a, b) || isOnSegment(a, c, d) || isOnSegment(b, c, d);
+}
+
+export const isOnWall = (p: Point, wall: Polygon): boolean => polygonEdges(wall).some(([a, b]) => isOnSegment(p, a, b));

@@ -23,6 +23,12 @@ export interface RaceRecord {
   readonly updatedAt: number;
 }
 
+export interface TrackRecord {
+  readonly track: Track;
+  /** The token of the device that drew it, or null for a track that comes with the game. */
+  readonly owner: string | null;
+}
+
 /** Everything the server keeps on disk, in one SQLite file. */
 export class Store {
   readonly #db: DatabaseSync;
@@ -45,16 +51,27 @@ export class Store {
         data TEXT NOT NULL
       ) STRICT;
     `);
+    // Databases from before the track editor have no owner column yet.
+    const columns = this.#db.prepare('PRAGMA table_info(tracks)').all();
+    if (!columns.some((c) => c.name === 'owner')) this.#db.exec('ALTER TABLE tracks ADD COLUMN owner TEXT');
   }
 
-  saveTrack(track: Track, position: number): void {
+  /** Tracks are listed by position. Saving one again keeps its owner. */
+  saveTrack({ track, owner }: TrackRecord, position: number): void {
     this.#db
-      .prepare('INSERT INTO tracks (id, position, data) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET position = excluded.position, data = excluded.data')
-      .run(track.id, position, JSON.stringify(track));
+      .prepare('INSERT INTO tracks (id, position, data, owner) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET position = excluded.position, data = excluded.data')
+      .run(track.id, position, JSON.stringify(track), owner);
   }
 
-  tracks(): Track[] {
-    return this.#db.prepare('SELECT data FROM tracks ORDER BY position, id').all().map((row) => JSON.parse(String(row.data)));
+  tracks(): TrackRecord[] {
+    return this.#db
+      .prepare('SELECT data, owner FROM tracks ORDER BY position, rowid')
+      .all()
+      .map((row) => ({ track: JSON.parse(String(row.data)), owner: row.owner === null ? null : String(row.owner) }));
+  }
+
+  deleteTrack(id: string): void {
+    this.#db.prepare('DELETE FROM tracks WHERE id = ?').run(id);
   }
 
   saveRace(race: RaceRecord): void {

@@ -1,10 +1,14 @@
 import { isOnSegment, leavesTrackAt, type Point } from '../shared/rules/geometry.ts';
 import type { AiLevel } from '../shared/protocol.ts';
 import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
+import { pointIndex, stepsToLine } from '../shared/rules/route.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
 
 /** How fast each level dares to drive. Hard has no limit and takes the quickest route there is. */
 const TOP_SPEED: Record<AiLevel, number> = { easy: 3, medium: 4, hard: Infinity };
+
+/** Remembered moves per track. The limit keeps big custom tracks from filling the memory. */
+const MOVES_KEPT = 500_000;
 
 /** What the search needs to know about a track, worked out once and reused every turn. */
 class TrackMap {
@@ -18,37 +22,13 @@ class TrackMap {
 
   constructor(track: Track) {
     this.track = track;
-    const size = (track.width + 1) * (track.height + 1);
-    this.toLine = new Array<number>(size).fill(Infinity);
-
-    let edge: Point[] = [];
-    const reach = (from: Point, steps: number, next: Point[]): void => {
-      const i = this.index(from);
-      if (this.toLine[i] !== Infinity) return;
-      this.toLine[i] = steps;
-      next.push(from);
-    };
-    const neighbours = (p: Point): Point[] =>
-      ACCELS.map((a) => ({ x: p.x + a.x, y: p.y + a.y })).filter((n) => this.contains(n) && this.isClear(n, p));
-    for (let x = 0; x <= track.width; x++) {
-      for (let y = 0; y <= track.height; y++) {
-        const p = { x, y };
-        for (const from of neighbours(p)) if (lineCrossing(track, from, p) === 1) reach(from, 1, edge);
-      }
-    }
-    for (let steps = 2; edge.length > 0; steps++) {
-      const next: Point[] = [];
-      for (const p of edge) {
-        for (const from of neighbours(p)) if (lineCrossing(track, from, p) === 0) reach(from, steps, next);
-      }
-      edge = next;
-    }
+    this.toLine = stepsToLine(track);
     const onLine = this.toLine.filter((_, i) => pastLine(track, this.#point(i)) === 0);
     this.lapSteps = Math.min(...onLine.filter((steps) => steps > 1));
   }
 
   index(p: Point): number {
-    return p.y * (this.track.width + 1) + p.x;
+    return pointIndex(this.track, p);
   }
 
   contains(p: Point): boolean {
@@ -61,6 +41,7 @@ class TrackMap {
     let clear = this.#clear.get(key);
     if (clear === undefined) {
       clear = leavesTrackAt(a, b, this.track.outer, this.track.inner) === null;
+      if (this.#clear.size >= MOVES_KEPT) this.#clear.clear();
       this.#clear.set(key, clear);
     }
     return clear;
@@ -101,7 +82,7 @@ class TrackMap {
 }
 
 const maps = new Map<string, TrackMap>();
-const MAPS_KEPT = 8;
+const MAPS_KEPT = 4;
 
 function mapOf(track: Track): TrackMap {
   const key = JSON.stringify(track);
@@ -140,8 +121,15 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
 
   // An A* search: nodes wait in the list for the shortest total race they could still lead to.
   const waiting: Node[][] = [];
-  const seen = new Set<number>();
+  /** The fewest turns that reached each position, speed and lap so far. */
+  const reached = new Map<number, number>();
+  const keyOf = (node: Node): number => ((map.index(node.pos) * 128 + node.vel.x + 64) * 128 + node.vel.y + 64) * 16 + node.laps + 8;
   const add = (node: Node): void => {
+    if (node.laps < lapsToWin) {
+      const key = keyOf(node);
+      if (node.turns >= (reached.get(key) ?? Infinity)) return;
+      reached.set(key, node.turns);
+    }
     const total = node.laps >= lapsToWin ? node.turns : node.turns + map.turnsLeft(node.pos, speedOf(node.vel), lapsToWin - node.laps, topSpeed);
     if (total !== Infinity) (waiting[total] ??= []).push(node);
   };
@@ -169,9 +157,8 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
         if (!best || pastLine(track, node.pos) > pastLine(track, best.pos)) best = node;
         continue;
       }
-      const key = ((map.index(node.pos) * 128 + node.vel.x + 64) * 128 + node.vel.y + 64) * 16 + node.laps + 8;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      // A quicker way to the same spot turned up while this one was waiting.
+      if (node.turns > reached.get(keyOf(node))!) continue;
       for (const accel of ACCELS) step(node.pos, node.vel, node.laps, node.turns, accel, node.first);
     }
     if (best) return best.first;

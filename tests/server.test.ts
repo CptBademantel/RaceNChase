@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { startApp } from '../server/app.ts';
 import { parseMessage } from '../server/messages.ts';
+import { Store } from '../server/store.ts';
 import type { ClientMessage, RaceView, ServerMessage } from '../shared/protocol.ts';
+import type { TrackDraft } from '../shared/rules/draft.ts';
 import { firstLoop } from '../shared/tracks/index.ts';
 import { solve } from './solver.ts';
 
@@ -246,6 +249,55 @@ describe('AI opponents', () => {
   });
 });
 
+describe('drawn tracks', () => {
+  const p = (x: number, y: number) => ({ x, y });
+  const draft: TrackDraft = {
+    name: 'Box', width: 20, height: 20, forward: p(1, 0), line: [p(10, 1), p(10, 7)],
+    outer: [p(1, 1), p(19, 1), p(19, 19), p(1, 19)], inner: [p(7, 7), p(13, 7), p(13, 13), p(7, 13)],
+  };
+  it('reach every device, survive a restart and belong to the device that drew them', async () => {
+    const ana = await Device.connect(app.port, 1);
+    const ben = await Device.connect(app.port, 2);
+    ana.send({ type: 'saveTrack', id: null, draft });
+    const { id } = await ana.next('trackSaved');
+    const seen = (await ben.next('tracks')).tracks;
+    expect(seen.map((t) => [t.track.name, t.yours])).toEqual([['Big Oval', false], ['First Loop', false], ['Twin Hairpins', false], ['Box', false]]);
+    for (const steal of [{ type: 'saveTrack', id, draft }, { type: 'deleteTrack', id }] as const) {
+      ben.send(steal);
+      expect((await ben.next('error')).message).toContain('Only the device');
+    }
+    ana.send({ type: 'deleteTrack', id: 'big-oval' });
+    expect((await ana.next('error')).message).toContain('Only the device');
+
+    ben.send({ ...create, trackId: id });
+    const { code } = await ben.race();
+    ana.send({ type: 'saveTrack', id, draft: { ...draft, name: 'Box 2' } });
+    expect((await ana.next('trackSaved')).id).toBe(id);
+    ana.send({ type: 'deleteTrack', id });
+    expect((await ana.next('tracks')).tracks).toHaveLength(3);
+    await app.close();
+    await start();
+    const back = await Device.connect(app.port, 2);
+    back.send({ type: 'open', code });
+    expect((await back.race()).track.name).toBe('Box');
+  });
+  it('are checked by the server too', async () => {
+    const ana = await Device.connect(app.port, 1);
+    ana.send({ type: 'saveTrack', id: null, draft: { ...draft, inner: draft.outer } });
+    expect((await ana.next('error')).message).toContain('each other');
+    expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, outer: Array(61).fill(p(0, 0)) } }))).toBeNull();
+    expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, line: [p(1, 1)] } }))).toBeNull();
+  });
+  it('work with a database from before the editor', () => {
+    const old = new DatabaseSync(join(folder, 'race-n-chase.db'));
+    old.exec("CREATE TABLE tracks (id TEXT PRIMARY KEY, position INTEGER NOT NULL, data TEXT NOT NULL) STRICT; INSERT INTO tracks VALUES ('a', 0, '{}')");
+    old.close();
+    const store = new Store(folder);
+    expect(store.tracks()).toEqual([{ track: {}, owner: null }]);
+    store.close();
+  });
+});
+
 describe('messages and files', () => {
   it('refuses anything the game does not send', () => {
     for (const bad of ['', 'null', '{}', '{"type":"hello","token":"x"}', '{"type":"move","turn":0,"accel":{"x":2,"y":0}}', '{"type":"join","code":"ABCD","names":[1]}']) {
@@ -253,7 +305,6 @@ describe('messages and files', () => {
     }
   });
   it('serves the page and nothing outside its folder', async () => {
-    const { mkdirSync } = await import('node:fs');
     mkdirSync(join(folder, 'page'), { recursive: true });
     writeFileSync(join(folder, 'page', 'index.html'), 'hello');
     const get = (path: string) => fetch(`http://127.0.0.1:${app.port}${path}`);
