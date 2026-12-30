@@ -35,6 +35,23 @@ describe('the rules', () => {
       expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
     }
   });
+  it('give everyone a free pass before anyone gets a second one, when only two can race', () => {
+    for (const n of [3, 5, 15]) {
+      const rounds: Heat[][] = [];
+      for (let r = 0; r < 2 * n; r++) {
+        const heats = drawHeats(range(n), 2, rounds);
+        expect(heats.flatMap((h) => h.cars).sort((a, b) => a! - b!)).toEqual(range(n));
+        expect(heats.map((h) => h.cars.length)).toEqual([...Array.from({ length: (n - 1) / 2 }, () => 2), 1]);
+        rounds.push(heats);
+      }
+      const passes = rounds.map((heats) => heats.at(-1)!);
+      expect(passes.slice(0, n).map((h) => h.cars[0]!).sort((a, b) => a - b)).toEqual(range(n));
+      expect(championshipTable(n, [passes])).toEqual(range(n).map((player) => ({ player, points: 10, wins: 0, place: 1 })));
+    }
+    // Somebody has left, and what older versions saved for a player without a race counts as well.
+    expect(drawHeats([0, 2, 3], 2, [[heat([1, 3]), heat([0])], [heat([1, 0]), heat([2], [1])]]).at(-1)).toEqual({ cars: [3], places: [1] });
+    expect(drawHeats([0, 2], 2, []).map((h) => h.cars.length)).toEqual([2]);
+  });
   it('let players meet new opponents, and the leader start last', () => {
     const first = [heat([0, 1], [1, 2]), heat([2, 3], [1, 2])];
     for (let n = 0; n < 20; n++) {
@@ -122,6 +139,20 @@ describe('the server side', () => {
     expect(end.status).toBe('over');
     expect(championshipTable(3, end.rounds).map((r) => r.points)).toEqual([5, 5, 0]);
   });
+  it('leaves nobody without points on a track for two', async () => {
+    await store.tracks.save({ track: { ...firstLoop, id: 'narrow', starts: firstLoop.starts.slice(0, 2) }, owner: null }, 99);
+    const code = await setUp(['ana', 'ben', 'cy'], { trackIds: ['narrow', 'narrow'] });
+    const opened = await begin(code);
+    expect(opened).toHaveLength(1);
+    const { rounds } = (await tournaments.find(code))!;
+    expect(rounds[0]!.at(-1)).toMatchObject({ code: null, places: [1] });
+    expect(await giveUp(opened[0]!, await driver(opened[0]!, 0))).toMatchObject({ status: 'break' });
+    const [next] = await begin(code);
+    const end = await giveUp(next!, await driver(next!, 0));
+    expect(end.status).toBe('over');
+    expect(new Set(end.rounds.map((round) => round.at(-1)!.cars[0])).size).toBe(2);
+    expect(championshipTable(3, end.rounds).filter((row) => row.points >= 5).length).toBeGreaterThanOrEqual(2);
+  });
   it('races with the chosen zones only, in every round', async () => {
     const code = await setUp(['ana', 'ben'], { zones: ['turbo'] });
     expect(tournaments.view((await tournaments.find(code))!, 'ana', everyone, null).zones).toEqual(['turbo']);
@@ -191,6 +222,31 @@ describe('the server side', () => {
     const { tournament } = await tournaments.startRound('ana', code, everyone);
     expect(tournament.status).toBe('over');
     expect(tournament.entrants[duelWinner(tournament.rounds.at(-1)![0]!)!]!.name).toBe('ana');
+  });
+  it('does not let the host decide a rated race', async () => {
+    const accounts = new Accounts(store);
+    const [ana, ben] = [ownerKey((await accounts.register('a'.repeat(32), 'Ana', '483920')).id), ownerKey((await accounts.register('b'.repeat(32), 'Ben', '483920')).id)];
+    const values = async () => (await store.ratings.of([1, 2])).map((r) => r.rapid.value);
+    const { code } = await tournaments.create(ana, { ...options, trackIds: ['first-loop'], player: 'x' });
+    await tournaments.join(ben, code, ['x']);
+    const [race] = await begin(code, ana);
+    await races.move(await driver(race!, 0), race!, 0, { x: 0, y: 0 });
+    await expect(tournaments.remove(ana, code, 1)).rejects.toThrow('Ben is in a rated race');
+    expect((await races.get(race!)).status).toBe('racing');
+    expect(await values()).toEqual([1200, 1200]);
+    // Leaving of one's own will still loses it.
+    const { races: [over] } = (await tournaments.leave(ben, code))!;
+    expect(over).toMatchObject({ status: 'over', rated: true });
+    expect(await values()).toEqual([1220, 1180]);
+  });
+  it('lets the host remove somebody before the first move, or from a race that is not rated', async () => {
+    const waiting = await setUp(['ana', 'ben', 'cy']);
+    await tournaments.startRound('ana', waiting, everyone);
+    expect((await tournaments.remove('ana', waiting, 1))!.races[0]).toMatchObject({ rated: false });
+    const code = await setUp(['ana', 'ben', 'cy']);
+    const [race] = await begin(code);
+    await races.move(await driver(race!, 0), race!, 0, { x: 0, y: 0 });
+    expect((await tournaments.remove('ana', code, 1))!.tournament.entrants[1]!.left).toBe(true);
   });
   it('rates races between accounts, but not for players who never came', async () => {
     const accounts = new Accounts(store);

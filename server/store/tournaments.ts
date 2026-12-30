@@ -1,6 +1,6 @@
 import type { AiLevel, TournamentStatus } from '../../shared/protocol.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
-import type { Heat, TournamentFormat } from '../../shared/rules/tournament.ts';
+import { cupOf, type Heat, type TournamentFormat } from '../../shared/rules/tournament.ts';
 import type { Track } from '../../shared/rules/track.ts';
 import type { Query } from '../database.ts';
 import { DELETED, DELETED_NAME, withoutInvites, type RaceRecord, type RaceTable } from './races.ts';
@@ -99,17 +99,20 @@ export class TournamentTable {
     return (await this.#query("SELECT data FROM tournaments WHERE data->'entrants' @> $1", [JSON.stringify([{ owner }])])).map((row) => row.data as TournamentRecord);
   }
 
-  /** Takes the name of a deleted account out of all tournaments. */
+  /** Takes the name of a deleted account out of all tournaments, also where a tournament is named after it. */
   async forget(owner: string, account: number, name: string): Promise<void> {
-    const rows = await this.#query("SELECT data FROM tournaments WHERE data->'entrants' @> $1 OR (status = 'lobby' AND data->'invites' IS NOT NULL)", [JSON.stringify([{ owner }])]);
+    const rows = await this.#query("SELECT data FROM tournaments WHERE data->'entrants' @> $1 OR data->>'name' = $2 OR (status = 'lobby' AND data->'invites' IS NOT NULL)", [JSON.stringify([{ owner }]), cupOf(name)]);
     for (const row of rows) {
       const t = row.data as TournamentRecord;
       await this.save({
         ...t,
+        ...(t.name === cupOf(name) && { name: cupOf(DELETED_NAME) }),
         entrants: t.entrants.map((e) => (e.owner === owner ? { ...e, owner: DELETED, name: DELETED_NAME } : e)),
         ...(t.invites && { invites: withoutInvites(t.invites, account, name) }),
       });
     }
+    // Every race has a copy of the name.
+    await this.#query("UPDATE races SET data = jsonb_set(data, '{tournament,name}', to_jsonb($2::text)) WHERE data->'tournament'->>'name' = $1", [cupOf(name), cupOf(DELETED_NAME)]);
   }
 
   /** Clears lobbies that never started. */
