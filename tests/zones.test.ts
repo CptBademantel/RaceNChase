@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { arrowRow } from '../client/arrows.ts';
 import { parseMessage } from '../server/messages.ts';
 import { chooseMove } from '../server/ai.ts';
 import { RaceTable, roundsOf } from '../server/perfect.ts';
@@ -154,5 +155,26 @@ describe('switching zones off', () => {
     expect(parseMessage(JSON.stringify(create))).toBeNull();
     expect(parseMessage(JSON.stringify({ ...create, zones: ['lava'] }))).toBeNull();
     expect(parseMessage(JSON.stringify({ ...create, zones: ['oil'] }))).toMatchObject({ zones: ['oil'] });
+  });
+});
+
+describe('the arrows on a turbo zone', () => {
+  const turbo = (area: Point[], push: Point) => arrowRow({ kind: 'turbo', area, push });
+  it('point the way of the push on a straight zone, in all eight directions', () => {
+    for (const push of [p(1, 0), p(1, 1), p(0, 1), p(-1, 1), p(-1, 0), p(-1, -1), p(0, -1), p(1, -1)]) {
+      // Six squares along the push and two across it.
+      const area = [p(0, 0), p(6 * push.x, 6 * push.y), p(6 * push.x - 2 * push.y, 6 * push.y + 2 * push.x), p(-2 * push.y, 2 * push.x)];
+      expect(turbo(area, push).angle).toBeCloseTo((Math.atan2(push.y, push.x) * 180) / Math.PI);
+    }
+  });
+  it('turn with a slanted zone, but never so far that they seem to push another way', () => {
+    // To the top left, while the push is straight to the left.
+    expect(turbo([p(8, 2), p(0, 0), p(0, 2), p(8, 4)], p(-1, 0)).angle).toBeCloseTo(180 + 14.04, 1);
+    expect(turbo([p(3, 0), p(0, 2), p(0, 4), p(3, 2)], p(-1, 0)).angle).toBeCloseTo(180 - 22.5);
+  });
+  it('are as many as fit', () => {
+    expect(turbo(box(0, 0, 8, 2), p(1, 0)).count).toBe(4);
+    expect(turbo(box(0, 0, 5, 2), p(1, 0)).count).toBe(3);
+    expect(turbo(box(0, 0, 1, 2), p(1, 0)).count).toBe(1);
   });
 });
