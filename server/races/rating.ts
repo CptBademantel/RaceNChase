@@ -1,4 +1,4 @@
-import { rateRace, type RatedMode } from '../../shared/rules/rating.ts';
+import { NEW_RATING, rateRace, type RatedMode } from '../../shared/rules/rating.ts';
 import type { RaceRecord, Store } from '../store.ts';
 import { placesOf } from './state.ts';
 
@@ -12,10 +12,13 @@ export function ratingObstacle(race: RaceRecord): string | null {
 /** Changes the ratings after a race. The clock rules out undo, so this happens once per race. */
 export async function rate(store: Store, race: RaceRecord): Promise<NonNullable<RaceRecord['results']>> {
   const mode = race.time as RatedMode;
-  const accounts = race.seats.map((s) => s.account!);
+  // Somebody who gave up may have deleted their account since. They still count as a new player for the others.
+  const accounts = race.seats.map((s) => s.account ?? null);
+  const known = accounts.filter((a) => a !== null);
+  const ratings = await store.ratings.of(known);
   const places = placesOf(race);
-  const before = (await store.ratings.of(accounts)).map((r) => r[mode]);
+  const before = accounts.map((a) => (a === null ? NEW_RATING : ratings[known.indexOf(a)]![mode]));
   const after = rateRace(before.map((rating, i) => ({ rating, place: places[i] ?? places.filter((p) => p !== null).length + 1 })));
-  for (const [i, rating] of after.entries()) await store.ratings.save(accounts[i]!, mode, rating);
+  for (const [i, rating] of after.entries()) if (accounts[i] !== null) await store.ratings.save(accounts[i]!, mode, rating);
   return after.map((rating, i) => ({ rating, change: rating.value - before[i]!.value }));
 }

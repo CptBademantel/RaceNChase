@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'nod
 import { promisify } from 'node:util';
 import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH } from '../shared/protocol.ts';
 import { UserError } from './errors.ts';
-import type { AccountRecord, Failures, InviteRecord, Store } from './store.ts';
+import { DELETED, type AccountRecord, type Failures, type InviteRecord, type Store } from './store.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -227,6 +227,8 @@ export class Accounts {
   async pinLink(name: string): Promise<{ link: string; expiresAt: number; name: string }> {
     const account = await this.#byName(name);
     if (account.blocked) throw new UserError('Unblock the account first.');
+    // Whoever has the link gets the account, and one admin must not get into the account of another.
+    if (account.admin) throw new UserError('Admins get a new PIN only from the person who runs this server.');
     await this.#store.invites.deleteFor(account.id);
     return { ...(await this.#makeLink({ note: account.name, admin: false, account: account.id, expiresAt: Date.now() + PIN_LINK_LASTS })), name: account.name };
   }
@@ -243,8 +245,38 @@ export class Accounts {
     if (!(await this.#store.invites.delete(id))) throw new UserError('That invite was already used or has expired.');
   }
 
-  async makeAdmin(name: string): Promise<void> {
-    await this.#store.accounts.setAdmin((await this.#byName(name)).id);
+  async setAdmin(name: string, admin: boolean): Promise<void> {
+    const account = await this.#byName(name);
+    if (admin && account.blocked) throw new UserError('Unblock the account first.');
+    if (!admin) await this.#requireOtherAdmin(account);
+    await this.#store.accounts.setAdmin(account.id, admin);
+  }
+
+  /** Without any admin, only the person who runs the server could let people in. */
+  async #requireOtherAdmin(account: AccountRecord): Promise<void> {
+    if (account.admin && !(await this.#store.accounts.all()).some((a) => a.admin && a.id !== account.id)) {
+      throw new UserError('This is the only admin. Make somebody else an admin first.');
+    }
+  }
+
+  /** Whether an account may be deleted: asks for its PIN again, since that cannot be undone. */
+  async checkDelete(device: string, id: number, pin: string): Promise<void> {
+    const account = (await this.#store.accounts.find(id))!;
+    await this.#checkPin(account, pin, device, null);
+    await this.#requireOtherAdmin(account);
+  }
+
+  /** Deletes an account and everything about it. Races, tournaments and tracks that others use stay, without its name. */
+  async delete(id: number): Promise<void> {
+    const { name } = (await this.#store.accounts.find(id))!;
+    const owner = ownerKey(id);
+    await this.#store.together(async (inside) => {
+      await inside.races.forget(owner, id, name);
+      await inside.tournaments.forget(owner, id, name);
+      await inside.tracks.move(owner, DELETED);
+      await inside.runs.deleteOf(owner);
+      await inside.accounts.delete(id);
+    });
   }
 
   /** Blocking also logs the account out everywhere. */

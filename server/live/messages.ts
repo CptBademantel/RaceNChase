@@ -2,6 +2,7 @@ import type { ClientMessage } from '../../shared/protocol.ts';
 import { accountOf } from '../accounts.ts';
 import { accountMessages, loginMessages } from './accounts.ts';
 import { adminMessages } from './admin.ts';
+import { deletionMessages } from './deletion.ts';
 import { friendMessages } from './friends.ts';
 import type { Client, Handlers, Live } from './live.ts';
 import { raceMessages, raceScreenMessages } from './races.ts';
@@ -28,6 +29,7 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
   const anywhere: Handlers<Exclude<ClientMessage['type'], Elsewhere>> = {
     ...accountMessages(live),
     ...adminMessages(live),
+    ...deletionMessages(live),
     ...friendMessages(live),
     ...raceMessages(live),
     ...runMessages(live),
