@@ -4,12 +4,13 @@ import type { Point } from '../shared/rules/geometry.ts';
 import type { RaceState } from '../shared/rules/race.ts';
 import { compareRuns, runOf } from '../shared/rules/run.ts';
 import type { Track } from '../shared/rules/track.ts';
+import { RULES_VERSION } from '../shared/rules/version.ts';
 import { accountOf, ownerKey } from './accounts.ts';
 import type { AccountRecord, RaceRecord, RunRecord, Store } from './store.ts';
 
 /**
  * Runs can be compared when this is the same: the drawing of the track with the zones that
- * were switched on, and the laps. A track that is changed later starts without best runs.
+ * were switched on, the laps and the rules. A track that is changed later starts without best runs.
  */
 export function courseKey(track: Track, laps: number): string {
   const pair = (p: Point): number[] => [p.x, p.y];
@@ -17,6 +18,8 @@ export function courseKey(track: Track, laps: number): string {
   const course = [
     laps, width, height, outer.map(pair), inner.map(pair), line.map(pair), pair(forward), starts.map(pair),
     zones.map((z) => [z.kind, z.area.map(pair), z.kind === 'turbo' ? pair(z.push) : null]),
+    // Left out for the first version, which was not counted yet.
+    ...(RULES_VERSION > 1 ? [RULES_VERSION] : []),
   ];
   return createHash('sha256').update(JSON.stringify(course)).digest('hex');
 }
