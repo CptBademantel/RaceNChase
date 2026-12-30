@@ -63,6 +63,13 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .thumb .grid, .thumb .arrow { display: none; }
 .thumb .wall { stroke-width: 0.7; }
 
+.time-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
+.time-choice { position: relative; display: grid; cursor: pointer; }
+.time-choice input { position: absolute; opacity: 0; }
+.time-choice > span { display: grid; align-content: start; border: 1px solid var(--control-border); border-radius: 6px; padding: 0.5rem 0.7rem; }
+.time-choice :checked + span { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), var(--primary-glow); }
+.time-choice :focus-visible + span { outline: 3px solid var(--highlight); outline-offset: 1px; }
+
 .track-choices + button { margin-top: 0.75rem; }
 .track-actions { display: flex; justify-content: center; flex-wrap: wrap; font-size: 0.875rem; }
 .track-actions .sure { color: var(--danger); font-weight: 600; }
@@ -91,6 +98,10 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .car-name { display: flex; align-items: center; gap: 0.4rem; }
 .car-name strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .car-name .pen { flex: none; }
+.clock { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.clock.ticking { color: var(--text); }
+.clock.low { color: var(--danger); }
+.headline .clock { font-size: 2rem; line-height: 1; }
 .place { font-weight: 700; font-variant-numeric: tabular-nums; }
 .car-stats { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 0.7rem; }
 .stat { white-space: nowrap; }
@@ -99,6 +110,8 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .pad { display: grid; grid-template-columns: repeat(3, 3.25rem); gap: 0.35rem; justify-content: center; }
 .pad button { height: 2.75rem; padding: 0; font-size: 1.25rem; line-height: 1; }
 .pad .crash { color: var(--danger); border-style: dashed; background: var(--danger-soft); }
+.pad .later:not(:disabled) { opacity: 0.65; }
+.pad .later[aria-pressed='true'] { opacity: 1; border: 2px solid var(--highlight); }
 
 .race { grid-template-columns: minmax(0, 1fr) 320px; padding: 0.75rem; }
 .race .board { max-height: calc(100vh - 4.75rem); }
@@ -129,6 +142,10 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .halo { fill: none; stroke: var(--pen); stroke-width: 0.12; }
 .option { cursor: pointer; }
 .option.blocked { cursor: not-allowed; }
+.option.later { cursor: pointer; }
+.option.later:not(.chosen) { opacity: 0.5; }
+.option.chosen .dot { fill: var(--highlight); }
+.option.chosen .cross, .option.chosen .bar { stroke: var(--highlight); opacity: 1; }
 .target { fill: transparent; }
 .dot { fill: var(--track); stroke: var(--pen); stroke-width: 0.14; }
 .option.safe:hover .dot { fill: var(--highlight); }
@@ -165,7 +182,8 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
   .live .car-stats { column-gap: 0.5rem; }
   .live .info:not(.over) .later { display: none; }
   .live .side { display: contents; }
-  .live .headline { grid-row: 2; min-height: 0; padding: 0.4rem; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; border-top-width: 4px; }
+  .live .headline { grid-row: 2; min-height: 0; padding: 0.4rem; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.6rem; align-items: center; border-top-width: 4px; }
+  .live .headline .clock { font-size: 1.5rem; }
   .live .headline h1 { font-size: 1.05rem; overflow-wrap: anywhere; }
   .live .headline p { display: none; }
   .live .map { display: block; padding: 0; border-radius: 6px; line-height: 0; }
@@ -187,7 +205,7 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
   .live .car-card { padding-block: 0.2rem; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.5rem; align-items: center; }
   .live .car-card .stat { display: none; }
   .live .progress { grid-column: 1 / -1; }
-  .live .headline { grid-area: 2 / 1; align-self: start; grid-template-columns: auto minmax(0, 1fr); }
+  .live .headline { grid-area: 2 / 1; align-self: start; grid-template-columns: auto minmax(0, 1fr) auto; }
   .live .phone-buttons { grid-column: 1 / -1; }
   .live .phone-buttons button { min-height: 2.5rem; padding-block: 0.3rem; }
   .live .headline { padding: 0.3rem; gap: 0.3rem 0.6rem; }

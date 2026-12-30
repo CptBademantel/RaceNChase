@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AiLevel, CarColor, RaceStatus } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
+import type { TimeMode } from '../shared/rules/time.ts';
 import type { Track } from '../shared/rules/track.ts';
 
 export interface Seat {
@@ -14,6 +15,19 @@ export interface Seat {
   readonly color?: CarColor;
   /** Races won before the current one. */
   readonly wins?: number;
+  /** The move planned for the next turn, and whether its player saw that it ends in a crash. */
+  readonly premove?: { readonly accel: Accel; readonly crash: boolean };
+  /** Set while a turn has to be played by hand because its planned move was blocked. */
+  readonly premoveLost?: boolean;
+}
+
+export interface Clock {
+  /** Milliseconds left by seat, when the current turn started or the clock was last paused. */
+  readonly left: readonly number[];
+  /** How many turns of people in a row have run out of time. */
+  readonly idle: number;
+  /** The seats that ran out of time on their latest move. */
+  readonly expired: readonly number[];
 }
 
 export interface RaceRecord {
@@ -26,6 +40,10 @@ export interface RaceRecord {
   readonly moves: readonly Accel[];
   /** How many rematches came before this race. */
   readonly rematches?: number;
+  /** Missing in races saved before there were time limits. */
+  readonly time?: TimeMode;
+  /** Only in running races with a time limit. */
+  readonly clock?: Clock;
   readonly updatedAt: number;
 }
 
