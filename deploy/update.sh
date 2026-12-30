@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Gets the newest version of the game and starts it. All data stays.
 # With a release, as in "deploy/update.sh v1.2.0", it gets that one instead. GitHub does this for every new release.
-# If the new version does not start, the old one comes back.
+# If the new version does not start, or the web server in front of it, the old one comes back.
 set -euo pipefail
+
+# Starts everything and waits until it works. The web server is always remade, since a changed Caddyfile alone would
+# not be noticed. With "&&", since Bash does not stop at errors where the caller looks at the result.
+start_all() {
+  docker compose up -d --wait --remove-orphans && docker compose up -d --wait --force-recreate --no-deps web
+}
 
 # In a function, so that Bash has read all of it before the update replaces this file.
 main() {
@@ -11,7 +17,7 @@ main() {
   require_setup
 
   check_ports
-  local code image target='@{upstream}'
+  local code image web web_name target='@{upstream}'
   say 'Looking for the new version'
   git fetch --quiet --tags origin
   if [ $# -gt 0 ]; then
@@ -25,20 +31,21 @@ main() {
   image=$(docker compose ps -q game | xargs -r docker inspect -f '{{.Image}}')
   # Docker forgets an image without a name as soon as the new one is built, even while it runs.
   if [ -n "$image" ]; then docker tag "$image" race-n-chase:before-update || image=; fi
+  read -r web web_name <<< "$(docker compose ps -q web | xargs -r docker inspect -f '{{.Image}} {{.Config.Image}}')"
+  if [ -n "$web" ]; then docker tag "$web" race-n-chase-web:before-update || web=; fi
   deploy/backup.sh before-update
   git merge --ff-only "$target"
   # The old version goes on running while this builds. --pull also brings security fixes for what the game runs on.
-  if ! { build_game "$@" && docker compose pull --quiet web database && say 'Starting it' && docker compose up -d --wait --remove-orphans; }; then
-    docker compose logs --tail 30 game
+  if ! { build_game "$@" && docker compose pull --quiet web database && say 'Starting it' && start_all; }; then
+    docker compose logs --tail 30 game web
     [ -n "$image" ] || fail 'The game does not start. The messages above say why.'
     say 'The new version does not work, so the old one comes back'
     git reset --quiet --keep "$code"
     docker tag race-n-chase:before-update race-n-chase
-    docker compose up -d --wait
+    if [ -n "$web" ]; then docker tag race-n-chase-web:before-update "$web_name"; fi
+    start_all || fail 'The old version does not start either. The messages above say why.'
     fail 'The old version runs again. The messages above say what went wrong.'
   fi
-  # Remakes it, since a changed Caddyfile alone would not be noticed.
-  docker compose up -d --wait --force-recreate --no-deps web
   docker image prune -f > /dev/null
   say "Done. This is ${1:-$(git describe --tags --always)}, from $(git log -1 --format=%cd --date=format:'%d %B %Y, %H:%M')."
 }

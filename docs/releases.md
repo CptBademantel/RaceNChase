@@ -10,7 +10,7 @@ The version of the game is the tag of its release on GitHub, such as `1.2.0`. Th
 
 GitHub then waits for the checks on `master`, and installs the release on the server. Nothing else changes the server: not a merge, a draft or a pre-release. Progress is under **Actions**, in the **Deploy** workflow. The steps are in `.github/workflows/deploy.yml`.
 
-The server saves the database first. If the new version does not start, the old one comes back and the workflow fails. An older release than the one on the server is refused, so to undo a change, make a new release without it.
+The server saves the database first. If the new version or the web server in front of it does not start, the old one comes back and the workflow fails. An older release than the one on the server is refused, so to undo a change, make a new release without it.
 
 ## Connect the server
 
