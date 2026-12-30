@@ -1,5 +1,6 @@
 import type { RaceSummary, RaceView } from '../../shared/protocol.ts';
 import type { Rating } from '../../shared/rules/rating.ts';
+import { RULES_VERSION } from '../../shared/rules/version.ts';
 import type { RaceRecord, Store } from '../store.ts';
 import type { TickingClocks } from './clock.ts';
 import { ratingObstacle } from './rating.ts';
@@ -45,6 +46,7 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
     ghost: race.ghost ? { name: race.ghost.name, run: race.ghost.run } : null,
     bests: race.bests ?? [],
     moves: race.moves,
+    rules: RULES_VERSION,
     youHost: !race.tournament && hostOf(race) === token,
     tournament: race.tournament ?? null,
     waiting: race.waiting ? waitLeft : null,
