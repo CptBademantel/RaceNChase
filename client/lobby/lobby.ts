@@ -2,6 +2,7 @@ import { CAR_COLORS, type RaceView, type WatchMode } from '../../shared/protocol
 import { MAX_PLAYERS, MIN_PLAYERS } from '../../shared/rules/race.ts';
 import { zoneKindsOf } from '../../shared/rules/track.ts';
 import { ratingText } from '../account.ts';
+import { aiLabel } from '../ai.ts';
 import { account, page, send, state } from '../app.ts';
 import { drawTrack, penStyle } from '../board.ts';
 import { timeDetail, timeName } from '../clock.ts';
@@ -52,7 +53,7 @@ export function showLobby(view: RaceView): void {
       el('p', { textContent: view.time === 'none' ? 'No time limit' : `${timeName(view.time)}: ${timeDetail(view.time)}` }),
       el('p', { textContent: zonesText(zoneKindsOf([view.track])) }),
       view.time !== 'none' && el('p', { textContent: view.rated ? `Rated: the result changes your ${timeName(view.time)} rating.` : (view.unratedReason ?? 'Not rated') }),
-      el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, s.rating && el('span', { className: 'stat' }, el('b', { textContent: ratingText(s.rating) })), el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
+      el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, s.rating && el('span', { className: 'stat' }, el('b', { textContent: ratingText(s.rating) })), el('span', { className: 'hint', textContent: s.ai ? aiLabel(s.ai) : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
       ...linkToJoin(),
       ...actions),
     drawTrack(view.track));

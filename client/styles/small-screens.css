@@ -7,6 +7,8 @@
   .race-facts > .hint:nth-child(2) { flex: 0 1000 auto; }
   .race-facts > .watchers { margin-left: auto; }
   .cars { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+  /* Next to a name there is only room for "AI". The lobby shows the level. */
+  .ai-level { display: none; }
   .home, .lobby, .race, .cup { grid-template-columns: minmax(0, 1fr); }
 }
 

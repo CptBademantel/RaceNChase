@@ -2,6 +2,7 @@ import type { RaceView } from '../../shared/protocol.ts';
 import { isOver, speedOf, type Car, type RaceState } from '../../shared/rules/race.ts';
 import type { Standings } from '../../shared/rules/standings.ts';
 import { changeText, ratingText } from '../account.ts';
+import { aiLabel } from '../ai.ts';
 import { page, state } from '../app.ts';
 import { GHOST_COLOR, penStyle } from '../board.ts';
 import { Clocks, timeName } from '../clock.ts';
@@ -54,6 +55,7 @@ export function raceInfo(view: RaceView, state: RaceState, standings: Standings,
         el('span', { className: 'place', textContent: `${place}.` }),
         el('span', { className: 'pen', textContent: String(player + 1) }),
         el('strong', { textContent: seat.name, title: seat.name }),
+        seat.ai && el('span', { className: 'hint ai-label', title: aiLabel(seat.ai) }, el('span', { className: 'ai-level', textContent: `${seat.ai} ` }), 'AI'),
         clocks.face(view, player, state.current)),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: !seat.connected ? `${status}, disconnected` : seat.outIn !== null ? `${status}, away` : status }),

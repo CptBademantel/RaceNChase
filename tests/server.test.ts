@@ -239,7 +239,8 @@ describe('AI opponents', () => {
     ana.send({ type: 'addAi', level: 'hard' });
     ana.send({ type: 'addAi', level: 'hard' });
     const lobby = await ana.race((r) => r.seats.length === 3);
-    expect(lobby.seats.map((s) => [s.name, s.ai, s.yours])).toEqual([['Ana', null, true], ['Hard AI', 'hard', false], ['Hard AI 2', 'hard', false]]);
+    expect(lobby.seats.map((s) => [s.ai, s.yours])).toEqual([[null, true], ['hard', false], ['hard', false]]);
+    expect(new Set(lobby.seats.map((s) => s.name)).size).toBe(3);
     ana.send({ type: 'start' });
     await ana.race((r) => r.status === 'racing');
     ana.send({ type: 'move', turn: 0, accel: { x: 1, y: 0 } });

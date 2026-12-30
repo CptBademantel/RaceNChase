@@ -5,6 +5,7 @@ import {
   duelWinner, knockoutRounds, MAX_ENTRANTS, MAX_ROUNDS, MAX_TOURNAMENT_NAME, MIN_ENTRANTS, pointsFor, tableOf, WAIT_MINUTES, type TournamentFormat,
 } from '../shared/rules/tournament.ts';
 import { withZones, type Track } from '../shared/rules/track.ts';
+import { aiLabel } from './ai.ts';
 import { drawTrack, penStyle } from './board.ts';
 import { countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { el, plural, sureButton } from './dom.ts';
@@ -180,7 +181,7 @@ function nextStep(t: TournamentView, send: (message: ClientMessage) => void): HT
 
 function playerStatus(t: TournamentView, e: EntrantView): string {
   if (e.left) return 'left';
-  if (e.ai) return 'computer';
+  if (e.ai) return aiLabel(e.ai);
   if (e.yours) return 'you';
   return e.connected ? (t.status === 'lobby' ? 'ready' : '') : t.status === 'over' ? '' : 'offline';
 }

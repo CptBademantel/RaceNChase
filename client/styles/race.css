@@ -9,7 +9,7 @@
 .car-card.active { outline: 2px solid var(--pen); outline-offset: -1px; box-shadow: 0 0 var(--card-glow) var(--pen); }
 .car-name { display: flex; align-items: center; gap: 0.4rem; }
 .car-name strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.car-name .pen { flex: none; }
+.car-name .pen, .ai-label { flex: none; }
 .clock { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
 .clock.ticking { color: var(--text); }
 .clock.low { color: var(--danger); }
