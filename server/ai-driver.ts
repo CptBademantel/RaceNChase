@@ -2,7 +2,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import type { Accel } from '../shared/rules/race.ts';
 import type { AiAnswer, AiTask } from './ai-worker.ts';
-import type { AiAhead, AiTurn, Races } from './races.ts';
+import type { Races } from './races.ts';
+import { aiAhead, aiTurn, type AiAhead, type AiTurn } from './races/ai.ts';
 import type { RaceRecord } from './store.ts';
 
 /** Runs work when everything before it is done, so nothing else touches the races meanwhile. */
@@ -31,12 +32,12 @@ export class AiDriver {
 
   /** Call after every change to a race. Makes the move when an AI car is up, and otherwise gets ready for it. */
   wake(race: RaceRecord): void {
-    const turn = this.#races.aiTurn(race);
+    const turn = aiTurn(race);
     const position = turn && JSON.stringify(turn.moves);
     if (!turn || !position) {
       this.#thinking.delete(race.code);
       // Starting in the lobby hides how long a big track takes.
-      this.prepare(this.#races.aiAhead(race));
+      this.prepare(aiAhead(race));
       return;
     }
     if (this.#thinking.get(race.code) === position) return;

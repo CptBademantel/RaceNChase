@@ -124,12 +124,12 @@ describe('ratings', () => {
     }
   };
   const lobby = async (time: 'none' | 'blitz', rated = true, names = ['anything']): Promise<string> =>
-    (await races.create(ana, 'first-loop', 1, time, ZONE_KINDS, names, rated)).code;
+    (await races.lobby.create(ana, 'first-loop', 1, time, ZONE_KINDS, names, rated)).code;
 
   it('change once at the end of a race, for its time mode only, and again after a rematch', async () => {
     const code = await lobby('blitz');
-    await races.join(ben, code, ['Somebody else']);
-    await races.start(ana, code);
+    await races.lobby.join(ben, code, ['Somebody else']);
+    await races.lobby.start(ana, code);
     expect((await view(code)).seats.map((s) => [s.name, s.rating?.value, s.ratingChange])).toEqual([['Ana', 1200, null], ['Ben', 1200, null]]);
     await drive(code, [ana, ben]);
     const over = await view(code);
@@ -149,19 +149,19 @@ describe('ratings', () => {
     ['a shared screen', () => lobby('blitz', true, ['Ana', 'Cy']), 1],
     ['an AI car', async () => {
       const code = await lobby('blitz');
-      await races.addAi(ana, code, 'easy');
+      await races.lobby.addAi(ana, code, 'easy');
       return code;
     }, 1],
     ['a guest', async () => {
       const code = await lobby('blitz');
-      await races.join(device(3), code, ['Ben']);
+      await races.lobby.join(device(3), code, ['Ben']);
       return code;
     }, 1],
   ])('do not count %s', async (_, make, reasons) => {
     const code = await make();
     expect(await view(code)).toMatchObject({ rated: false, unratedReason: reasons ? expect.stringContaining('Not rated') : null });
-    if ((await races.get(code)).seats.length < 2) await races.join(ben, code, ['Ben']);
-    await races.start(ana, code);
+    if ((await races.get(code)).seats.length < 2) await races.lobby.join(ben, code, ['Ben']);
+    await races.lobby.start(ana, code);
     expect((await races.get(code)).rated).toBe(false);
   });
 });

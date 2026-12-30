@@ -81,7 +81,7 @@ describe('best runs', () => {
   });
 
   const solo = (token: string, rival: string | null = null, name = 'Ana'): Promise<RaceRecord> =>
-    races.solo(token, 'first-loop', 1, 'none', ZONE_KINDS, name, rival);
+    races.solo.create(token, 'first-loop', 1, 'none', ZONE_KINDS, name, rival);
   /** Plays moves for whoever is up. */
   const play = async (race: RaceRecord, moves: readonly Accel[]): Promise<RaceRecord> => {
     for (const accel of moves) race = await races.move(race.seats[0]!.owner!, race.code, race.moves.length, accel);
@@ -119,9 +119,9 @@ describe('best runs', () => {
   });
 
   it('count in races with others, and only for cars that finish', async () => {
-    let race = await races.create(ANA, 'first-loop', 1, 'none', ZONE_KINDS, ['Ana']);
-    await races.join(BEN, race.code, ['Ben']);
-    race = await races.start(ANA, race.code);
+    let race = await races.lobby.create(ANA, 'first-loop', 1, 'none', ZONE_KINDS, ['Ana']);
+    await races.lobby.join(BEN, race.code, ['Ben']);
+    race = await races.lobby.start(ANA, race.code);
     while (race.status === 'racing') {
       const state = replay({ track: race.track, laps: 1, players: 2 }, race.moves);
       // Ben stays where he is.
@@ -158,8 +158,8 @@ describe('best runs', () => {
   it('are not saved for guests at the screen of an account', async () => {
     const owner = ownerKey((await accounts.register(ANA, 'Ana', PIN)).id);
     const { moves } = solve(firstLoop, second, 1);
-    let race = await races.create(owner, 'first-loop', 1, 'none', ZONE_KINDS, ['Ana', 'Guest']);
-    race = await races.start(owner, race.code);
+    let race = await races.lobby.create(owner, 'first-loop', 1, 'none', ZONE_KINDS, ['Ana', 'Guest']);
+    race = await races.lobby.start(owner, race.code);
     while (race.status === 'racing') {
       const state = replay({ track: race.track, laps: 1, players: 2 }, race.moves);
       const accel = state.current === 0 ? wait : moves[state.cars[1]!.path.length]!;
