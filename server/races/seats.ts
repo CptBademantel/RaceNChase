@@ -2,12 +2,12 @@ import { CAR_COLORS, MAX_NAME_LENGTH, type CarColor } from '../../shared/protoco
 import { MAX_PLAYERS } from '../../shared/rules/race.ts';
 import { accountOf } from '../accounts.ts';
 import { UserError } from '../errors.ts';
-import type { RaceRecord, Seat, Store } from '../store.ts';
+import { DELETED, type RaceRecord, type Seat, type Store } from '../store.ts';
 
 export const roomFor = (race: RaceRecord): number => Math.min(MAX_PLAYERS, race.track.starts.length) - race.seats.length;
 
-/** The host is the first person in the race. */
-export const hostOf = (race: RaceRecord): string | null => race.seats.find((s) => s.owner !== null)?.owner ?? null;
+/** The host is the first person in the race who still has an account or a device. */
+export const hostOf = (race: RaceRecord): string | null => race.seats.find((s) => s.owner !== null && s.owner !== DELETED)?.owner ?? null;
 
 export function requireHost(race: RaceRecord, token: string): void {
   if (hostOf(race) !== token) throw new UserError('Only the host can do that.');

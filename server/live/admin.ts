@@ -22,7 +22,7 @@ export function adminScreens(live: Live): AdminScreens {
   return { viewAdmin };
 }
 
-export function adminMessages(live: Live): Handlers<'makeLink' | 'makePinLink' | 'cancelLink' | 'block'> {
+export function adminMessages(live: Live): Handlers<'makeLink' | 'makePinLink' | 'cancelLink' | 'block' | 'setAdmin'> {
   const requireAdmin = async (by: Visitor): Promise<void> => {
     if (!(await live.store.accounts.find(requireAccount(by)))?.admin) throw new UserError('Only an admin can do that.');
   };
@@ -40,6 +40,10 @@ export function adminMessages(live: Live): Handlers<'makeLink' | 'makePinLink' |
     cancelLink: async (m, by) => {
       await requireAdmin(by);
       return live.accounts.cancelInvite(m.id);
+    },
+    setAdmin: async (m, by) => {
+      await requireAdmin(by);
+      await live.accounts.setAdmin(m.name, m.admin);
     },
     block: async (m, by) => {
       await requireAdmin(by);
