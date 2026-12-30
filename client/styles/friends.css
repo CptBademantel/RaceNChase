@@ -1,0 +1,14 @@
+/* The friends are next to the form for a new race, above the open races. On a narrow screen they come first. */
+.home { grid-template-rows: auto auto 1fr; }
+.home > form { grid-area: 2 / 1 / span 2; }
+.friends-title { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.friend-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+.friend-rows:empty { display: none; }
+.friend-rows .hint { overflow-wrap: anywhere; }
+.friend-news { border: 1px solid var(--primary); border-radius: var(--radius-small); padding: 0.6rem 0.75rem; }
+/* The panel shows the invites already. */
+body:has(.home) .invites { display: none; }
+@media (max-width: 820px) {
+  .home { grid-template-rows: none; }
+  .home > form { grid-area: auto; }
+}

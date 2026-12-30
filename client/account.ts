@@ -10,7 +10,7 @@ export const changeText = (change: number): string => (change < 0 ? `−${-chang
 
 export const friendStatus = (friend: FriendView): string => (friend.race ? 'in a race' : friend.online ? 'online' : 'offline');
 
-const inviteText = (i: InviteView): string =>
+export const inviteText = (i: InviteView): string =>
   i.tournament !== null ? `${i.from} invites you to the tournament ${i.tournament}, ${timeName(i.time)}.` : `${i.from} invites you to race on ${i.trackName}, ${i.laps} ${i.laps === 1 ? 'lap' : 'laps'}, ${i.time === 'none' ? 'no time limit' : timeName(i.time)}.`;
 
 function button(text: string, onclick: () => void, className = ''): HTMLButtonElement {
@@ -76,10 +76,7 @@ export class AccountMenu {
       if (!sent) this.#say('The server is out of reach. Try again in a moment.');
       return sent;
     };
-    this.button.onclick = () => {
-      this.#build(false);
-      this.#dialog.showModal();
-    };
+    this.button.onclick = () => this.open();
     // A click on the dimmed page around the window lands on the dialog itself.
     this.#dialog.onclick = (event) => {
       if (event.target === this.#dialog) this.#dialog.close();
@@ -93,6 +90,11 @@ export class AccountMenu {
 
   get isOpen(): boolean {
     return this.#dialog.open;
+  }
+
+  open(): void {
+    this.#build(false);
+    this.#dialog.showModal();
   }
 
   update(me: MeView | null): void {

@@ -8,6 +8,7 @@ import { showGate } from './gate.ts';
 import { siteHeader } from './header.ts';
 import { askForBestRuns, showBestRuns } from './home/best-runs.ts';
 import { choice } from './home/choice.ts';
+import { updateFriends } from './home/friends.ts';
 import { showHome } from './home/home.ts';
 import { updateRaceList, updateTournamentList } from './home/race-lists.ts';
 import { updateTracks } from './home/tracks.ts';
@@ -47,7 +48,10 @@ function receive(message: ServerMessage): void {
       else if (state.tournament?.status === 'lobby') showTournament(state.tournament);
       else if (page.classList.contains('home')) {
         if (before !== message.me?.name) showHome();
-        else askForBestRuns();
+        else {
+          updateFriends();
+          askForBestRuns();
+        }
       }
       else if (page.classList.contains('cup-setup') && before !== message.me?.name) {
         page.className = 'page';
