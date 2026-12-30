@@ -22,12 +22,12 @@ export function courseKey(track: Track, laps: number): string {
 }
 
 export async function bestRun(store: Store, owner: string, track: Track, laps: number): Promise<RunRecord | null> {
-  return (await store.runs([owner], courseKey(track, laps)))[0] ?? null;
+  return (await store.runs.of([owner], courseKey(track, laps)))[0] ?? null;
 }
 
 /** The best runs somebody can race against: their own first, then those of friends from the best down. */
 export async function bestRuns(store: Store, owner: string, friends: readonly AccountRecord[], track: Track, laps: number): Promise<BestRunView[]> {
-  const runs = await store.runs([owner, ...friends.map((f) => ownerKey(f.id))], courseKey(track, laps));
+  const runs = await store.runs.of([owner, ...friends.map((f) => ownerKey(f.id))], courseKey(track, laps));
   return runs
     .sort((a, b) => Number(b.owner === owner) - Number(a.owner === owner) || compareRuns(a, b))
     .map((run) => ({ name: run.name, yours: run.owner === owner, turns: run.turns }));
@@ -48,9 +48,9 @@ export async function saveBestRuns(store: Store, race: RaceRecord, state: RaceSt
   const bests = [];
   // The best comes first, so two people at one device do not both get a record.
   for (const { seat, ...run } of finished.sort(compareRuns)) {
-    const before = (await store.runs([run.owner], course))[0];
+    const before = (await store.runs.of([run.owner], course))[0];
     if (before && compareRuns(run, before) >= 0) continue;
-    await store.saveRun(run, course);
+    await store.runs.save(run, course);
     bests.push({ seat, turns: run.turns, before: before?.turns ?? null });
   }
   return bests;

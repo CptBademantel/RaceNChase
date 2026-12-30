@@ -7,7 +7,7 @@ import {
 import { withZones, type Track } from '../shared/rules/track.ts';
 import { drawTrack, penStyle } from './board.ts';
 import { countdown, timeChoices, timeDetail, timeName } from './clock.ts';
-import { el, sureButton } from './dom.ts';
+import { el, plural, sureButton } from './dom.ts';
 import { savedZoneKinds, saveZoneKinds, zoneChoices, zonesText } from './zones.ts';
 
 const FORMATS: readonly { readonly format: TournamentFormat; readonly name: string; readonly detail: string }[] = [
@@ -15,8 +15,6 @@ const FORMATS: readonly { readonly format: TournamentFormat; readonly name: stri
   { format: 'knockout', name: 'Knockout', detail: 'Duels, and only the winner goes on' },
 ];
 const formatName = (format: TournamentFormat): string => FORMATS.find((f) => f.format === format)!.name;
-
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function button(textContent: string, onclick: () => void, className = ''): HTMLButtonElement {
   const result = el('button', { type: 'button', textContent, className });

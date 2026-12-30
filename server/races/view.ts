@@ -1,0 +1,73 @@
+import type { RaceSummary, RaceView } from '../../shared/protocol.ts';
+import type { Rating } from '../../shared/rules/rating.ts';
+import type { RaceRecord, Store } from '../store.ts';
+import type { TickingClocks } from './clock.ts';
+import { ratingObstacle } from './rating.ts';
+import { colorOf, hostOf, playsIn, roomFor } from './seats.ts';
+import { firstStartOf, lastHumanMove, stateOf } from './state.ts';
+import { mayWatch } from './watching.ts';
+
+/** The race as one device gets to see it. */
+export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0, waitLeft = 0): Promise<RaceView> {
+  const winners = race.status === 'over' ? stateOf(race).winners : [];
+  const mode = race.time ?? 'none';
+  const obstacle = race.status === 'lobby' && race.rated ? ratingObstacle(race) : null;
+  const accounts = mode === 'none' || race.results ? [] : race.seats.flatMap((s) => s.account ?? []);
+  const ratings = await store.ratings.of(accounts);
+  const ratingNow = (account: number | undefined): Rating | null =>
+    mode !== 'none' && account !== undefined ? (ratings[accounts.indexOf(account)]?.[mode] ?? null) : null;
+  return {
+    code: race.code,
+    status: race.status,
+    track: race.track,
+    laps: race.laps,
+    time: mode,
+    clock: race.clock ? { left: clocks.left(race), running: clocks.has(race), expired: race.clock.expired } : null,
+    raceNumber: (race.rematches ?? 0) + 1,
+    rated: race.rated === true && obstacle === null,
+    unratedReason: obstacle,
+    seats: race.seats.map((s, i) => ({
+      name: s.name,
+      yours: s.owner === token,
+      connected: s.owner === null || isConnected(s.owner),
+      ai: s.ai ?? null,
+      color: colorOf(race.seats, i),
+      wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0),
+      premove: s.owner === token ? (s.premove?.accel ?? null) : null,
+      premoveLost: s.owner === token && s.premoveLost === true,
+      out: s.out === true,
+      account: s.account !== undefined,
+      rating: race.results?.[i]?.rating ?? ratingNow(s.account),
+      ratingChange: race.results?.[i]?.change ?? null,
+    })),
+    solo: race.solo === true,
+    firstStart: firstStartOf(race),
+    ghost: race.ghost ? { name: race.ghost.name, run: race.ghost.run } : null,
+    bests: race.bests ?? [],
+    moves: race.moves,
+    youHost: !race.tournament && hostOf(race) === token,
+    tournament: race.tournament ?? null,
+    waiting: race.waiting ? waitLeft : null,
+    walkover: race.walkover ?? null,
+    canUndo: !race.clock && race.status !== 'lobby' && lastHumanMove(race)?.owner === token,
+    watch: race.watch ?? 'everyone',
+    watchers,
+  };
+}
+
+/** Lobbies anyone can join, running races this device may watch, and its own races. */
+export function listRaces(token: string, friends: ReadonlySet<string>, recent: readonly RaceRecord[], isLive: (race: RaceRecord) => boolean): RaceSummary[] {
+  return recent
+    .filter((race) => playsIn(race, token) || race.status === 'lobby' || (race.status === 'racing' && mayWatch(race, token, friends) && isLive(race)))
+    .map((race) => ({
+      code: race.code,
+      status: race.status,
+      trackName: race.track.name,
+      laps: race.laps,
+      time: race.time ?? 'none',
+      players: race.seats.map((s) => s.name),
+      full: roomFor(race) === 0,
+      yours: playsIn(race, token),
+      live: race.status === 'racing' && isLive(race),
+    }));
+}

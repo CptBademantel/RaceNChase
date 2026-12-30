@@ -1,0 +1,28 @@
+import type { Handlers, Live } from './live.ts';
+
+/** Keeps the tracks to choose from up to date. */
+export interface TrackScreens {
+  readonly sendTracks: () => Promise<void>;
+}
+
+export function trackScreens(live: Live): TrackScreens {
+  const { clients, tracks } = live;
+
+  const sendTracks = async (): Promise<void> => {
+    for (const c of clients) if (c.token) live.send(c, { type: 'tracks', tracks: await tracks.list(c.token) });
+  };
+
+  return { sendTracks };
+}
+
+export const trackMessages = (live: Live): Handlers<'saveTrack' | 'deleteTrack'> => ({
+  saveTrack: async (m, { client, token }) => {
+    const { id } = await live.tracks.save(token, m.id, m.draft);
+    await live.sendTracks();
+    return live.send(client, { type: 'trackSaved', id });
+  },
+  deleteTrack: async (m, { token }) => {
+    await live.tracks.delete(token, m.id);
+    return live.sendTracks();
+  },
+});

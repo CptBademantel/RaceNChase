@@ -34,9 +34,9 @@ afterEach(() => {
 
 /** A running race with one person per device. */
 async function begin(time: TimeMode, owners = ['ana', 'ben']): Promise<string> {
-  const { code } = await races.create(owners[0]!, 'first-loop', 1, time, [], [owners[0]!]);
-  for (const owner of owners.slice(1)) await races.join(owner, code, [owner]);
-  await races.start(owners[0]!, code);
+  const { code } = await races.lobby.create(owners[0]!, 'first-loop', 1, time, [], [owners[0]!]);
+  for (const owner of owners.slice(1)) await races.lobby.join(owner, code, [owner]);
+  await races.lobby.start(owners[0]!, code);
   return code;
 }
 const view = async (code: string, token = 'ana'): Promise<RaceView> => races.view(await races.get(code), token, () => true);
@@ -102,9 +102,9 @@ describe('the clock', () => {
     expect((await view(code)).clock!.running).toBe(true);
   });
   it('is not there for AI cars or without a limit', async () => {
-    const { code } = await races.create('ana', 'first-loop', 1, 'bullet', [], ['Ana']);
-    await races.addAi('ana', code, 'easy');
-    await races.start('ana', code);
+    const { code } = await races.lobby.create('ana', 'first-loop', 1, 'bullet', [], ['Ana']);
+    await races.lobby.addAi('ana', code, 'easy');
+    await races.lobby.start('ana', code);
     await tick(code);
     await move('ana', code);
     await tick(code);
@@ -126,7 +126,7 @@ describe('the clock', () => {
   it('treats races from before time limits as having none', async () => {
     const code = await begin('none');
     const { time: _, ...old } = await races.get(code);
-    await store.saveRace(old);
+    await store.races.save(old);
     expect(await view(code)).toMatchObject({ time: 'none', clock: null });
   });
 });
@@ -177,8 +177,8 @@ describe('a planned move', () => {
     expect((await move('ana', code)).moves).toHaveLength(3);
   });
   it('needs a device with one player', async () => {
-    const { code } = await races.create('ana', 'first-loop', 1, 'none', [], ['Ana', 'Ben']);
-    await races.start('ana', code);
+    const { code } = await races.lobby.create('ana', 'first-loop', 1, 'none', [], ['Ana', 'Ben']);
+    await races.lobby.start('ana', code);
     await expect(races.premove('ana', code, 0, go)).rejects.toThrow('one player');
     await expect(races.premove('eve', code, 0, go)).rejects.toThrow('one player');
   });

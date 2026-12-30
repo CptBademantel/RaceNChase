@@ -40,3 +40,9 @@ export function sureButton(text: string, question: string, onSure: () => void): 
   };
   return button;
 }
+
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Whether a key was pressed in the settings menu or while a window is open. Such keys are not for the page. */
+export const isForWindow = (event: KeyboardEvent): boolean =>
+  document.querySelector('dialog[open]') !== null || (event.target instanceof Element && event.target.closest('[popover]') !== null);

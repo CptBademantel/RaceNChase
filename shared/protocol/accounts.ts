@@ -1,0 +1,49 @@
+import type { RatedMode, Rating } from '../rules/rating.ts';
+import type { AdminView } from './admin.ts';
+import type { FriendView, InviteView } from './friends.ts';
+import type { TrackView } from './tracks.ts';
+
+export const MAX_NAME_LENGTH = 16;
+export const PIN_LENGTH = 6;
+export const MAX_NOTE_LENGTH = 40;
+
+export type Ratings = Readonly<Record<RatedMode, Rating>>;
+
+/** Everything about the account that a device is logged in to. */
+export interface MeView {
+  readonly name: string;
+  readonly ratings: Ratings;
+  readonly friends: readonly FriendView[];
+  /** Names of people who want to be friends. */
+  readonly asking: readonly string[];
+  /** Names of people who have not answered yet. */
+  readonly asked: readonly string[];
+  readonly invites: readonly InviteView[];
+  /** Who has been invited to the lobby on this screen. */
+  readonly invited: readonly { readonly name: string; readonly declined: boolean }[];
+  /** Only for admins. */
+  readonly admin: AdminView | null;
+}
+
+/** All that a browser can ask for on a server that wants a login first. */
+export type LoginRequest =
+  | { readonly type: 'hello'; readonly token: string }
+  /** `link` is the secret from an invite link, which some servers ask for. */
+  | { readonly type: 'register'; readonly name: string; readonly pin: string; readonly link?: string }
+  | { readonly type: 'login'; readonly name: string; readonly pin: string }
+  /** Sets a new PIN with a link from an admin. */
+  | { readonly type: 'usePinLink'; readonly link: string; readonly pin: string };
+
+/** What a browser can ask for once it is in. */
+export type AccountRequest =
+  | { readonly type: 'logout' }
+  | { readonly type: 'changePin'; readonly old: string; readonly pin: string };
+
+/** Messages from the server. */
+export type AccountNews =
+  /** This server wants a login first. Nothing else is sent until then. */
+  | { readonly type: 'locked' }
+  | { readonly type: 'welcome'; readonly tracks: readonly TrackView[]; readonly me: MeView | null }
+  /** Sent whenever something about the account or its friends changes. Null after logging out. */
+  | { readonly type: 'me'; readonly me: MeView | null }
+  | { readonly type: 'pinChanged' };

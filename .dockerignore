@@ -8,4 +8,5 @@ tests
 .env
 setup.*
 deploy
+docs
 compose*.yaml

@@ -20,7 +20,7 @@ export class Tracks {
 
   /** Also brings the built-in tracks up to date. */
   static async open(store: Store): Promise<Tracks> {
-    for (const [i, track] of builtInTracks.entries()) await store.saveTrack({ track, owner: null }, i);
+    for (const [i, track] of builtInTracks.entries()) await store.tracks.save({ track, owner: null }, i);
     return new Tracks(store);
   }
 
@@ -29,28 +29,28 @@ export class Tracks {
   }
 
   async list(token: string): Promise<TrackView[]> {
-    return (await this.#store.tracks()).map(({ track, owner }) => ({ track, yours: owner === token }));
+    return (await this.#store.tracks.all()).map(({ track, owner }) => ({ track, yours: owner === token }));
   }
 
   /** Saves a drawing, after the same checks that the editor runs. Races keep the track they started with. */
   async save(token: string, id: string | null, draft: TrackDraft): Promise<Track> {
     if (id !== null) await this.#requireOwner(id, token);
-    else if ((await this.#store.tracks()).filter((t) => t.owner !== null).length >= MAX_DRAWN_TRACKS) {
+    else if ((await this.#store.tracks.all()).filter((t) => t.owner !== null).length >= MAX_DRAWN_TRACKS) {
       throw new UserError('The server is full of tracks. Delete one of yours first.');
     }
     const result = finishDraft(draft, id ?? randomUUID());
     if ('problem' in result) throw new UserError(result.problem);
-    await this.#store.saveTrack({ track: result.track, owner: token }, DRAWN_POSITION);
+    await this.#store.tracks.save({ track: result.track, owner: token }, DRAWN_POSITION);
     return result.track;
   }
 
   async delete(token: string, id: string): Promise<void> {
     await this.#requireOwner(id, token);
-    await this.#store.deleteTrack(id);
+    await this.#store.tracks.delete(id);
   }
 
   async #find(id: string): Promise<TrackRecord> {
-    const found = await this.#store.track(id);
+    const found = await this.#store.tracks.find(id);
     if (!found) throw new UserError('That track does not exist.');
     return found;
   }

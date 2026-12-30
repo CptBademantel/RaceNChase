@@ -1,0 +1,10 @@
+.seats { display: grid; }
+.seat { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.6rem; padding: 0.55rem 0.5rem; border-bottom: 1px solid var(--rule); }
+.seat strong { overflow-wrap: anywhere; }
+.pen { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--pen); color: var(--on-car); font-size: 0.85rem; font-weight: 700; display: grid; place-items: center; }
+.stat { font-variant-numeric: tabular-nums; font-size: 0.875rem; color: var(--muted); }
+.stat b { color: var(--text); font-size: 1.05rem; }
+.colors { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.5rem 0 0.2rem; }
+.lobby .panel .color { width: 2rem; height: 2rem; padding: 0; border: 3px solid var(--panel); border-radius: 50%; background: var(--pen); box-shadow: 0 0 0 1px var(--rule); }
+.lobby .panel .color[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--text); }
+.lobby .panel .color:disabled { opacity: 0.2; }

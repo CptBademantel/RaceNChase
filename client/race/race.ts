@@ -1,0 +1,86 @@
+import type { RaceView } from '../../shared/protocol.ts';
+import { isOver, replay, type RaceState } from '../../shared/rules/race.ts';
+import { Standings } from '../../shared/rules/standings.ts';
+import { account, page, send, state as screen } from '../app.ts';
+import { Board, penStyle } from '../board.ts';
+import { countdown } from '../clock.ts';
+import { el } from '../dom.ts';
+import { ghostNow, newBests } from '../ghost.ts';
+import { goHome } from '../navigation.ts';
+import { describe, headline } from './headline.ts';
+import { clocks, raceInfo } from './info.ts';
+import { movePad, moverOf, pick } from './moves.ts';
+
+/** The car this device moves now or next, or null for somebody who only watches. */
+function carToFollow(view: RaceView, state: RaceState): number | null {
+  if (isOver(state)) return null;
+  const order = view.seats.map((_, i) => (state.current + i) % view.seats.length);
+  return order.find((i) => view.seats[i]!.yours && state.cars[i]!.finishedPast === null) ?? null;
+}
+
+export function showRace(view: RaceView): void {
+  const played = replay({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart }, view.moves);
+  const state = view.walkover ? { ...played, winners: view.walkover } : played;
+  const ghost = ghostNow(view, state);
+  screen.raceState = state;
+  if (screen.board?.code !== view.code) screen.board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
+  const { board, standings } = screen.board;
+  // Nobody wants the board to jump in the middle of a race. The number in the header still tells about invites.
+  account.hideInvites(() => !isOver(state));
+  const myTurn = !isOver(state) && view.waiting === null && view.seats[state.current]!.yours;
+  const colors = view.seats.map((s) => s.color);
+  const mover = moverOf(view, state);
+  board.render(state, { colors, mover, planned: mover === null ? null : view.seats[mover]!.premove, onPick: pick, ghost, follow: carToFollow(view, state) });
+  clocks.reset();
+
+  const { title, detail } = headline(view, state);
+  document.title = myTurn ? `Your turn: ${view.seats[state.current]!.name}` : `Race ${view.code}`;
+
+  const undoButton = (textContent: string): HTMLButtonElement => {
+    const button = el('button', { type: 'button', textContent, disabled: !view.canUndo });
+    button.onclick = () => send({ type: 'undo', turn: view.moves.length });
+    return button;
+  };
+  const rematchButton = (): HTMLButtonElement => {
+    const button = el('button', { type: 'button', className: 'primary', textContent: view.solo ? 'Race again' : 'Rematch' });
+    button.onclick = () => send({ type: 'rematch' });
+    return button;
+  };
+  const canRematch = isOver(state) && view.youHost;
+  const homeButton = (): HTMLButtonElement => {
+    const cup = view.tournament;
+    const button = el('button', { type: 'button', className: cup && isOver(state) ? 'primary' : 'quiet', textContent: cup ? 'Tournament' : 'All races' });
+    button.onclick = () => (cup ? send({ type: 'open', code: cup.code }) : goHome());
+    return button;
+  };
+
+  const color = colors[isOver(state) ? state.winners[0]! : state.current]!;
+  const expired = isOver(state) ? [] : (view.clock?.expired ?? []);
+  const paused = view.clock !== null && !view.clock.running && view.waiting === null && !isOver(state) && !view.seats[state.current]!.ai;
+  const watching = !view.seats.some((s) => s.yours);
+  // A phone hides the arrows, the hint and this row, and shows the buttons that do something now next to the headline.
+  const phoneButtons = [canRematch && rematchButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
+  const side = el('aside', { className: 'side' },
+    el('div', { className: 'headline', style: penStyle(color) },
+      board.map,
+      el('div', { className: 'headline-text', role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
+      !isOver(state) && view.waiting === null && clocks.face(view, state.current, state.current),
+      el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [homeButton()]))),
+    !watching && !isOver(state) && movePad(view, state, mover),
+    el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
+      view.waiting !== null && countdown(view.waiting, (time) => `Missing players have ${time} left.`),
+      ...view.seats.filter((s) => s.out).map((s) => el('p', { textContent: `${s.name} is out of the race.` })),
+      ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),
+      paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
+      ...newBests(view).map((textContent) => el('p', { textContent })),
+      ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
+    el('div', { className: 'buttons' }, canRematch && rematchButton(), !watching && !view.clock && undoButton('Undo last move'), homeButton()),
+    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
+
+  page.className = 'page race live';
+  const info = raceInfo(view, state, standings, ghost);
+  if (board.element.isConnected) {
+    page.querySelector('.info')!.replaceWith(info);
+    page.querySelector('.side')!.replaceWith(side);
+  } else page.replaceChildren(info, board.element, side);
+}

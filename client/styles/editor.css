@@ -1,0 +1,9 @@
+.paper { cursor: crosshair; touch-action: none; --pen: var(--tool); }
+.frame { fill: none; stroke: var(--highlight); stroke-width: 0.8; }
+.corner { fill: var(--track); stroke: var(--wall); stroke-width: 0.15; }
+.movable { cursor: move; }
+.movable:hover { fill: var(--highlight); }
+.spot, .mark { fill: var(--pen); }
+.cursor { pointer-events: none; }
+.problem { color: var(--danger); font-weight: 600; min-height: 2.6em; }
+.size input { width: 4.75rem; }

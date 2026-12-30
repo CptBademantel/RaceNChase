@@ -9,7 +9,7 @@ import type { Store } from './store.ts';
  */
 export async function importSqlite(store: Store, dataDir: string): Promise<void> {
   const file = join(dataDir, 'race-n-chase.db');
-  if (!existsSync(file) || (await store.hasImported('sqlite'))) return;
+  if (!existsSync(file) || (await store.imports.has('sqlite'))) return;
   const old = new DatabaseSync(file);
   try {
     // The very first versions had no owner column, and so no tracks drawn by players.
@@ -17,10 +17,10 @@ export async function importSqlite(store: Store, dataDir: string): Promise<void>
     const races = old.prepare('SELECT data FROM races ORDER BY updated_at').all();
     await store.together(async (inside) => {
       for (const t of tracks) {
-        await inside.saveTrack({ track: JSON.parse(String(t.data)), owner: typeof t.owner === 'string' ? t.owner : null }, Number(t.position));
+        await inside.tracks.save({ track: JSON.parse(String(t.data)), owner: typeof t.owner === 'string' ? t.owner : null }, Number(t.position));
       }
-      for (const r of races) await inside.saveRace(JSON.parse(String(r.data)));
-      await inside.markImported('sqlite');
+      for (const r of races) await inside.races.save(JSON.parse(String(r.data)));
+      await inside.imports.add('sqlite');
     });
     console.log(`Copied to PostgreSQL: races ${races.length}, drawn tracks ${tracks.filter((t) => typeof t.owner === 'string').length}.`);
   } finally {

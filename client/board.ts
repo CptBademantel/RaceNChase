@@ -52,7 +52,7 @@ export function drawTrack(track: Pick<Track, 'width' | 'height' | 'outer' | 'inn
 
 export const GHOST_COLOR: CarColor = 'gray';
 
-/** Phones get a board that fills the screen and starts zoomed in on the car. Bigger screens start with the whole track. style.css uses the same condition. */
+/** Phones get a board that fills the screen and starts zoomed in on the car. Bigger screens start with the whole track. styles/small-screens.css uses the same condition. */
 export const phone = matchMedia('(max-width: 820px), (pointer: coarse) and (max-height: 500px)');
 
 /** Pixels per square when zoomed in, so that neighbouring points are far enough apart for a finger. */

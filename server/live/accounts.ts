@@ -1,0 +1,159 @@
+import type { LoginRequest, MeView } from '../../shared/protocol.ts';
+import { accountOf, ownerKey } from '../accounts.ts';
+import { UserError } from '../errors.ts';
+import { playsIn } from '../races/seats.ts';
+import { mayWatch } from '../races/watching.ts';
+import type { RaceRecord } from '../store.ts';
+import { requireAccount, type Client, type Guest, type Handlers, type Live } from './live.ts';
+
+/** Knows who each browser belongs to, and shows them their account. */
+export interface AccountScreens {
+  readonly hello: (client: Client, device: string) => Promise<void>;
+  readonly identify: () => Promise<void>;
+  readonly sendMe: () => Promise<void>;
+}
+
+export function accountScreens(live: Live): AccountScreens {
+  const { clients, store, accounts, races, tournaments, tracks } = live;
+
+  const viewMe = async (client: Client, online: ReadonlyMap<string, RaceRecord | null>): Promise<MeView | null> => {
+    const { token } = client;
+    const id = accountOf(token);
+    const account = id === null ? null : await store.accounts.find(id);
+    if (!account || !token) return null;
+    const { friends, asked, asking } = await accounts.friends(account.id);
+    const [own, ...others] = await store.ratings.of([account.id, ...friends.map((f) => f.id)]);
+    const lobby = client.code === null ? null : ((await store.races.find(client.code)) ?? (await store.tournaments.find(client.code)));
+    const friendKeys = await live.friendsOf(token);
+    /** The race a friend plays in, as far as this account may know of it. */
+    const raceOf = (owner: string): { race: string | null; watch: boolean } => {
+      const theirs = online.get(owner);
+      if (!theirs || !mayWatch(theirs, token, friendKeys)) return { race: null, watch: false };
+      return { race: theirs.code, watch: theirs.status === 'racing' && !playsIn(theirs, token) };
+    };
+    return {
+      name: account.name,
+      ratings: own!,
+      friends: friends.map((f, i) => ({ name: f.name, online: online.has(ownerKey(f.id)), ...raceOf(ownerKey(f.id)), ratings: others[i]! })),
+      asked: asked.map((a) => a.name),
+      asking: asking.map((a) => a.name),
+      invites: [...(await races.invites.for(account.id)), ...(await tournaments.invitesFor(account.id))],
+      // Only the own friends, since the others may not want strangers to know their names.
+      invited: friends.flatMap((f) => {
+        const invite = lobby?.invites?.find((i) => i.account === f.id);
+        return invite ? [{ name: f.name, declined: invite.declined === true }] : [];
+      }),
+      admin: account.admin ? await live.viewAdmin(online) : null,
+    };
+  };
+
+  /** Tells every logged in browser what is new about its friends, invites and ratings. */
+  const sendMe = async (): Promise<void> => {
+    if (![...clients].some((c) => accountOf(c.token) !== null || c.toldMe !== 'null')) return;
+    const online = await live.whereabouts();
+    for (const c of clients) {
+      if (!c.token) continue;
+      const me = await viewMe(c, online);
+      const text = JSON.stringify(me);
+      if (text === c.toldMe) continue;
+      c.toldMe = text;
+      live.send(c, { type: 'me', me });
+    }
+  };
+
+  /** Who a browser is: its account, or else the device itself, or null when this server wants a login first. */
+  const ownerOf = async (device: string): Promise<string | null> => {
+    const account = await accounts.of(device);
+    return account ? ownerKey(account.id) : accounts.inviteOnly ? null : device;
+  };
+
+  /** Shows a browser the start of everything, or only that it has to log in. */
+  const greet = async (client: Client, token: string | null): Promise<void> => {
+    client.token = token;
+    if (!token) {
+      Object.assign(client, { code: null, tournament: null, toldMe: 'null' });
+      return live.send(client, { type: 'locked' });
+    }
+    const me = await viewMe(client, await live.whereabouts());
+    client.toldMe = JSON.stringify(me);
+    live.send(client, { type: 'welcome', tracks: await tracks.list(token), me });
+    await live.sendList(client, token, await races.recent(), await tournaments.recent());
+  };
+
+  /** The first message of every browser: says who it is. */
+  const hello = async (client: Client, device: string): Promise<void> => {
+    const token = await ownerOf(device);
+    client.device = device;
+    await greet(client, token);
+    return token ? live.refreshPresence(token) : undefined;
+  };
+
+  /** Call after a login or logout: finds out anew who each open page belongs to and shows it what is theirs. */
+  const identify = async (): Promise<void> => {
+    const changed = new Set<string>();
+    for (const c of clients) {
+      if (!c.device) continue;
+      const before = { token: c.token, code: c.code, tournament: c.tournament };
+      const token = await ownerOf(c.device);
+      if (token === before.token) continue;
+      if (before.token) changed.add(before.token);
+      if (token) changed.add(token);
+      if (!before.token || !token) {
+        await greet(c, token);
+        if (before.token) await live.lookedAway(before.token, before);
+        continue;
+      }
+      c.token = token;
+      live.send(c, { type: 'tracks', tracks: await tracks.list(token) });
+    }
+    // Who plays and who only watches may both have changed.
+    const affected = [...clients].filter((c) => c.token && changed.has(c.token));
+    for (const code of new Set(affected.flatMap((c) => (c.tournament ? [] : (c.code ?? []))))) {
+      const race = await store.races.find(code);
+      if (race) await live.sendRace(race);
+    }
+    for (const code of new Set(affected.flatMap((c) => c.tournament ?? []))) await live.refreshTournament(code);
+    for (const token of changed) await live.refreshPresence(token);
+    await live.sendLists();
+    await sendMe();
+  };
+
+  return { hello, identify, sendMe };
+}
+
+/** All that a browser can do without a login on a server that wants one. Everything else belongs in the other lists. */
+export function loginMessages(live: Live): Handlers<Exclude<LoginRequest['type'], 'hello'>, Guest> {
+  const requireGuest = ({ account }: Guest): void => {
+    if (account !== null) throw new UserError('Log out first.');
+  };
+  return {
+    register: async (m, by) => {
+      requireGuest(by);
+      await live.accounts.register(by.device, m.name, m.pin, m.link ?? null, by.client.address);
+      return live.identify();
+    },
+    login: async (m, by) => {
+      requireGuest(by);
+      const { code, tournament, address } = by.client;
+      await live.accounts.logIn(by.device, m.name, m.pin, code, tournament, address);
+      return live.identify();
+    },
+    usePinLink: async (m, by) => {
+      requireGuest(by);
+      await live.accounts.usePinLink(by.device, m.link, m.pin, by.client.address);
+      return live.identify();
+    },
+  };
+}
+
+export const accountMessages = (live: Live): Handlers<'logout' | 'changePin'> => ({
+  logout: async (_, { device }) => {
+    await live.accounts.logOut(device);
+    return live.identify();
+  },
+  changePin: async (m, by) => {
+    await live.accounts.changePin(by.device, requireAccount(by), m.old, m.pin);
+    live.send(by.client, { type: 'pinChanged' });
+    return live.identify();
+  },
+});

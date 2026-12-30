@@ -7,7 +7,10 @@ import {
 } from '../shared/rules/tournament.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
-import { levelsOf, type AiAhead, type Races } from './races.ts';
+import type { Races } from './races.ts';
+import { levelsOf, type AiAhead } from './races/ai.ts';
+import { seatsFor } from './races/seats.ts';
+import { placesOf } from './races/state.ts';
 import type { Entrant, RaceRecord, Seat, Store, TournamentHeat, TournamentRecord } from './store.ts';
 import type { Tracks } from './tracks.ts';
 
@@ -44,7 +47,7 @@ export class Tournaments {
   }
 
   find(code: string): Promise<TournamentRecord | null> {
-    return this.#store.tournament(code.toUpperCase());
+    return this.#store.tournaments.find(code.toUpperCase());
   }
 
   async create(token: string, options: { name: string; format: TournamentFormat; trackIds: readonly string[]; laps: number; time: TimeMode; zones: readonly ZoneKind[]; rated: boolean; player: string }): Promise<TournamentRecord> {
@@ -86,13 +89,13 @@ export class Tournaments {
   }
 
   async declineInvite(account: number, code: string): Promise<void> {
-    const t = await this.#store.tournament(code);
+    const t = await this.#store.tournaments.find(code);
     if (t?.status !== 'lobby' || !t.invites) return;
     await this.#save({ ...t, invites: t.invites.map((i) => (i.account === account ? { ...i, declined: true } : i)) });
   }
 
   async invitesFor(account: number): Promise<InviteView[]> {
-    return (await this.#store.tournamentsInviting(account)).flatMap((t) => {
+    return (await this.#store.tournaments.inviting(account)).flatMap((t) => {
       const invite = t.invites?.find((i) => i.account === account && !i.declined);
       if (!invite || t.entrants.length >= MAX_ENTRANTS || t.entrants.some((e) => accountOf(e.owner) === account)) return [];
       return [{ code: t.code, from: invite.from, tournament: t.name, trackName: '', laps: t.laps, time: t.time }];
@@ -129,9 +132,9 @@ export class Tournaments {
 
   /** Writes down the result of a race that is over. */
   async record(race: RaceRecord): Promise<TournamentRecord | null> {
-    const t = race.tournament ? await this.#store.tournament(race.tournament.code) : null;
+    const t = race.tournament ? await this.#store.tournaments.find(race.tournament.code) : null;
     if (!t || race.status !== 'over' || !openRaces(t).includes(race.code)) return t;
-    const places = this.#races.places(race);
+    const places = placesOf(race);
     const round = t.rounds.at(-1)!.map((heat) => (heat.code === race.code ? { ...heat, places } : heat));
     return this.#settle({ ...t, rounds: [...t.rounds.slice(0, -1), round] });
   }
@@ -164,7 +167,7 @@ export class Tournaments {
   }
 
   recent(): Promise<TournamentRecord[]> {
-    return this.#store.recentTournaments(LISTED_TOURNAMENTS);
+    return this.#store.tournaments.recent(LISTED_TOURNAMENTS);
   }
 
   /** Everything that is still going on, plus this device's own tournaments. */
@@ -185,7 +188,7 @@ export class Tournaments {
   /** One player per device: races of a round run at the same time, and a device can only show one. */
   async #toEntrant(names: readonly string[], owner: string): Promise<Entrant> {
     if (names.length > 1) throw new UserError('In a tournament every player needs their own device.');
-    return { name: (await this.#races.seatsFor(names, owner))[0]!.name, owner };
+    return { name: (await seatsFor(this.#store, names, owner))[0]!.name, owner };
   }
 
   async #get(code: string): Promise<TournamentRecord> {
@@ -222,7 +225,7 @@ export class Tournaments {
     if (t.status === 'lobby') {
       const entrants = t.entrants.filter((_, i) => i !== index);
       if (entrants.some((e) => e.owner !== null)) return { tournament: await this.#save({ ...t, entrants }), races: [] };
-      await this.#store.deleteTournament(t.code);
+      await this.#store.tournaments.delete(t.code);
       return null;
     }
     const { owner } = entrant;
@@ -230,7 +233,7 @@ export class Tournaments {
     const rest: TournamentRecord = { ...t, entrants: t.entrants.map((e, i) => (i === index ? { ...e, left: true } : e)) };
     const heat = t.rounds.at(-1)!.find((h) => isRunning(h) && h.cars.includes(index));
     // The race tells `record` when it is over because of this.
-    if (heat) return { tournament: await this.#save(rest), races: [await this.#races.retire(heat.code!, owner)] };
+    if (heat) return { tournament: await this.#save(rest), races: [await this.#races.forTournaments.retire(heat.code!, owner)] };
     // With one player left in a bracket, the rounds that remain have nothing to decide.
     if (t.status === 'break' && t.format === 'knockout' && this.#stillIn(rest).length < 2) return this.#advance(rest);
     return { tournament: await this.#settle(rest), races: [] };
@@ -256,7 +259,7 @@ export class Tournaments {
           heats.push({ ...heat, code: null });
           continue;
         }
-        const race = await this.#races.createForTournament({ code: t.code, name: t.name, round: t.rounds.length + 1 }, track, t.laps, t.time, t.rated, this.#seats(t, heat.cars as number[]));
+        const race = await this.#races.forTournaments.create({ code: t.code, name: t.name, round: t.rounds.length + 1 }, track, t.laps, t.time, t.rated, this.#seats(t, heat.cars as number[]));
         opened.push(race);
         heats.push({ ...heat, code: race.code });
       }
@@ -293,7 +296,7 @@ export class Tournaments {
 
   async #save(t: TournamentRecord): Promise<TournamentRecord> {
     const saved = { ...t, updatedAt: Date.now() };
-    await this.#store.saveTournament(saved);
+    await this.#store.tournaments.save(saved);
     return saved;
   }
 }

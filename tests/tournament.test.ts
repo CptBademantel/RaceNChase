@@ -90,10 +90,10 @@ describe('the server side', () => {
   }
   const begin = async (code: string, owner = 'ana'): Promise<string[]> => {
     const { races: opened } = await tournaments.startRound(owner, code, everyone);
-    for (const race of opened) await races.begin(race.code, everyone);
+    for (const race of opened) await races.forTournaments.begin(race.code, everyone);
     return opened.map((r) => r.code);
   };
-  const giveUp = async (code: string, owner: string): Promise<TournamentRecord> => (await tournaments.record(await races.retire(code, owner)))!;
+  const giveUp = async (code: string, owner: string): Promise<TournamentRecord> => (await tournaments.record(await races.forTournaments.retire(code, owner)))!;
   const driver = async (code: string, seat: number): Promise<string> => (await races.get(code)).seats[seat]!.owner!;
 
   it('refuses bad settings', async () => {
@@ -144,7 +144,7 @@ describe('the server side', () => {
       const { races: opened } = await tournaments.startRound('ana', code, everyone);
       for (const race of opened) expect(race).toMatchObject({ track: ahead[0]!.config.track, laps: ahead[0]!.config.laps });
       const t = (await tournaments.find(code))!;
-      await store.saveTournament({ ...t, status: 'break', rounds: t.rounds.map((round) => round.map((h) => ({ ...h, places: h.cars.map((_, i) => i + 1) }))) });
+      await store.tournaments.save({ ...t, status: 'break', rounds: t.rounds.map((round) => round.map((h) => ({ ...h, places: h.cars.map((_, i) => i + 1) }))) });
     }
     expect(tournaments.aiAhead((await tournaments.find(code))!)).toEqual([]);
   });
@@ -173,7 +173,7 @@ describe('the server side', () => {
     const { races: opened } = await tournaments.startRound('ana', code, everyone);
     const race = opened[0]!.code;
     await expect(races.move('ana', race, 0, { x: 0, y: 0 })).rejects.toThrow('not started');
-    let now = await races.begin(race, (o) => o !== 'ben');
+    let now = await races.forTournaments.begin(race, (o) => o !== 'ben');
     expect(now.seats.find((s) => s.owner === 'ben')!.out).toBe(true);
     for (let n = 0; n < 4; n++) {
       const [mover] = (await Promise.all(['ana', 'cy'].map((o) => races.move(o, race, now.moves.length, { x: 0, y: 0 }).catch(() => null)))).filter((r) => r !== null);
@@ -186,8 +186,8 @@ describe('the server side', () => {
     const { races: opened } = await tournaments.startRound('ana', code, everyone);
     const empty = opened.find((r) => !r.seats.some((s) => s.owner === 'ana'))!;
     const here = opened.find((r) => r !== empty)!;
-    await tournaments.record(await races.begin(empty.code, () => false));
-    expect(await tournaments.record(await races.begin(here.code, (o) => o === 'ana'))).toMatchObject({ status: 'break' });
+    await tournaments.record(await races.forTournaments.begin(empty.code, () => false));
+    expect(await tournaments.record(await races.forTournaments.begin(here.code, (o) => o === 'ana'))).toMatchObject({ status: 'break' });
     const { tournament } = await tournaments.startRound('ana', code, everyone);
     expect(tournament.status).toBe('over');
     expect(tournament.entrants[duelWinner(tournament.rounds.at(-1)![0]!)!]!.name).toBe('ana');
@@ -200,15 +200,15 @@ describe('the server side', () => {
     // The guest signs up in the lobby and keeps the place.
     const ben = ownerKey((await accounts.register('b'.repeat(32), 'Ben', '483920')).id);
     expect((await tournaments.find(code))!.entrants.map((e) => e.owner)).toEqual([ben, ana]);
-    const values = async () => (await store.ratings([1, 2])).map((r) => r.rapid.races);
+    const values = async () => (await store.ratings.of([1, 2])).map((r) => r.rapid.races);
 
     const { races: first } = await tournaments.startRound(ben, code, everyone);
-    await tournaments.record(await races.begin(first[0]!.code, (o) => o === ana));
+    await tournaments.record(await races.forTournaments.begin(first[0]!.code, (o) => o === ana));
     expect(await values()).toEqual([0, 0]);
     const [second] = await begin(code, ben);
     const up = (await races.get(second!)).seats[0]!.owner!;
     await races.move(up, second!, 0, { x: 0, y: 0 });
-    const over = await races.retire(second!, up);
+    const over = await races.forTournaments.retire(second!, up);
     expect(over).toMatchObject({ status: 'over', rated: true });
     expect(over.results!.map((r) => Math.sign(r.change))).toEqual([-1, 1]);
     expect(await values()).toEqual([1, 1]);
