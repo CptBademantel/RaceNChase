@@ -13,14 +13,29 @@ Get the code, then run the setup script in its folder:
 
 It installs Docker if that is missing, starts the game and prints the addresses to open. On macOS it needs [Homebrew](https://brew.sh) to install Docker. On Windows it may ask you to restart once and run it again. Run the script again after pulling a new version.
 
-If Docker is already running, `docker compose up -d --build` does the same. Races are kept in the `race-n-chase-data` volume, so they survive updates. The game uses port 3000. To change that, put `PORT=8080` in a file named `.env` in this folder.
+If Docker is already running, `docker compose up -d --build` does the same. The game uses port 3000. To change that, put `PORT=8080` in a file named `.env` in this folder.
 
-Without Docker you need [Node.js](https://nodejs.org) 22.18 or newer:
+### Saved data
+
+All data is in a PostgreSQL database, which runs in a second container and keeps its files in the `race-n-chase-postgres` volume, so it survives updates. `docker compose down` keeps it, `docker compose down -v` deletes it.
+
+Older versions saved to a SQLite file in the `race-n-chase-data` volume. The first start of this version copies its races and tracks to PostgreSQL. The file stays there as a backup.
+
+To make a backup, and to load it into an empty database:
+
+```
+docker compose exec -T database pg_dump -U race race > backup.sql
+docker compose exec -T database psql -U race race < backup.sql
+```
+
+### Without Docker
+
+You need [Node.js](https://nodejs.org) 22.18 or newer and a PostgreSQL database:
 
 ```
 npm ci
 npm run build
-npm start
+DATABASE_URL=postgres://user:password@localhost:5432/race npm start
 ```
 
 These settings are for running it without Docker:
@@ -29,7 +44,8 @@ These settings are for running it without Docker:
 | --- | --- | --- |
 | `PORT` | `3000` | Port for the page and the live connection |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` to allow only this machine. |
-| `DATA_DIR` | `data` | Folder for the SQLite database with all races |
+| `DATABASE_URL` | none, required | The PostgreSQL database for all data |
+| `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
 There are no accounts: anyone who can reach the server can create, join and watch races. Keep it inside your network. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
@@ -87,4 +103,4 @@ Each browser picks its own theme under "Settings" in the header bar. To add one,
 - `server/` checks every move, stores races and keeps all devices in step.
 - `client/` draws the page.
 
-`npm run dev` starts a server that reloads on changes, `npm test` runs the tests, and `npm run typecheck` checks the types.
+`npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.

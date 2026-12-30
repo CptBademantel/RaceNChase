@@ -81,7 +81,10 @@ function seated(seats: readonly Seat[], added: readonly Seat[]): Seat[] {
   return result;
 }
 
-/** All race actions. Every one checks who is asking and saves the result. */
+/**
+ * All race actions. Every one checks who is asking and saves the result. They read a race, change it and
+ * save it again, so only one may run at a time. live.ts sees to that.
+ */
 export class Races {
   readonly #store: Store;
   readonly #tracks: Tracks;
@@ -93,24 +96,24 @@ export class Races {
     this.#tracks = tracks;
   }
 
-  get(code: string): RaceRecord {
-    const race = this.#store.race(code.toUpperCase());
+  async get(code: string): Promise<RaceRecord> {
+    const race = await this.#store.race(code.toUpperCase());
     if (!race) throw new UserError('There is no race with that code.');
     return race;
   }
 
-  create(token: string, trackId: string, laps: number, time: TimeMode, names: readonly string[]): RaceRecord {
-    const track = this.#tracks.get(trackId);
+  async create(token: string, trackId: string, laps: number, time: TimeMode, names: readonly string[]): Promise<RaceRecord> {
+    const track = await this.#tracks.get(trackId);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
-    this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
+    await this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
     const seats = toSeats(names, token);
-    const race: RaceRecord = { code: this.#freeCode(), status: 'lobby', track, laps, time, seats: [], moves: [], updatedAt: 0 };
+    const race: RaceRecord = { code: await this.#freeCode(), status: 'lobby', track, laps, time, seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
     return this.#save({ ...race, seats: seated([], seats) });
   }
 
-  join(token: string, code: string, names: readonly string[]): RaceRecord {
-    const race = this.get(code);
+  async join(token: string, code: string, names: readonly string[]): Promise<RaceRecord> {
+    const race = await this.get(code);
     if (race.status !== 'lobby') throw new UserError('That race has already started. You can still watch it.');
     const seats = toSeats(names, token);
     const room = roomFor(race);
@@ -121,17 +124,17 @@ export class Races {
   }
 
   /** Gives up this device's seats before the start. Returns null when nobody is left and the race is gone. */
-  leave(token: string, code: string): RaceRecord | null {
-    const race = this.get(code);
+  async leave(token: string, code: string): Promise<RaceRecord | null> {
+    const race = await this.get(code);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     const seats = race.seats.filter((s) => s.owner !== token);
     if (seats.some((s) => s.owner !== null)) return this.#save({ ...race, seats });
-    this.#store.deleteRace(race.code);
+    await this.#store.deleteRace(race.code);
     return null;
   }
 
-  addAi(token: string, code: string, level: AiLevel): RaceRecord {
-    const race = this.get(code);
+  async addAi(token: string, code: string, level: AiLevel): Promise<RaceRecord> {
+    const race = await this.get(code);
     this.#requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (roomFor(race) === 0) throw new UserError('That race is full.');
@@ -141,8 +144,8 @@ export class Races {
     return this.#save({ ...race, seats: seated(race.seats, [{ name, owner: null, ai: level }]) });
   }
 
-  removeAi(token: string, code: string, seat: number): RaceRecord {
-    const race = this.get(code);
+  async removeAi(token: string, code: string, seat: number): Promise<RaceRecord> {
+    const race = await this.get(code);
     this.#requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (!race.seats[seat]?.ai) throw new UserError('That AI car is already gone.');
@@ -150,8 +153,8 @@ export class Races {
   }
 
   /** An AI car gives up its color and takes the player's old one. Between people the first to pick keeps it. */
-  setColor(token: string, code: string, seat: number, color: CarColor): RaceRecord {
-    const race = this.get(code);
+  async setColor(token: string, code: string, seat: number, color: CarColor): Promise<RaceRecord> {
+    const race = await this.get(code);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (race.seats[seat]?.owner !== token) throw new UserError('That is not your car.');
     const old = colorOf(race.seats, seat);
@@ -160,21 +163,21 @@ export class Races {
     return this.#save({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...s, color } : i === holder ? { ...s, color: old } : s)) });
   }
 
-  start(token: string, code: string): RaceRecord {
-    const race = this.get(code);
+  async start(token: string, code: string): Promise<RaceRecord> {
+    const race = await this.get(code);
     this.#requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (race.seats.length < MIN_PLAYERS) throw new UserError(`A race needs at least ${MIN_PLAYERS} players.`);
     return this.#save({ ...race, ...freshClock(race), status: 'racing' });
   }
 
-  move(token: string, code: string, turn: number, accel: Accel): RaceRecord {
+  async move(token: string, code: string, turn: number, accel: Accel): Promise<RaceRecord> {
     return this.#play(code, turn, accel, token);
   }
 
   /** Plans the next move of the device's car, or drops the plan. Nobody else gets to see it. */
-  premove(token: string, code: string, step: number, accel: Accel | null): RaceRecord {
-    const race = this.get(code);
+  async premove(token: string, code: string, step: number, accel: Accel | null): Promise<RaceRecord> {
+    const race = await this.get(code);
     if (race.status !== 'racing') throw new UserError('This race is not running.');
     const mine = race.seats.flatMap((s, i) => (s.owner === token ? [i] : []));
     const seat = mine[0];
@@ -192,7 +195,7 @@ export class Races {
    * Starts or pauses the clock of the current car. It only ticks for a person, and only while someone who
    * plays in the race is looking at it. Call after every change to a race and whenever a device comes or goes.
    */
-  runClock(race: RaceRecord, watched: boolean): RaceRecord {
+  async runClock(race: RaceRecord, watched: boolean): Promise<RaceRecord> {
     const people = race.seats.filter((s) => s.owner !== null).length;
     const tick = watched && race.status === 'racing' && race.clock !== undefined
       && race.clock.idle < IDLE_ROUNDS * people && race.seats[stateOf(race).current]!.owner !== null;
@@ -212,8 +215,8 @@ export class Races {
   }
 
   /** Lets the current car roll on when its time is up. Changes nothing when it is not. */
-  timeUp(code: string): RaceRecord {
-    const race = this.get(code);
+  async timeUp(code: string): Promise<RaceRecord> {
+    const race = await this.get(code);
     const left = this.timeLeft(race);
     if (left === null || left > 0) return race;
     const state = stateOf(race);
@@ -238,12 +241,12 @@ export class Races {
     return level ? { config: configOf(race), moves: race.moves, level } : null;
   }
 
-  playAi(code: string, turn: number, accel: Accel): RaceRecord {
+  async playAi(code: string, turn: number, accel: Accel): Promise<RaceRecord> {
     return this.#play(code, turn, accel, null);
   }
 
-  #play(code: string, turn: number, accel: Accel, owner: string | null): RaceRecord {
-    const race = this.get(code);
+  async #play(code: string, turn: number, accel: Accel, owner: string | null): Promise<RaceRecord> {
+    const race = await this.get(code);
     if (race.status !== 'racing') throw new UserError('This race is not running.');
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
     const state = stateOf(race);
@@ -255,7 +258,7 @@ export class Races {
   }
 
   /** Makes a move that is known to be allowed. `expired` means the player's time ran out. */
-  #apply(race: RaceRecord, state: RaceState, accel: Accel, expired: boolean): RaceRecord {
+  async #apply(race: RaceRecord, state: RaceState, accel: Accel, expired: boolean): Promise<RaceRecord> {
     const player = state.current;
     const next = playMove(state, accel);
     const limit = limitOf(race);
@@ -268,11 +271,11 @@ export class Races {
     this.#ticking.delete(race.code);
     const seats = race.seats.map((s, i) => (i === player ? withoutPremove(s) : s));
     const moved: RaceRecord = { ...race, seats, moves: [...race.moves, accel], ...(clock && { clock }), status: isOver(next) ? 'over' : 'racing' };
-    return this.#playPremove(moved, next) ?? this.#save(moved);
+    return (await this.#playPremove(moved, next)) ?? this.#save(moved);
   }
 
   /** Makes the planned move of the car that is up now, if it has one. A plan that another car got in the way of is dropped. */
-  #playPremove(race: RaceRecord, state: RaceState): RaceRecord | null {
+  async #playPremove(race: RaceRecord, state: RaceState): Promise<RaceRecord | null> {
     const premove = isOver(state) ? undefined : race.seats[state.current]!.premove;
     if (!premove) return null;
     const { kind } = moveOptions(state).find((o) => same(o.accel, premove.accel))!;
@@ -281,8 +284,8 @@ export class Races {
     return this.#save({ ...race, seats: race.seats.map((s, i) => (i === state.current ? { ...withoutPremove(s), premoveLost: true } : s)) });
   }
 
-  undo(token: string, code: string, turn: number): RaceRecord {
-    const race = this.get(code);
+  async undo(token: string, code: string, turn: number): Promise<RaceRecord> {
+    const race = await this.get(code);
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
     if (race.clock) throw new UserError('Moves cannot be taken back in a race against the clock.');
     const last = race.status === 'lobby' ? null : lastHumanMove(race);
@@ -291,8 +294,8 @@ export class Races {
     return this.#save({ ...race, seats, moves: race.moves.slice(0, last.index), status: 'racing' });
   }
 
-  rematch(token: string, code: string): RaceRecord {
-    const race = this.get(code);
+  async rematch(token: string, code: string): Promise<RaceRecord> {
+    const race = await this.get(code);
     this.#requireHost(race, token);
     if (race.status !== 'over') throw new UserError('Finish this race first.');
     const { winners } = stateOf(race);
@@ -326,9 +329,14 @@ export class Races {
     };
   }
 
+  /** The races that a list can show. Read once for all devices, since every one of them gets a list. */
+  recent(): Promise<RaceRecord[]> {
+    return this.#store.recentRaces(LISTED_RACES);
+  }
+
   /** Lobbies anyone can join, plus this device's own races. */
-  list(token: string): RaceSummary[] {
-    return this.#store.recentRaces(LISTED_RACES)
+  list(token: string, recent: readonly RaceRecord[]): RaceSummary[] {
+    return recent
       .map((race) => ({
         code: race.code,
         status: race.status,
@@ -346,16 +354,16 @@ export class Races {
     if (hostOf(race) !== token) throw new UserError('Only the host can do that.');
   }
 
-  #save(race: RaceRecord): RaceRecord {
+  async #save(race: RaceRecord): Promise<RaceRecord> {
     const saved = { ...race, updatedAt: Date.now() };
-    this.#store.saveRace(saved);
+    await this.#store.saveRace(saved);
     return saved;
   }
 
-  #freeCode(): string {
+  async #freeCode(): Promise<string> {
     for (;;) {
       const code = Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
-      if (!this.#store.race(code)) return code;
+      if (!(await this.#store.race(code))) return code;
     }
   }
 }

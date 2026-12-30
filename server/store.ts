@@ -1,10 +1,8 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { AiLevel, CarColor, RaceStatus } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
 import type { Track } from '../shared/rules/track.ts';
+import type { Database, Query, Row } from './database.ts';
 
 export interface Seat {
   readonly name: string;
@@ -53,79 +51,99 @@ export interface TrackRecord {
   readonly owner: string | null;
 }
 
-/** Everything the server keeps on disk, in one SQLite file. */
-export class Store {
-  readonly #db: DatabaseSync;
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS tracks (
+    id text PRIMARY KEY,
+    position integer NOT NULL,
+    data jsonb NOT NULL,
+    owner text,
+    added bigint GENERATED ALWAYS AS IDENTITY
+  )`,
+  `CREATE TABLE IF NOT EXISTS races (
+    code text PRIMARY KEY,
+    status text NOT NULL,
+    updated_at bigint NOT NULL,
+    data jsonb NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS races_by_time ON races (updated_at)',
+  // Remembers which older ways of saving have been carried over.
+  'CREATE TABLE IF NOT EXISTS imports (source text PRIMARY KEY)',
+];
 
-  /** Without a folder the data is kept in memory only, which the tests use. */
-  constructor(dataDir?: string) {
-    if (dataDir) mkdirSync(dataDir, { recursive: true });
-    this.#db = new DatabaseSync(dataDir ? join(dataDir, 'race-n-chase.db') : ':memory:');
-    this.#db.exec(`
-      PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS tracks (
-        id TEXT PRIMARY KEY,
-        position INTEGER NOT NULL,
-        data TEXT NOT NULL
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS races (
-        code TEXT PRIMARY KEY,
-        status TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        data TEXT NOT NULL
-      ) STRICT;
-    `);
-    // Databases from before the track editor have no owner column yet.
-    const columns = this.#db.prepare('PRAGMA table_info(tracks)').all();
-    if (!columns.some((c) => c.name === 'owner')) this.#db.exec('ALTER TABLE tracks ADD COLUMN owner TEXT');
+const toTrack = (row: Row): TrackRecord => ({ track: row.data as Track, owner: row.owner === null ? null : String(row.owner) });
+
+/** Everything the server keeps, in PostgreSQL. */
+export class Store {
+  readonly #database: Database;
+  readonly #query: Query;
+
+  private constructor(database: Database, query: Query = database.query) {
+    this.#database = database;
+    this.#query = query;
+  }
+
+  /** Creates the tables that are still missing. What is already there stays. */
+  static async open(database: Database): Promise<Store> {
+    for (const table of TABLES) await database.query(table);
+    return new Store(database);
+  }
+
+  /** Does all of it or, when something fails half way, nothing. Use the store that is passed in. */
+  together<T>(work: (inside: Store) => Promise<T>): Promise<T> {
+    return this.#database.transaction((query) => work(new Store(this.#database, query)));
+  }
+
+  async hasImported(source: string): Promise<boolean> {
+    return (await this.#query('SELECT 1 FROM imports WHERE source = $1', [source])).length > 0;
+  }
+
+  async markImported(source: string): Promise<void> {
+    await this.#query('INSERT INTO imports (source) VALUES ($1)', [source]);
   }
 
   /** Tracks are listed by position. Saving one again keeps its owner. */
-  saveTrack({ track, owner }: TrackRecord, position: number): void {
-    this.#db
-      .prepare('INSERT INTO tracks (id, position, data, owner) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET position = excluded.position, data = excluded.data')
-      .run(track.id, position, JSON.stringify(track), owner);
+  async saveTrack({ track, owner }: TrackRecord, position: number): Promise<void> {
+    await this.#query(
+      'INSERT INTO tracks (id, position, data, owner) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET position = excluded.position, data = excluded.data',
+      [track.id, position, JSON.stringify(track), owner],
+    );
   }
 
-  tracks(): TrackRecord[] {
-    return this.#db
-      .prepare('SELECT data, owner FROM tracks ORDER BY position, rowid')
-      .all()
-      .map((row) => ({ track: JSON.parse(String(row.data)), owner: row.owner === null ? null : String(row.owner) }));
+  async tracks(): Promise<TrackRecord[]> {
+    return (await this.#query('SELECT data, owner FROM tracks ORDER BY position, added')).map(toTrack);
   }
 
-  deleteTrack(id: string): void {
-    this.#db.prepare('DELETE FROM tracks WHERE id = ?').run(id);
+  async track(id: string): Promise<TrackRecord | null> {
+    const [row] = await this.#query('SELECT data, owner FROM tracks WHERE id = $1', [id]);
+    return row ? toTrack(row) : null;
   }
 
-  saveRace(race: RaceRecord): void {
-    this.#db
-      .prepare('INSERT INTO races (code, status, updated_at, data) VALUES (?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, data = excluded.data')
-      .run(race.code, race.status, race.updatedAt, JSON.stringify(race));
+  async deleteTrack(id: string): Promise<void> {
+    await this.#query('DELETE FROM tracks WHERE id = $1', [id]);
   }
 
-  race(code: string): RaceRecord | null {
-    const row = this.#db.prepare('SELECT data FROM races WHERE code = ?').get(code);
-    return row ? JSON.parse(String(row.data)) : null;
+  async saveRace(race: RaceRecord): Promise<void> {
+    await this.#query(
+      'INSERT INTO races (code, status, updated_at, data) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at, data = excluded.data',
+      [race.code, race.status, race.updatedAt, JSON.stringify(race)],
+    );
   }
 
-  recentRaces(limit: number): RaceRecord[] {
-    return this.#db
-      .prepare('SELECT data FROM races ORDER BY updated_at DESC LIMIT ?')
-      .all(limit)
-      .map((row) => JSON.parse(String(row.data)));
+  async race(code: string): Promise<RaceRecord | null> {
+    const [row] = await this.#query('SELECT data FROM races WHERE code = $1', [code]);
+    return row ? (row.data as RaceRecord) : null;
   }
 
-  deleteRace(code: string): void {
-    this.#db.prepare('DELETE FROM races WHERE code = ?').run(code);
+  async recentRaces(limit: number): Promise<RaceRecord[]> {
+    return (await this.#query('SELECT data FROM races ORDER BY updated_at DESC LIMIT $1', [limit])).map((row) => row.data as RaceRecord);
+  }
+
+  async deleteRace(code: string): Promise<void> {
+    await this.#query('DELETE FROM races WHERE code = $1', [code]);
   }
 
   /** Clears lobbies that never started. */
-  deleteLobbiesBefore(time: number): void {
-    this.#db.prepare("DELETE FROM races WHERE status = 'lobby' AND updated_at < ?").run(time);
-  }
-
-  close(): void {
-    this.#db.close();
+  async deleteLobbiesBefore(time: number): Promise<void> {
+    await this.#query("DELETE FROM races WHERE status = 'lobby' AND updated_at < $1", [time]);
   }
 }

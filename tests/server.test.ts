@@ -1,15 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { startApp } from '../server/app.ts';
 import { parseMessage } from '../server/messages.ts';
-import { Store } from '../server/store.ts';
 import type { ClientMessage, RaceView, ServerMessage } from '../shared/protocol.ts';
 import type { TrackDraft } from '../shared/rules/draft.ts';
 import { builtInTracks, firstLoop } from '../shared/tracks/index.ts';
+import { TestDatabase } from './database.ts';
 import { solve } from './solver.ts';
 
 const token = (n: number) => String(n).repeat(32);
@@ -53,12 +53,16 @@ class Device {
   }
 }
 
+const database = new TestDatabase();
+afterAll(() => database.close());
+
 let folder: string;
 let app: Awaited<ReturnType<typeof startApp>>;
 const start = async () => {
-  app = await startApp({ port: 0, host: '127.0.0.1', dataDir: join(folder, 'data'), pageDir: join(folder, 'page'), aiPause: 0 });
+  app = await startApp({ port: 0, host: '127.0.0.1', database, dataDir: join(folder, 'data'), pageDir: join(folder, 'page'), aiPause: 0 });
 };
 beforeEach(async () => {
+  await database.clear();
   folder = mkdtempSync(join(tmpdir(), 'race-n-chase-'));
   await start();
 });
@@ -153,6 +157,18 @@ describe('one device', () => {
     const again = await ana.race();
     expect(again).toMatchObject({ status: 'racing', moves: [], raceNumber: 2 });
     expect(again.seats.map((s) => s.wins)).toEqual([1, 0]);
+  });
+});
+
+describe('moves that arrive together', () => {
+  it('are made one after the other, so none is made twice or lost', async () => {
+    const { ana, ben } = await twoDevices();
+    for (let i = 0; i < 5; i++) ana.send({ type: 'move', turn: 0, accel: { x: 1, y: 0 } });
+    expect((await ana.race()).moves).toHaveLength(1);
+    for (let i = 0; i < 4; i++) expect((await ana.next('error')).message).toContain('moved on');
+    ben.send({ type: 'undo', turn: 1 });
+    ben.send({ type: 'move', turn: 1, accel: { x: 0, y: 0 } });
+    expect((await ben.race((r) => r.moves.length > 1)).moves).toHaveLength(2);
   });
 });
 
@@ -322,13 +338,58 @@ describe('drawn tracks', () => {
     expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, outer: Array(121).fill(p(0, 0)) } }))).toBeNull();
     expect(parseMessage(JSON.stringify({ type: 'saveTrack', id: null, draft: { ...draft, line: [p(1, 1)] } }))).toBeNull();
   });
-  it('work with a database from before the editor', () => {
-    const old = new DatabaseSync(join(folder, 'race-n-chase.db'));
-    old.exec("CREATE TABLE tracks (id TEXT PRIMARY KEY, position INTEGER NOT NULL, data TEXT NOT NULL) STRICT; INSERT INTO tracks VALUES ('a', 0, '{}')");
-    old.close();
-    const store = new Store(folder);
-    expect(store.tracks()).toEqual([{ track: {}, owner: null }]);
-    store.close();
+});
+
+describe('data from a version that kept it in SQLite', () => {
+  const old = (owner: boolean) => {
+    const file = join(folder, 'data', 'race-n-chase.db');
+    mkdirSync(join(folder, 'data'), { recursive: true });
+    const db = new DatabaseSync(file);
+    db.exec(`CREATE TABLE tracks (id TEXT PRIMARY KEY, position INTEGER NOT NULL, data TEXT NOT NULL${owner ? ', owner TEXT' : ''}) STRICT;
+      CREATE TABLE races (code TEXT PRIMARY KEY, status TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL) STRICT`);
+    const race = { code: 'OLDY', status: 'racing', track: firstLoop, laps: 1, seats: [{ name: 'Ana', owner: token(1) }, { name: 'Ben', owner: token(2) }], moves: [{ x: 1, y: 0 }], updatedAt: 1_700_000_000_000 };
+    db.prepare('INSERT INTO races VALUES (?, ?, ?, ?)').run(race.code, race.status, race.updatedAt, JSON.stringify(race));
+    if (owner) db.prepare('INSERT INTO tracks VALUES (?, ?, ?, ?)').run('mine', 1000, JSON.stringify({ ...firstLoop, id: 'mine', name: 'Mine' }), token(1));
+    db.close();
+    return file;
+  };
+  const restart = async () => {
+    await app.close();
+    await start();
+  };
+
+  it('is carried over once, and the old file stays', async () => {
+    const file = old(true);
+    await restart();
+    let ana = await Device.connect(app.port, 1);
+    ana.send({ type: 'open', code: 'OLDY' });
+    const race = await ana.race();
+    expect(race).toMatchObject({ status: 'racing', time: 'none', moves: [{ x: 1, y: 0 }] });
+    expect(race.seats.map((s) => [s.name, s.yours])).toEqual([['Ana', true], ['Ben', false]]);
+    const ben = await Device.connect(app.port, 2);
+    ben.send({ type: 'move', turn: 1, accel: { x: 1, y: 0 } });
+    ben.send({ type: 'open', code: 'OLDY' });
+    await ben.race();
+    ben.send({ type: 'move', turn: 1, accel: { x: 1, y: 0 } });
+    await ana.race((r) => r.moves.length === 2);
+    ana.send({ type: 'deleteTrack', id: 'mine' });
+    expect((await ana.next('tracks')).tracks).toHaveLength(builtInTracks.length);
+
+    // Starting again must not bring back what has changed since.
+    await restart();
+    ana = await Device.connect(app.port, 1);
+    ana.send({ type: 'open', code: 'OLDY' });
+    expect((await ana.race()).moves).toHaveLength(2);
+    ana.send({ type: 'deleteTrack', id: 'mine' });
+    expect((await ana.next('error')).message).toContain('does not exist');
+    expect(existsSync(file)).toBe(true);
+  });
+  it('can be from before the track editor', async () => {
+    old(false);
+    await restart();
+    const ana = await Device.connect(app.port, 1);
+    ana.send({ type: 'open', code: 'OLDY' });
+    await ana.race();
   });
 });
 

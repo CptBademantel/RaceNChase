@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
-import { AiDriver } from './ai-driver.ts';
+import { AiDriver, type InTurn } from './ai-driver.ts';
 import { parseMessage } from './messages.ts';
 import { UserError } from './errors.ts';
 import type { Races } from './races.ts';
@@ -28,99 +28,113 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
   };
   const isConnected = (token: string): boolean => [...clients].some((c) => c.token === token);
 
+  /**
+   * Everything that reads or changes races waits here for its turn. Without that, two moves that arrive
+   * together could both be made from the same position, and one would be lost.
+   */
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn: InTurn = (work) => {
+    const done = queue.then(work);
+    queue = done.catch(() => {});
+    return done;
+  };
+  const report = (error: unknown): void => console.error(error);
+
   /** The timer that ends the current turn of each race against the clock. */
   const timers = new Map<string, NodeJS.Timeout>();
   /** Lets the clock tick or rest, whichever is right now, and sets the timer to match. */
-  const keepTime = (before: RaceRecord): RaceRecord => {
-    const race = races.runClock(before, [...clients].some((c) => c.code === before.code && before.seats.some((s) => s.owner === c.token)));
+  const keepTime = async (before: RaceRecord): Promise<RaceRecord> => {
+    const race = await races.runClock(before, [...clients].some((c) => c.code === before.code && before.seats.some((s) => s.owner === c.token)));
     clearTimeout(timers.get(race.code));
     timers.delete(race.code);
     const left = races.timeLeft(race);
-    if (left !== null) timers.set(race.code, setTimeout(() => update(races.timeUp(race.code)), left));
+    if (left !== null) timers.set(race.code, setTimeout(() => void inTurn(async () => update(await races.timeUp(race.code))).catch(report), left));
     return race;
   };
 
   /** Shows a race to every device that looks at it, or only to the one given. */
-  const sendRace = (before: RaceRecord, only?: string): void => {
-    const race = keepTime(before);
+  const sendRace = async (before: RaceRecord, only?: string): Promise<void> => {
+    const race = await keepTime(before);
     for (const c of clients) {
       if (c.token && c.code === race.code && (!only || c.token === only)) send(c, { type: 'race', race: races.view(race, c.token, isConnected) });
     }
   };
-  const sendLists = (): void => {
-    for (const c of clients) if (c.token && !c.code) send(c, { type: 'races', races: races.list(c.token) });
+  const sendLists = async (): Promise<void> => {
+    if (![...clients].some((c) => c.token && !c.code)) return;
+    const recent = await races.recent();
+    for (const c of clients) if (c.token && !c.code) send(c, { type: 'races', races: races.list(c.token, recent) });
   };
-  const sendTracks = (): void => {
-    for (const c of clients) if (c.token) send(c, { type: 'tracks', tracks: tracks.list(c.token) });
+  const sendTracks = async (): Promise<void> => {
+    for (const c of clients) if (c.token) send(c, { type: 'tracks', tracks: await tracks.list(c.token) });
   };
-  const update = (race: RaceRecord): void => {
-    sendRace(race);
-    sendLists();
+  const update = async (race: RaceRecord): Promise<void> => {
+    await sendRace(race);
+    await sendLists();
     ai.wake(race);
   };
-  const ai = new AiDriver(races, aiPause, update);
+  const ai = new AiDriver(races, aiPause, update, inTurn);
   /** Shows other players that a device came or went. */
-  const refreshPresence = (token: string): void => {
+  const refreshPresence = async (token: string): Promise<void> => {
     for (const code of new Set([...clients].flatMap((c) => c.code ?? []))) {
-      const race = store.race(code);
-      if (race?.seats.some((s) => s.owner === token)) sendRace(race);
+      const race = await store.race(code);
+      if (race?.seats.some((s) => s.owner === token)) await sendRace(race);
     }
   };
 
   /** Call when a device has stopped looking at a race, since the clock rests once every player has. */
-  const lookedAway = (code: string | null): void => {
-    const race = code === null ? null : store.race(code);
-    if (race) sendRace(race);
+  const lookedAway = async (code: string | null): Promise<void> => {
+    const race = code === null ? null : await store.race(code);
+    if (race) await sendRace(race);
   };
 
-  const handle = (client: Client, message: ClientMessage): void => {
+  const handle = async (client: Client, message: ClientMessage): Promise<void> => {
     if (message.type === 'hello') {
       client.token = message.token;
-      send(client, { type: 'welcome', tracks: tracks.list(message.token) });
-      send(client, { type: 'races', races: races.list(message.token) });
-      refreshPresence(message.token);
-      return;
+      send(client, { type: 'welcome', tracks: await tracks.list(message.token) });
+      send(client, { type: 'races', races: races.list(message.token, await races.recent()) });
+      return refreshPresence(message.token);
     }
     const { token } = client;
     if (!token) return;
 
-    const show = (race: RaceRecord): void => {
+    const show = async (race: RaceRecord): Promise<void> => {
       const before = client.code;
       client.code = race.code;
-      update(race);
-      if (before !== race.code) lookedAway(before);
+      await update(race);
+      if (before !== race.code) await lookedAway(before);
     };
-    const goHome = (): void => {
+    const goHome = async (): Promise<void> => {
       const before = client.code;
       client.code = null;
-      send(client, { type: 'races', races: races.list(token) });
-      lookedAway(before);
+      send(client, { type: 'races', races: races.list(token, await races.recent()) });
+      return lookedAway(before);
     };
 
     switch (message.type) {
       case 'create':
-        return show(races.create(token, message.trackId, message.laps, message.time, message.names));
+        return show(await races.create(token, message.trackId, message.laps, message.time, message.names));
       case 'join':
-        return show(races.join(token, message.code, message.names));
+        return show(await races.join(token, message.code, message.names));
       case 'open':
         try {
-          return show(races.get(message.code));
+          return show(await races.get(message.code));
         } catch (error) {
+          if (!(error instanceof UserError)) throw error;
           const before = client.code;
           client.code = null;
           send(client, { type: 'closed' });
-          lookedAway(before);
+          await lookedAway(before);
           throw error;
         }
       case 'close':
         return goHome();
       case 'saveTrack': {
-        const { id } = tracks.save(token, message.id, message.draft);
-        sendTracks();
+        const { id } = await tracks.save(token, message.id, message.draft);
+        await sendTracks();
         return send(client, { type: 'trackSaved', id });
       }
       case 'deleteTrack':
-        tracks.delete(token, message.id);
+        await tracks.delete(token, message.id);
         return sendTracks();
     }
 
@@ -128,8 +142,8 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
     if (!code) return;
     switch (message.type) {
       case 'leave': {
-        const race = races.leave(token, code);
-        if (race) sendRace(race);
+        const race = await races.leave(token, code);
+        if (race) await sendRace(race);
         for (const c of clients) {
           if (c.code === code && (c.token === token || !race)) {
             c.code = null;
@@ -139,25 +153,25 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
         return sendLists();
       }
       case 'addAi':
-        return show(races.addAi(token, code, message.level));
+        return show(await races.addAi(token, code, message.level));
       case 'removeAi':
-        return show(races.removeAi(token, code, message.seat));
+        return show(await races.removeAi(token, code, message.seat));
       case 'setColor':
-        return show(races.setColor(token, code, message.seat, message.color));
+        return show(await races.setColor(token, code, message.seat, message.color));
       case 'start':
-        return show(races.start(token, code));
+        return show(await races.start(token, code));
       case 'move':
-        return show(races.move(token, code, message.turn, message.accel));
+        return show(await races.move(token, code, message.turn, message.accel));
       case 'premove': {
-        const { length } = races.get(code).moves;
-        const race = races.premove(token, code, message.step, message.accel);
+        const { length } = (await races.get(code)).moves;
+        const race = await races.premove(token, code, message.step, message.accel);
         // Others learn nothing about a plan, not even that there is one.
         return race.moves.length === length ? sendRace(race, token) : show(race);
       }
       case 'undo':
-        return show(races.undo(token, code, message.turn));
+        return show(await races.undo(token, code, message.turn));
       case 'rematch':
-        return show(races.rematch(token, code));
+        return show(await races.rematch(token, code));
     }
   };
 
@@ -168,19 +182,20 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
     socket.on('error', () => socket.terminate());
     socket.on('close', () => {
       if (!clients.delete(client) || !client.token) return;
-      refreshPresence(client.token);
-      lookedAway(client.code);
+      const { token, code } = client;
+      void inTurn(async () => {
+        await refreshPresence(token);
+        await lookedAway(code);
+      }).catch(report);
     });
     socket.on('message', (data) => {
       const message = parseMessage(String(data));
       if (!message) return send(client, { type: 'error', message: 'The server did not understand that. Reload the page.' });
-      try {
-        handle(client, message);
-      } catch (error) {
+      void inTurn(() => handle(client, message)).catch((error: unknown) => {
         if (error instanceof UserError) return send(client, { type: 'error', message: error.message });
-        console.error(error);
+        report(error);
         send(client, { type: 'error', message: 'Something went wrong on the server.' });
-      }
+      });
     });
   });
 
@@ -202,12 +217,13 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, store: Sto
   return {
     close: async () => {
       clearInterval(heartbeat);
-      for (const timer of timers.values()) clearTimeout(timer);
       const open = [...clients];
       clients.clear();
       for (const client of open) client.socket.terminate();
       wss.close();
       await ai.close();
+      await queue;
+      for (const timer of timers.values()) clearTimeout(timer);
     },
   };
 }
