@@ -47,7 +47,7 @@ These settings are for running it without Docker:
 | `DATABASE_URL` | none, required | The PostgreSQL database for all data |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-Nobody needs an account: anyone who can reach the server can create, join and watch races. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. If you open it to the internet, use an address with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Rules
 
@@ -90,6 +90,12 @@ The times are in `shared/rules/time.ts`.
 - **Friends** are added by name and have to accept. They see each other's ratings and whether they are online or in a race, and can invite each other from the lobby.
 - **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
 - **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
+
+## Watching
+
+Races that somebody is playing right now are listed on the start page under "Watch live". Opening the link or code of a running race works too. The host can choose "Only the players" in the lobby, which hides the race from everyone else once it starts.
+
+Players see how many are watching. Spectators never see planned moves, and they have no effect on turns, clocks or the pause when all players have left.
 
 ## Colors and scores
 

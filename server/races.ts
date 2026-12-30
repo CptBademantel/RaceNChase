@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type CarColor, type InviteView, type RaceSummary, type RaceView } from '../shared/protocol.ts';
+import { CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type CarColor, type InviteView, type RaceSummary, type RaceView, type WatchMode } from '../shared/protocol.ts';
 import {
   isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, playMove, replay, rollOn, startRace,
   type Accel, type RaceConfig, type RaceState,
@@ -50,6 +50,13 @@ function freshClock(race: RaceRecord): { clock?: Clock } {
   const limit = limitOf(race);
   return limit ? { clock: { left: race.seats.map(() => limit.start * 1000), idle: 0, expired: [] } } : {};
 }
+
+/** Whether a device has a seat in the race. */
+export const playsIn = (race: RaceRecord, token: string | null): boolean => token !== null && race.seats.some((s) => s.owner === token);
+
+/** A lobby is open to everyone who could still join it. After that the players decide who may look. */
+export const mayWatch = (race: RaceRecord, token: string): boolean =>
+  race.status === 'lobby' || race.watch !== 'nobody' || playsIn(race, token);
 
 const withoutPremove = ({ premove: _, premoveLost: __, ...seat }: Seat): Seat => seat;
 
@@ -124,7 +131,7 @@ export class Races {
 
   async join(token: string, code: string, names: readonly string[]): Promise<RaceRecord> {
     const race = await this.get(code);
-    if (race.status !== 'lobby') throw new UserError('That race has already started. You can still watch it.');
+    if (race.status !== 'lobby') throw new UserError(`That race has already started.${mayWatch(race, token) ? ' You can still watch it.' : ''}`);
     const account = accountOf(token);
     if (account !== null && race.seats.some((s) => s.account === account)) throw new UserError('You are already in this race.');
     const seats = await this.#toSeats(names, token);
@@ -208,6 +215,13 @@ export class Races {
     const holder = race.seats.findIndex((_, i) => i !== seat && colorOf(race.seats, i) === color);
     if (holder >= 0 && !race.seats[holder]!.ai) throw new UserError(`${race.seats[holder]!.name} already has that color.`);
     return this.#save({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...s, color } : i === holder ? { ...s, color: old } : s)) });
+  }
+
+  async setWatch(token: string, code: string, watch: WatchMode): Promise<RaceRecord> {
+    const race = await this.get(code);
+    this.#requireHost(race, token);
+    if (race.status !== 'lobby') throw new UserError('The race has already started.');
+    return this.#save({ ...race, watch });
   }
 
   async start(token: string, code: string): Promise<RaceRecord> {
@@ -367,7 +381,7 @@ export class Races {
     return this.#save({ ...rest, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
   }
 
-  async view(race: RaceRecord, token: string, isConnected: (token: string) => boolean): Promise<RaceView> {
+  async view(race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0): Promise<RaceView> {
     const winners = race.status === 'over' ? stateOf(race).winners : [];
     const mode = race.time ?? 'none';
     const obstacle = race.status === 'lobby' && race.rated ? ratingObstacle(race) : null;
@@ -401,6 +415,8 @@ export class Races {
       moves: race.moves,
       youHost: hostOf(race) === token,
       canUndo: !race.clock && race.status !== 'lobby' && lastHumanMove(race)?.owner === token,
+      watch: race.watch ?? 'everyone',
+      watchers,
     };
   }
 
@@ -409,9 +425,10 @@ export class Races {
     return this.#store.recentRaces(LISTED_RACES);
   }
 
-  /** Lobbies anyone can join, plus this device's own races. */
-  list(token: string, recent: readonly RaceRecord[]): RaceSummary[] {
+  /** Lobbies anyone can join, running races this device may watch, and its own races. */
+  list(token: string, recent: readonly RaceRecord[], isLive: (race: RaceRecord) => boolean): RaceSummary[] {
     return recent
+      .filter((race) => playsIn(race, token) || race.status === 'lobby' || (race.status === 'racing' && mayWatch(race, token) && isLive(race)))
       .map((race) => ({
         code: race.code,
         status: race.status,
@@ -420,9 +437,9 @@ export class Races {
         time: race.time ?? 'none',
         players: race.seats.map((s) => s.name),
         full: roomFor(race) === 0,
-        yours: race.seats.some((s) => s.owner === token),
-      }))
-      .filter((r) => r.yours || r.status !== 'over');
+        yours: playsIn(race, token),
+        live: race.status === 'racing' && isLive(race),
+      }));
   }
 
   #requireHost(race: RaceRecord, token: string): void {

@@ -18,6 +18,10 @@ export type CarColor = (typeof CAR_COLORS)[number];
 
 export type RaceStatus = 'lobby' | 'racing' | 'over';
 
+/** Who may watch a race once it runs. The players always can. */
+export const WATCH_MODES = ['everyone', 'nobody'] as const;
+export type WatchMode = (typeof WATCH_MODES)[number];
+
 export interface SeatView {
   readonly name: string;
   /** Whether this device plays the seat. One device can play several. */
@@ -70,6 +74,9 @@ export interface RaceView {
   readonly youHost: boolean;
   /** Whether this device made the last move, not counting AI cars, and can take it back. */
   readonly canUndo: boolean;
+  readonly watch: WatchMode;
+  /** How many devices without a seat are looking at the race. Always 0 before the start. */
+  readonly watchers: number;
 }
 
 export interface TrackView {
@@ -87,6 +94,8 @@ export interface RaceSummary {
   readonly players: readonly string[];
   readonly full: boolean;
   readonly yours: boolean;
+  /** Whether one of its players has the running race on the screen right now, so there is something to watch. */
+  readonly live: boolean;
 }
 
 export type Ratings = Readonly<Record<RatedMode, Rating>>;
@@ -133,6 +142,8 @@ export type ClientMessage =
   | { readonly type: 'removeAi'; readonly seat: number }
   /** Changes the color of one of this device's cars, before the start. */
   | { readonly type: 'setColor'; readonly seat: number; readonly color: CarColor }
+  /** Decides who may watch, before the start. */
+  | { readonly type: 'setWatch'; readonly watch: WatchMode }
   | { readonly type: 'start' }
   /** `turn` is the number of moves the player had seen, so a late or doubled click is ignored. */
   | { readonly type: 'move'; readonly turn: number; readonly accel: Accel }
@@ -167,6 +178,8 @@ export type ServerMessage =
   | { readonly type: 'trackSaved'; readonly id: string }
   | { readonly type: 'races'; readonly races: readonly RaceSummary[] }
   | { readonly type: 'race'; readonly race: RaceView }
+  /** Somebody started or stopped watching. Nothing else about the race changed. */
+  | { readonly type: 'watchers'; readonly code: string; readonly watchers: number }
   /** The race this device was looking at is no longer there. */
   | { readonly type: 'closed' }
   | { readonly type: 'error'; readonly message: string };

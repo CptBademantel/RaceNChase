@@ -221,7 +221,12 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 }
 @media (max-width: 820px) {
   .info { flex-direction: column; }
-  .race-facts { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
+  .race-facts { flex: none; display: flex; align-items: baseline; column-gap: 0.6rem; white-space: nowrap; }
+  .race-facts > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* The round goes first when it gets tight, then the end of a long track name. The code stays. */
+  .race-facts > .hint { flex: none; }
+  .race-facts > .hint:nth-child(2) { flex: 0 1000 auto; }
+  .race-facts > .watchers { margin-left: auto; }
   .cars { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
   .home, .lobby, .race { grid-template-columns: minmax(0, 1fr); }
 }

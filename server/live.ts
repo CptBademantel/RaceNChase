@@ -5,7 +5,7 @@ import { accountOf, ownerKey, type Accounts } from './accounts.ts';
 import { AiDriver, type InTurn } from './ai-driver.ts';
 import { parseMessage } from './messages.ts';
 import { UserError } from './errors.ts';
-import type { Races } from './races.ts';
+import { mayWatch, playsIn, type Races } from './races.ts';
 import type { RaceRecord, Store } from './store.ts';
 import type { Tracks } from './tracks.ts';
 
@@ -23,6 +23,7 @@ interface Client {
 }
 
 const HEARTBEAT = 30_000;
+const NO_WATCHING = 'Only the players can see this race.';
 
 /** Keeps every open browser in step with the races on the server. */
 export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: Accounts, store: Store, aiPause: number): { close: () => Promise<void> } {
@@ -45,12 +46,17 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
     return done;
   };
   const report = (error: unknown): void => console.error(error);
+  /** Whether one of the players has the race on the screen. */
+  const isLive = (race: RaceRecord): boolean => [...clients].some((c) => c.code === race.code && playsIn(race, c.token));
+  /** How many devices look at a running race without a seat in it. */
+  const watchersOf = (race: RaceRecord): number =>
+    race.status === 'lobby' ? 0 : new Set([...clients].filter((c) => c.code === race.code && !playsIn(race, c.token)).map((c) => c.token)).size;
 
   /** The timer that ends the current turn of each race against the clock. */
   const timers = new Map<string, NodeJS.Timeout>();
   /** Lets the clock tick or rest, whichever is right now, and sets the timer to match. */
   const keepTime = async (before: RaceRecord): Promise<RaceRecord> => {
-    const race = await races.runClock(before, [...clients].some((c) => c.code === before.code && before.seats.some((s) => s.owner === c.token)));
+    const race = await races.runClock(before, isLive(before));
     clearTimeout(timers.get(race.code));
     timers.delete(race.code);
     const left = races.timeLeft(race);
@@ -61,14 +67,27 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
   /** Shows a race to every device that looks at it, or only to the one given. */
   const sendRace = async (before: RaceRecord, only?: string): Promise<void> => {
     const race = await keepTime(before);
+    // Whoever only looked at the lobby has to go when a race without spectators starts.
     for (const c of clients) {
-      if (c.token && c.code === race.code && (!only || c.token === only)) send(c, { type: 'race', race: await races.view(race, c.token, isConnected) });
+      if (!c.token || c.code !== race.code || mayWatch(race, c.token)) continue;
+      c.code = null;
+      send(c, { type: 'closed' });
+      send(c, { type: 'error', message: NO_WATCHING });
     }
+    const watchers = watchersOf(race);
+    for (const c of clients) {
+      if (c.token && c.code === race.code && (!only || c.token === only)) send(c, { type: 'race', race: await races.view(race, c.token, isConnected, watchers) });
+    }
+  };
+  /** Tells everyone at a race how many are watching, without touching anything else on their screen. */
+  const sendWatchers = (race: RaceRecord): void => {
+    const watchers = watchersOf(race);
+    for (const c of clients) if (c.token && c.code === race.code) send(c, { type: 'watchers', code: race.code, watchers });
   };
   const sendLists = async (): Promise<void> => {
     if (![...clients].some((c) => c.token && !c.code)) return;
     const recent = await races.recent();
-    for (const c of clients) if (c.token && !c.code) send(c, { type: 'races', races: races.list(c.token, recent) });
+    for (const c of clients) if (c.token && !c.code) send(c, { type: 'races', races: races.list(c.token, recent, isLive) });
   };
   const sendTracks = async (): Promise<void> => {
     for (const c of clients) if (c.token) send(c, { type: 'tracks', tracks: await tracks.list(c.token) });
@@ -80,7 +99,8 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
     const result = new Map<string, string | null>();
     for (const c of clients) {
       if (!c.token) continue;
-      const plays = c.code !== null && shown.get(c.code)?.seats.some((s) => s.owner === c.token) === true;
+      const race = c.code === null ? null : shown.get(c.code);
+      const plays = race ? playsIn(race, c.token) : false;
       result.set(c.token, plays ? c.code : (result.get(c.token) ?? null));
     }
     return result;
@@ -136,9 +156,12 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
   };
 
   /** Call when a device has stopped looking at a race, since the clock rests once every player has. */
-  const lookedAway = async (code: string | null): Promise<void> => {
+  const lookedAway = async (token: string, code: string | null): Promise<void> => {
     const race = code === null ? null : await store.race(code);
-    if (race) await sendRace(race);
+    if (!race) return;
+    if (!playsIn(race, token)) return sendWatchers(race);
+    await sendRace(race);
+    await sendLists();
   };
 
   /** Call after a login or logout: finds out anew who each open page belongs to and shows it what is theirs. */
@@ -153,10 +176,14 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
       c.token = token;
       send(c, { type: 'tracks', tracks: await tracks.list(token) });
     }
-    await sendMe();
-    await sendLists();
-    for (const code of new Set([...clients].flatMap((c) => (c.token && changed.has(c.token) ? (c.code ?? []) : [])))) await lookedAway(code);
+    // Who plays and who only watches may both have changed.
+    for (const code of new Set([...clients].flatMap((c) => (c.token && changed.has(c.token) ? (c.code ?? []) : [])))) {
+      const race = await store.race(code);
+      if (race) await sendRace(race);
+    }
     for (const token of changed) await refreshPresence(token);
+    await sendLists();
+    await sendMe();
   };
 
   const handle = async (client: Client, message: ClientMessage): Promise<void> => {
@@ -168,7 +195,7 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
       const me = await viewMe(client, await whereabouts());
       client.toldMe = JSON.stringify(me);
       send(client, { type: 'welcome', tracks: await tracks.list(token), me });
-      send(client, { type: 'races', races: races.list(token, await races.recent()) });
+      send(client, { type: 'races', races: races.list(token, await races.recent(), isLive) });
       return refreshPresence(token);
     }
     const { token, device } = client;
@@ -194,13 +221,21 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
       const before = client.code;
       client.code = race.code;
       await update(race);
-      if (before !== race.code) await lookedAway(before);
+      if (before !== race.code) await lookedAway(token, before);
+    };
+    /** Shows a race to somebody without a seat. The players only get a new number of watchers. */
+    const watch = async (race: RaceRecord): Promise<void> => {
+      const before = client.code;
+      client.code = race.code;
+      send(client, { type: 'race', race: await races.view(race, token, isConnected, watchersOf(race)) });
+      sendWatchers(race);
+      if (before !== race.code) await lookedAway(token, before);
     };
     const goHome = async (): Promise<void> => {
       const before = client.code;
       client.code = null;
-      send(client, { type: 'races', races: races.list(token, await races.recent()) });
-      return lookedAway(before);
+      send(client, { type: 'races', races: races.list(token, await races.recent(), isLive) });
+      return lookedAway(token, before);
     };
 
     switch (message.type) {
@@ -210,13 +245,15 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
         return show(await races.join(token, message.code, message.names));
       case 'open':
         try {
-          return show(await races.get(message.code));
+          const race = await races.get(message.code);
+          if (!mayWatch(race, token)) throw new UserError(NO_WATCHING);
+          return await (playsIn(race, token) ? show(race) : watch(race));
         } catch (error) {
           if (!(error instanceof UserError)) throw error;
           const before = client.code;
           client.code = null;
           send(client, { type: 'closed' });
-          await lookedAway(before);
+          await lookedAway(token, before);
           throw error;
         }
       case 'close':
@@ -278,6 +315,8 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
         return show(await races.removeAi(token, code, message.seat));
       case 'setColor':
         return show(await races.setColor(token, code, message.seat, message.color));
+      case 'setWatch':
+        return show(await races.setWatch(token, code, message.watch));
       case 'start':
         await requireEveryone(code);
         return show(await races.start(token, code));
@@ -307,7 +346,7 @@ export function serveLive(http: Server, races: Races, tracks: Tracks, accounts: 
       const { token, code } = client;
       void inTurn(async () => {
         await refreshPresence(token);
-        await lookedAway(code);
+        await lookedAway(token, code);
         await sendMe();
       }).catch(report);
     });

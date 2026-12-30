@@ -1,4 +1,4 @@
-import type { AiLevel, CarColor, RaceStatus, Ratings } from '../shared/protocol.ts';
+import type { AiLevel, CarColor, RaceStatus, Ratings, WatchMode } from '../shared/protocol.ts';
 import type { Accel } from '../shared/rules/race.ts';
 import { NEW_RATING, RATED_MODES, type RatedMode, type Rating } from '../shared/rules/rating.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
@@ -54,6 +54,8 @@ export interface RaceRecord {
   readonly results?: readonly { readonly rating: Rating; readonly change: number }[];
   /** Friends invited to the lobby, and the name of who asked them. */
   readonly invites?: readonly { readonly account: number; readonly from: string; readonly declined?: boolean }[];
+  /** Missing in races saved before this could be chosen, which everyone may watch. */
+  readonly watch?: WatchMode;
   readonly updatedAt: number;
 }
 

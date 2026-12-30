@@ -1,4 +1,4 @@
-import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage, type TrackView } from '../shared/protocol.ts';
+import { AI_LEVELS, CAR_COLORS, MAX_NAME_LENGTH, type AiLevel, type RaceSummary, type RaceView, type ServerMessage, type TrackView, type WatchMode } from '../shared/protocol.ts';
 import { isOver, MAX_LAPS, MAX_PLAYERS, MIN_PLAYERS, moveOptions, movesLater, replay, speedOf, type Accel, type RaceEvent, type RaceState } from '../shared/rules/race.ts';
 import { Standings } from '../shared/rules/standings.ts';
 import { TIME_MODES, type TimeMode } from '../shared/rules/time.ts';
@@ -49,6 +49,8 @@ function showNotice(text: string, stay = false): void {
 }
 
 function receive(message: ServerMessage): void {
+  // Must not get in the way of a move that is on its way to the server.
+  if (message.type === 'watchers') return updateWatchers(message.code, message.watchers);
   // News about friends does not answer a click.
   if (message.type !== 'me') waiting = false;
   switch (message.type) {
@@ -165,6 +167,7 @@ function nameFields(names: string[], limit: number): { element: HTMLElement; rea
 }
 
 const raceList = el('div', { className: 'race-list' });
+const watchList = el('div', { className: 'race-list' });
 
 const trackList = el('div', { className: 'track-choices' });
 
@@ -189,10 +192,10 @@ function updateRaceList(races: readonly RaceSummary[]): void {
     if (r.status === 'over') return 'Result';
     return r.yours ? 'Back to lobby' : r.full ? 'Full' : 'Join';
   };
-  raceList.replaceChildren(
-    ...(races.length === 0
-      ? [el('p', { className: 'hint', textContent: 'No races yet. Create one, and it shows up here on every device.' })]
-      : races.map((r) => {
+  const show = (list: HTMLElement, shown: readonly RaceSummary[], empty: string): void => list.replaceChildren(
+    ...(shown.length === 0
+      ? [el('p', { className: 'hint', textContent: empty })]
+      : shown.map((r) => {
           const button = el('button', { type: 'button', textContent: status(r), className: r.status === 'lobby' && !r.yours && !r.full ? 'primary' : '' });
           button.onclick = () => connection.send({ type: 'open', code: r.code });
           return el('div', { className: 'race-row' },
@@ -202,6 +205,9 @@ function updateRaceList(races: readonly RaceSummary[]): void {
             button);
         })),
   );
+  const toWatch = (r: RaceSummary): boolean => r.live && !r.yours;
+  show(raceList, races.filter((r) => !toWatch(r)), 'No open races. Create one, and it shows up here on every device.');
+  show(watchList, races.filter(toWatch), 'Nobody else is racing right now.');
 }
 
 /** The time mode picked on the home page. */
@@ -273,7 +279,7 @@ function showHome(): void {
   page.replaceChildren(
     el('p', { className: 'intro', textContent: 'Your car keeps its speed. Each turn you can only nudge it by one square, so brake before the corner.' }),
     form,
-    el('section', { className: 'panel' }, el('h1', { textContent: 'Races on this server' }), raceList, joinForm));
+    el('section', { className: 'panel' }, el('h1', { textContent: 'Races on this server' }), raceList, el('h2', { textContent: 'Watch live' }), watchList, joinForm));
 }
 
 function drawTrackThumb(track: Track): SVGSVGElement {
@@ -314,6 +320,8 @@ function showEditor(): void {
 
 let aiLevel: AiLevel = 'medium';
 
+const WATCH_NAMES: Record<WatchMode, string> = { everyone: 'Everyone on this server', nobody: 'Only the players' };
+
 /** Kept while the lobby redraws, so an update from the server does not wipe a half-typed name. */
 let joinForm: { code: string; room: number; name: string | undefined; element: HTMLElement } | null = null;
 
@@ -348,12 +356,15 @@ function showLobby(view: RaceView): void {
     actions.push(el('div', { className: 'field' }, level, add));
   }
   if (view.youHost) {
+    const watch = el('select', { id: 'watch' }, ...Object.entries(WATCH_NAMES).map(([value, textContent]) => el('option', { value, textContent, selected: value === view.watch })));
+    watch.onchange = () => connection.send({ type: 'setWatch', watch: watch.value as WatchMode });
+    actions.push(el('div', { className: 'field' }, el('label', { htmlFor: 'watch', textContent: 'Who can watch' }), watch));
     const start = el('button', { type: 'button', className: 'primary', textContent: 'Start race', disabled: view.seats.length < MIN_PLAYERS });
     start.onclick = () => connection.send({ type: 'start' });
     actions.push(start);
     if (view.seats.length < MIN_PLAYERS) actions.push(el('p', { className: 'hint', textContent: 'Add an AI opponent or wait for another player to start.' }));
   } else if (joined) {
-    actions.push(el('p', { className: 'hint', textContent: `Waiting for ${view.seats.find((s) => !s.ai)!.name} to start the race.` }));
+    actions.push(el('p', { className: 'hint', textContent: `Waiting for ${view.seats.find((s) => !s.ai)!.name} to start the race. Who can watch: ${WATCH_NAMES[view.watch].toLowerCase()}.` }));
   }
   const back = el('button', { type: 'button', className: 'quiet', textContent: joined ? 'Leave race' : 'Back' });
   back.onclick = () => (joined ? connection.send({ type: 'leave' }) : goHome());
@@ -508,6 +519,17 @@ function movePad(view: RaceView, state: RaceState, mover: number | null): HTMLEl
   }));
 }
 
+/** The blank keeps its line, so the board never moves under a player when somebody comes to watch. */
+const watcherText = (watchers: number): string => (watchers === 0 ? '\u00a0' : `${watchers} watching`);
+
+/** Changes only the number, so that spectators who come and go never disturb a player who is about to move. */
+function updateWatchers(code: string, watchers: number): void {
+  if (race?.code !== code) return;
+  race = { ...race, watchers };
+  const shown = page.querySelector('.watchers');
+  if (shown) shown.textContent = watcherText(watchers);
+}
+
 /** The bar above the board: the race itself, then every car in the order they are running. */
 function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLElement {
   const cards = standings.of(state).map(({ player, place, progress }) => {
@@ -534,7 +556,8 @@ function raceInfo(view: RaceView, state: RaceState, standings: Standings): HTMLE
     el('div', { className: 'race-facts' },
       el('strong', { textContent: view.track.name }),
       el('span', { className: 'hint', textContent: `Race ${view.raceNumber}, round ${state.round}` }),
-      el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, ${view.time === 'none' ? '' : `${timeName(view.time)}, `}${view.rated ? 'rated, ' : ''}code ${view.code}` })),
+      el('span', { className: 'hint', textContent: `${plural(view.laps, 'lap')}, ${view.time === 'none' ? '' : `${timeName(view.time)}, `}${view.rated ? 'rated, ' : ''}code ${view.code}` }),
+      el('span', { className: 'hint watchers', textContent: watcherText(view.watchers) })),
     el('ol', { className: 'cars' }, ...cards));
 }
 
@@ -594,7 +617,7 @@ function showRace(view: RaceView): void {
       ...expired.map((i) => el('p', { textContent: `${view.seats[i]!.name} ran out of time, so the car moved by itself.` })),
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
-    el('div', { className: 'buttons' }, canRematch && rematchButton(), !view.clock && undoButton('Undo last move'), homeButton()),
+    el('div', { className: 'buttons' }, canRematch && rematchButton(), !watching && !view.clock && undoButton('Undo last move'), homeButton()),
     el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';
