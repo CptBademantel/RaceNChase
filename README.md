@@ -55,12 +55,13 @@ If the provider has a firewall of its own, open the ports 80 and 443 there too.
 | Let GitHub install every new release, see [Releases](docs/releases.md) | `deploy/allow-releases.sh` |
 | Update to the newest version, released or not | `deploy/update.sh` |
 | Save the database now | `deploy/backup.sh` |
+| Copy the newest backup to your computer, see [Backups](docs/backups.md) | `deploy/fetch-backup.sh root@SERVER`, on your computer |
 | Put a backup back | `deploy/restore.sh FILE` |
 | Get a new admin link | `docker compose exec game node server/admin.ts` |
 | Make an account an admin | `docker compose exec game node server/admin.ts "Name"` |
 | See what the game reports | `docker compose logs game` |
 
-An update saves the database first, and the old version comes back if the new one does not start. Backups are in `/var/backups/race-n-chase`, the newest 14 of each kind. They are on the same machine, so copy one elsewhere now and then.
+An update saves the database first, and the old version comes back if the new one does not start. Backups are in `/var/backups/race-n-chase`, the newest 14 of each kind. They are on the same machine, so let a computer at home [fetch copies](docs/backups.md).
 
 ### Without Docker
 
@@ -84,7 +85,7 @@ These settings are for running it without Docker:
 | `PUBLIC_URL` | `http://localhost:3000` | Address for the link that `server/admin.ts` prints |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
-Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. With Docker, put `INVITE_ONLY=yes` in `.env`. Open the game to the internet only with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
+Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. So before you share a copy on your own computer with others, for example through ngrok, turn it on: with Docker, put `INVITE_ONLY=yes` in `.env` and run `docker compose up -d`. Open the game to the internet only with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.
 
 ## Playing
 
@@ -123,6 +124,10 @@ Each feature has its own files, so that two people can work on different feature
 | `docs/` | What players and hosts should know | this file |
 
 On an invite-only server only the messages in `loginMessages` in `server/live/accounts.ts` work without a login. Everything else is refused before it reaches its feature.
+
+A saved race is only a list of choices, so changed driving rules would change old races too. Raise `RULES_VERSION` in `shared/rules/version.ts` with such a change, and a test reminds you. Races and best runs from before are then no longer shown, and tournaments that are running cannot go on.
+
+A new table goes into its feature's file in `server/store/`. A change to a table that players already use goes to the end of the list in `server/store/steps.ts`.
 
 `npm run dev` starts a server that reloads on changes and needs `DATABASE_URL` too. `npm test` runs the tests with a PostgreSQL of their own, and `npm run typecheck` checks the types.
 

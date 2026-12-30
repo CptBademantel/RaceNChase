@@ -1,21 +1,14 @@
 import type { CarColor } from '../shared/protocol.ts';
-import type { Point, Polygon } from '../shared/rules/geometry.ts';
+import type { Point } from '../shared/rules/geometry.ts';
 import { isOver, moveOptions, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import { steer, zoneAt } from '../shared/rules/steering.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { el, svg } from './dom.ts';
+import { gridPath, path } from './shapes.ts';
 import { drawZones, ZONE_EFFECTS, ZONE_NAMES } from './zones.ts';
 
 /** Gives an element and everything in it the pen of a car. The theme decides what each color looks like. */
 export const penStyle = (color: CarColor): string => `--pen:var(--car-${color})`;
-
-export const path = (polygon: Polygon): string => `M${polygon.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
-
-export function gridPath(width: number, height: number): string {
-  const vertical = Array.from({ length: width + 1 }, (_, x) => `M${x} 0V${height}`);
-  const horizontal = Array.from({ length: height + 1 }, (_, y) => `M0 ${y}H${width}`);
-  return [...vertical, ...horizontal].join('');
-}
 
 /** The arrow just past the start line that shows which way the race goes. */
 export function arrowAt([s, e]: Track['line'], forward: Point): SVGElement {

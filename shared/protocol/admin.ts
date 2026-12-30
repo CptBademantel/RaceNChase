@@ -19,7 +19,8 @@ export type AdminRequest =
   | { readonly type: 'makeLink'; readonly note: string }
   | { readonly type: 'makePinLink'; readonly name: string }
   | { readonly type: 'cancelLink'; readonly id: number }
-  | { readonly type: 'block'; readonly name: string; readonly blocked: boolean };
+  | { readonly type: 'block'; readonly name: string; readonly blocked: boolean }
+  | { readonly type: 'setAdmin'; readonly name: string; readonly admin: boolean };
 
 /** Messages from the server. */
 export type AdminNews =

@@ -60,8 +60,8 @@ export class AccountTable {
     return (await this.#query('SELECT * FROM accounts ORDER BY name_key')).map(toAccount);
   }
 
-  async setAdmin(id: number): Promise<void> {
-    await this.#query('UPDATE accounts SET admin = true WHERE id = $1', [id]);
+  async setAdmin(id: number, admin: boolean): Promise<void> {
+    await this.#query('UPDATE accounts SET admin = $2 WHERE id = $1', [id, admin]);
   }
 
   async setBlocked(id: number, blocked: boolean): Promise<void> {
@@ -83,6 +83,11 @@ export class AccountTable {
   async #one(query: string, value: string | number): Promise<AccountRecord | null> {
     const [row] = await this.#query(query, [value]);
     return row ? toAccount(row) : null;
+  }
+
+  /** Its logins, friends, ratings and links go with it. */
+  async delete(id: number): Promise<void> {
+    await this.#query('DELETE FROM accounts WHERE id = $1', [id]);
   }
 
   async count(): Promise<number> {

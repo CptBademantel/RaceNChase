@@ -4,6 +4,7 @@ import type { Rating } from '../../shared/rules/rating.ts';
 import type { Run } from '../../shared/rules/run.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
 import type { Track } from '../../shared/rules/track.ts';
+import { RULES_VERSION } from '../../shared/rules/version.ts';
 import type { Query } from '../database.ts';
 
 export interface Seat {
@@ -26,7 +27,7 @@ export interface Seat {
   readonly premoveLost?: boolean;
   /** Only in tournaments: how many turns in a row this player has let the time run out. */
   readonly missed?: number;
-  /** Only in tournaments: this player is out of the race, and the car rolls on by itself. */
+  /** This player gave up or dropped out of a tournament, and the car rolls on by itself. */
   readonly out?: boolean;
 }
 
@@ -47,6 +48,8 @@ export interface RaceRecord {
   readonly laps: number;
   readonly seats: readonly Seat[];
   readonly moves: readonly Accel[];
+  /** The version of the rules it is driven with. Missing in races from before these were counted, which are of version 1. */
+  readonly rules?: number;
   /** How many rematches came before this race. */
   readonly rematches?: number;
   /** Missing in races saved before there were time limits. */
@@ -76,6 +79,10 @@ export interface RaceRecord {
   readonly updatedAt: number;
 }
 
+/** Lobby invites without those for a deleted account and without its name. */
+export const withoutInvites = (invites: NonNullable<RaceRecord['invites']>, account: number, name: string): NonNullable<RaceRecord['invites']> =>
+  invites.filter((i) => i.account !== account).map((i) => (i.from === name ? { ...i, from: DELETED_NAME } : i));
+
 export const RACE_TABLES = [
   `CREATE TABLE IF NOT EXISTS races (
     code text PRIMARY KEY,
@@ -85,6 +92,13 @@ export const RACE_TABLES = [
   )`,
   'CREATE INDEX IF NOT EXISTS races_by_time ON races (updated_at)',
 ];
+
+/** Stands in for the owner of what somebody left behind who has deleted their account. No device or account can equal it. */
+export const DELETED = 'deleted';
+export const DELETED_NAME = 'Deleted player';
+
+/** Races driven with other rules would come out differently now, so nothing below finds them. A lobby has not been driven yet. */
+const SAME_RULES = `(status = 'lobby' OR coalesce((data->>'rules')::integer, 1) = ${RULES_VERSION})`;
 
 /** Every race, from its lobby to its result. */
 export class RaceTable {
@@ -102,13 +116,18 @@ export class RaceTable {
   }
 
   async find(code: string): Promise<RaceRecord | null> {
-    const [row] = await this.#query('SELECT data FROM races WHERE code = $1', [code]);
+    const [row] = await this.#query(`SELECT data FROM races WHERE code = $1 AND ${SAME_RULES}`, [code]);
     return row ? (row.data as RaceRecord) : null;
+  }
+
+  /** Whether there is such a race, but driven with other rules. */
+  async hasOtherRules(code: string): Promise<boolean> {
+    return (await this.#query(`SELECT 1 FROM races WHERE code = $1 AND NOT ${SAME_RULES}`, [code])).length > 0;
   }
 
   /** Leaves out the races of tournaments, which are listed there, and finished races of one car, which would push everything else off the list. */
   async recent(limit: number): Promise<RaceRecord[]> {
-    return (await this.#query("SELECT data FROM races WHERE data->'tournament' IS NULL AND (status <> 'over' OR data->'solo' IS NULL) ORDER BY updated_at DESC LIMIT $1", [limit])).map((row) => row.data as RaceRecord);
+    return (await this.#query(`SELECT data FROM races WHERE data->'tournament' IS NULL AND (status <> 'over' OR data->'solo' IS NULL) AND ${SAME_RULES} ORDER BY updated_at DESC LIMIT $1`, [limit])).map((row) => row.data as RaceRecord);
   }
 
   async delete(code: string): Promise<void> {
@@ -132,6 +151,30 @@ export class RaceTable {
     for (const row of rows) {
       const race = row.data as RaceRecord;
       await this.save({ ...race, seats: race.seats.map((s) => (s.owner === from ? { ...s, owner: to } : s)) });
+    }
+  }
+
+  /** Every race this owner has a seat in. */
+  async of(owner: string): Promise<RaceRecord[]> {
+    const rows = await this.#query(`SELECT data FROM races WHERE data->'seats' @> $1 AND ${SAME_RULES}`, [JSON.stringify([{ owner }])]);
+    return rows.map((row) => row.data as RaceRecord);
+  }
+
+  /** Takes the names of a deleted account out of all races. The races stay for the others who were in them. */
+  async forget(owner: string, account: number, name: string): Promise<void> {
+    const ghost = (race: RaceRecord): boolean => race.ghost?.friend === true && race.ghost.name === name;
+    const rows = await this.#query(
+      "SELECT data FROM races WHERE data->'seats' @> $1 OR data->'ghost'->>'name' = $2 OR (status = 'lobby' AND data->'invites' IS NOT NULL)",
+      [JSON.stringify([{ owner }]), name],
+    );
+    for (const row of rows) {
+      const race = row.data as RaceRecord;
+      await this.save({
+        ...race,
+        seats: race.seats.map(({ account: own, ...s }) => (s.owner === owner ? { ...s, owner: DELETED, name: DELETED_NAME } : { ...s, ...(own !== undefined && { account: own }) })),
+        ...(ghost(race) && { ghost: { ...race.ghost!, name: DELETED_NAME } }),
+        ...(race.invites && { invites: withoutInvites(race.invites, account, name) }),
+      });
     }
   }
 

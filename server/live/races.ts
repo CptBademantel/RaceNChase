@@ -118,7 +118,7 @@ export const raceMessages = (live: Live): Handlers<'create' | 'join' | 'open' | 
 });
 
 /** What works while a race is on the screen. `code` is that race. */
-export const raceScreenMessages = (live: Live): ScreenHandlers<'leave' | 'addAi' | 'removeAi' | 'setColor' | 'start' | 'move' | 'premove' | 'undo' | 'rematch'> => ({
+export const raceScreenMessages = (live: Live): ScreenHandlers<'leave' | 'addAi' | 'removeAi' | 'setColor' | 'start' | 'move' | 'premove' | 'undo' | 'giveUp' | 'rematch'> => ({
   leave: async (_, { token }, code) => {
     const race = await live.races.lobby.leave(token, code);
     if (race) await live.sendRace(race);
@@ -145,6 +145,7 @@ export const raceScreenMessages = (live: Live): ScreenHandlers<'leave' | 'addAi'
     return race.moves.length === length ? live.sendRace(race, by.token) : live.showRace(by, race);
   },
   undo: async (m, by, code) => live.showRace(by, await live.races.undo(by.token, code, m.turn)),
+  giveUp: async (m, by, code) => live.showRace(by, await live.races.giveUp(by.token, code, m.seat)),
   rematch: async (_, by, code) => {
     await live.requireEveryone(code, by.token);
     return live.showRace(by, await live.races.rematch(by.token, code));

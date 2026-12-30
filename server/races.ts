@@ -129,6 +129,21 @@ export class Races {
     return race.seats[state.current]!.out ? this.#apply(race, state, rollOn(state), false) : this.#book.save(race);
   }
 
+  /** Whether a car of a running race has not given up or finished. */
+  isStillIn(race: RaceRecord, seat: number): boolean {
+    return !race.seats[seat]!.out && stateOf(race).cars[seat]!.finishedPast === null;
+  }
+
+  /** Takes a player out of the race. The car rolls on by itself, and the race ends when only one player is left. */
+  async giveUp(token: string, code: string, seat: number): Promise<RaceRecord> {
+    const race = await this.#book.get(code);
+    if (race.status !== 'racing') throw new UserError('This race is not running.');
+    if (race.solo || race.tournament) throw new UserError(race.solo ? 'Nobody waits for you here, so you can just leave.' : 'Leave the tournament to give up.');
+    if (race.seats[seat]?.owner !== token) throw new UserError('That is not your car.');
+    if (!this.isStillIn(race, seat)) throw new UserError('Your car has no more turns in this race.');
+    return this.playOn({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...withoutPremove(s), out: true } : s)) });
+  }
+
   async playAi(code: string, turn: number, accel: Accel): Promise<RaceRecord> {
     return this.#play(code, turn, accel, null);
   }
@@ -193,6 +208,7 @@ export class Races {
     // A best run stays saved when its last move is taken back. Nothing is left to chance, so the same moves always lead there again.
     const { bests: _, ...race } = await this.#book.get(code);
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
+    if (race.walkover) throw new UserError('The race is over, since everyone else is out.');
     if (race.clock) throw new UserError('Moves cannot be taken back in a race against the clock.');
     const last = race.status === 'lobby' ? null : lastHumanMove(race);
     if (last?.owner !== token) throw new UserError('Only the player who moved last can take that move back.');
@@ -206,8 +222,9 @@ export class Races {
     if (race.status !== 'over') throw new UserError('Finish this race first.');
     if (race.tournament) throw new UserError('A race in a tournament has no rematch.');
     const { winners } = stateOf(race);
-    const seats = race.seats.map((s, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
-    const { results: _, bests: __, ...rest } = race;
+    // Whoever gave up is back.
+    const seats = race.seats.map(({ out: _, missed: __, ...s }, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
+    const { results: _, bests: __, walkover: ___, ...rest } = race;
     // Alone it goes on against the best run so far, unless it was a friend's.
     const ghost = race.solo && !race.ghost?.friend ? ghostOf(await bestRun(this.#store, token, race.track, race.laps), token) : {};
     return this.#book.save({ ...rest, ...ghost, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });

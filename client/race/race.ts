@@ -1,11 +1,11 @@
 import type { RaceView } from '../../shared/protocol.ts';
 import { isOver, type RaceState } from '../../shared/rules/race.ts';
 import { RaceReplay } from '../../shared/rules/replay.ts';
-import { Standings } from '../../shared/rules/standings.ts';
+import { Standings, winnersWithout } from '../../shared/rules/standings.ts';
 import { account, page, send, state as screen } from '../app.ts';
 import { Board, penStyle } from '../board.ts';
 import { countdown } from '../clock.ts';
-import { el } from '../dom.ts';
+import { el, sureButton } from '../dom.ts';
 import { ghostNow, newBests } from '../ghost.ts';
 import { goHome } from '../navigation.ts';
 import { showWithChat, updateChat } from './chat.ts';
@@ -17,18 +17,25 @@ import { movePad, moverOf, pick } from './moves.ts';
 function carToFollow(view: RaceView, state: RaceState): number | null {
   if (isOver(state)) return null;
   const order = view.seats.map((_, i) => (state.current + i) % view.seats.length);
-  return order.find((i) => view.seats[i]!.yours && state.cars[i]!.finishedPast === null) ?? null;
+  return order.find((i) => view.seats[i]!.yours && !view.seats[i]!.out && state.cars[i]!.finishedPast === null) ?? null;
+}
+
+/** The car that a click on "Give up" takes out. With several cars on this device it is the one that is up. */
+function carToGiveUp(view: RaceView, state: RaceState): number | null {
+  if (isOver(state) || view.solo || view.tournament) return null;
+  const own = view.seats.flatMap((s, i) => (s.yours && !s.out && state.cars[i]!.finishedPast === null ? [i] : []));
+  return own.length === 1 ? own[0]! : (own.find((i) => i === state.current) ?? null);
 }
 
 const replay = new RaceReplay();
 
 export function showRace(view: RaceView): void {
   const { state: played } = replay.of({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart }, view.moves);
-  const state = view.walkover ? { ...played, winners: view.walkover } : played;
-  const ghost = ghostNow(view, state);
-  screen.raceState = state;
   if (screen.board?.code !== view.code) screen.board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
   const { board, standings } = screen.board;
+  const state = { ...played, winners: view.walkover ?? winnersWithout((i) => view.seats[i]!.out, played, () => standings) };
+  const ghost = ghostNow(view, state);
+  screen.raceState = state;
   // Nobody wants the board to jump in the middle of a race. The number in the header still tells about invites.
   account.hideInvites(() => !isOver(state));
   const myTurn = !isOver(state) && view.waiting === null && view.seats[state.current]!.yours;
@@ -51,6 +58,12 @@ export function showRace(view: RaceView): void {
     return button;
   };
   const canRematch = isOver(state) && view.youHost;
+  const quitter = carToGiveUp(view, state);
+  const giveUpButton = (): HTMLButtonElement => {
+    const button = sureButton('Give up', 'Really give up?', () => send({ type: 'giveUp', seat: quitter! }));
+    if (view.seats.filter((s) => s.yours).length > 1) button.title = `Take ${view.seats[quitter!]!.name} out of the race`;
+    return button;
+  };
   const homeButton = (): HTMLButtonElement => {
     const cup = view.tournament;
     const button = el('button', { type: 'button', className: cup && isOver(state) ? 'primary' : 'quiet', textContent: cup ? 'Tournament' : 'All races' });
@@ -63,13 +76,14 @@ export function showRace(view: RaceView): void {
   const paused = view.clock !== null && !view.clock.running && view.waiting === null && !isOver(state) && !view.seats[state.current]!.ai;
   const watching = !view.seats.some((s) => s.yours);
   // A phone hides the arrows, the hint and this row, and shows the buttons that do something now next to the headline.
+  // There is only room for the most useful one. The name of the game in the header also leads back to all races.
   const phoneButtons = [canRematch && rematchButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
   const side = el('aside', { className: 'side' },
     el('div', { className: 'headline', style: penStyle(color) },
       board.map,
       el('div', { className: 'headline-text', role: 'status' }, el('h1', { textContent: title }), el('p', { textContent: detail })),
       !isOver(state) && view.waiting === null && clocks.face(view, state.current, state.current),
-      el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [homeButton()]))),
+      el('div', { className: 'phone-buttons' }, ...(phoneButtons.length > 0 ? phoneButtons : [quitter !== null ? giveUpButton() : homeButton()]))),
     !watching && !isOver(state) && movePad(view, state, mover),
     el('div', { className: 'log' }, el('p', { className: 'phone-detail', textContent: detail }), 
       view.waiting !== null && countdown(view.waiting, (time) => `Missing players have ${time} left.`),
@@ -78,7 +92,7 @@ export function showRace(view: RaceView): void {
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
       ...newBests(view).map((textContent) => el('p', { textContent })),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
-    el('div', { className: 'buttons' }, canRematch && rematchButton(), !watching && !view.clock && undoButton('Undo last move'), homeButton()),
+    el('div', { className: 'buttons' }, canRematch && rematchButton(), !watching && !view.clock && undoButton('Undo last move'), quitter !== null && giveUpButton(), homeButton()),
     el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';

@@ -18,7 +18,7 @@ const database = await connect(url);
 try {
   const accounts = new Accounts(await Store.open(database));
   if (name) {
-    await accounts.makeAdmin(name);
+    await accounts.setAdmin(name, true);
     console.log(`${name} is an admin now. Reload the game to see the invites.`);
   } else {
     const { link } = await accounts.invite('Admin', true);

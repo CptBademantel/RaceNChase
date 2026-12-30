@@ -3,7 +3,7 @@ import type { TimeMode } from '../../shared/rules/time.ts';
 import type { Heat, TournamentFormat } from '../../shared/rules/tournament.ts';
 import type { Track } from '../../shared/rules/track.ts';
 import type { Query } from '../database.ts';
-import type { RaceRecord, RaceTable } from './races.ts';
+import { DELETED, DELETED_NAME, withoutInvites, type RaceRecord, type RaceTable } from './races.ts';
 
 export interface Entrant {
   readonly name: string;
@@ -91,6 +91,24 @@ export class TournamentTable {
       if (t.entrants.some((e) => e.owner === to)) continue;
       await this.save({ ...t, entrants: t.entrants.map((e) => (e.owner === from ? { ...e, owner: to } : e)) });
       for (const heat of t.rounds.at(-1) ?? []) if (heat.code) await this.#races.moveSeats(from, to, heat.code);
+    }
+  }
+
+  /** Every tournament this owner takes or took part in. */
+  async of(owner: string): Promise<TournamentRecord[]> {
+    return (await this.#query("SELECT data FROM tournaments WHERE data->'entrants' @> $1", [JSON.stringify([{ owner }])])).map((row) => row.data as TournamentRecord);
+  }
+
+  /** Takes the name of a deleted account out of all tournaments. */
+  async forget(owner: string, account: number, name: string): Promise<void> {
+    const rows = await this.#query("SELECT data FROM tournaments WHERE data->'entrants' @> $1 OR (status = 'lobby' AND data->'invites' IS NOT NULL)", [JSON.stringify([{ owner }])]);
+    for (const row of rows) {
+      const t = row.data as TournamentRecord;
+      await this.save({
+        ...t,
+        entrants: t.entrants.map((e) => (e.owner === owner ? { ...e, owner: DELETED, name: DELETED_NAME } : e)),
+        ...(t.invites && { invites: withoutInvites(t.invites, account, name) }),
+      });
     }
   }
 

@@ -38,5 +38,6 @@ export const racesParsers: ParsersOf<RaceRequest> = {
     return typeof m.step === 'number' && (accel || m.accel === null) ? { type: 'premove', step: m.step, accel } : null;
   },
   undo: (m) => typeof m.turn === 'number' ? { type: 'undo', turn: m.turn } : null,
+  giveUp: (m) => typeof m.seat === 'number' ? { type: 'giveUp', seat: m.seat } : null,
   rematch: () => ({ type: 'rematch' }),
 };

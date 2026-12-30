@@ -3,10 +3,11 @@ import { SETTLED_AFTER, START_RATING } from '../shared/rules/rating.ts';
 import { steerIn } from '../shared/rules/steering.ts';
 import type { Zone } from '../shared/rules/track.ts';
 import { TIME_LIMITS, TIME_MODES } from '../shared/rules/time.ts';
-import { gridPath, penStyle } from './board.ts';
+import { penStyle } from './board.ts';
 import { MAX_ENTRANTS, MISSED_TURNS_ALLOWED, POINTS, WAIT_MINUTES } from '../shared/rules/tournament.ts';
 import { timeName } from './clock.ts';
 import { el, svg } from './dom.ts';
+import { gridPath } from './shapes.ts';
 import { drawZones } from './zones.ts';
 
 const EXAMPLE_SPEED = 5;
@@ -56,6 +57,7 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
       'The round is then played out, so going first is no advantage.',
       'If several cars finish in that round, the one farthest past the line wins. Equally far is a draw, and counts as a win for each of them.',
       'Crossing the line backwards takes a lap away.',
+      'You can give up at any time. Your car then rolls on by itself, and you are placed behind everyone else. The last one left in the race wins.',
     ],
   },
   {
