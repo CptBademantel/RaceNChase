@@ -30,7 +30,7 @@ afterEach(() => {
 
 /** A running race with one person per device. */
 function begin(time: TimeMode, owners = ['ana', 'ben']): string {
-  const { code } = races.create(owners[0]!, 'first-loop', 1, time, [owners[0]!]);
+  const { code } = races.create(owners[0]!, 'first-loop', 1, time, [], [owners[0]!]);
   for (const owner of owners.slice(1)) races.join(owner, code, [owner]);
   races.start(owners[0]!, code);
   return code;
@@ -98,7 +98,7 @@ describe('the clock', () => {
     expect(view(code).clock!.running).toBe(true);
   });
   it('is not there for AI cars or without a limit', () => {
-    const { code } = races.create('ana', 'first-loop', 1, 'bullet', ['Ana']);
+    const { code } = races.create('ana', 'first-loop', 1, 'bullet', [], ['Ana']);
     races.addAi('ana', code, 'easy');
     races.start('ana', code);
     tick(code);
@@ -173,7 +173,7 @@ describe('a planned move', () => {
     expect(move('ana', code).moves).toHaveLength(3);
   });
   it('needs a device with one player', () => {
-    const { code } = races.create('ana', 'first-loop', 1, 'none', ['Ana', 'Ben']);
+    const { code } = races.create('ana', 'first-loop', 1, 'none', [], ['Ana', 'Ben']);
     races.start('ana', code);
     expect(() => races.premove('ana', code, 0, go)).toThrow('one player');
     expect(() => races.premove('eve', code, 0, go)).toThrow('one player');
@@ -203,7 +203,7 @@ describe('the rules behind it', () => {
     expect(rollOn(blocked)).toEqual(a(-vel.x || 0, -vel.y || 0));
   });
   it('is checked at the door', () => {
-    const create = { type: 'create', trackId: 'x', laps: 1, names: ['Ana'] };
+    const create = { type: 'create', trackId: 'x', laps: 1, zones: [], names: ['Ana'] };
     expect(parseMessage(JSON.stringify(create))).toBeNull();
     expect(parseMessage(JSON.stringify({ ...create, time: 'slow' }))).toBeNull();
     for (const time of TIME_MODES) expect(parseMessage(JSON.stringify({ ...create, time }))).toMatchObject({ time });
@@ -240,7 +240,7 @@ describe('over the network', () => {
   it('moves for a player who is out of time, and stops once everybody has left', async () => {
     const ana = await device(1);
     const ben = await device(2);
-    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'bullet', names: ['Ana'] });
+    ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'bullet', zones: [], names: ['Ana'] });
     const { code } = await ana.race(() => true);
     ben.send({ type: 'join', code, names: ['Ben'] });
     await ana.race((r) => r.seats.length === 2);

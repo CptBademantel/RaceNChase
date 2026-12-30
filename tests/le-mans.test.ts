@@ -1,3 +1,3 @@
 import { checkTrack } from './track-checks.ts';
 
-checkTrack('le-mans');
+checkTrack('le-mans', {}, { perfect: 3 });

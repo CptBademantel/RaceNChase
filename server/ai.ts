@@ -1,7 +1,8 @@
 import { isOnSegment, type Point } from '../shared/rules/geometry.ts';
 import type { AiLevel } from '../shared/protocol.ts';
-import { ACCELS, moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
+import { moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
 import { lapSteps, pointIndex, stepsToLine } from '../shared/rules/route.ts';
+import { mostGain, steer, zoneAt } from '../shared/rules/steering.ts';
 import { lineCrossing, pastLine, type Track } from '../shared/rules/track.ts';
 import { OpenGround } from './open-ground.ts';
 import { perfectMove, prepareTable, resultAfter, roundsOf } from './perfect.ts';
@@ -20,6 +21,8 @@ class TrackMap {
   /** Single steps for one whole lap. */
   readonly lapSteps: number;
   readonly #ground: OpenGround;
+  /** The most speed a car can gain in one turn. */
+  readonly gain: number;
   readonly #clear = new Map<number, boolean>();
   readonly #stops = new Map<number, boolean>();
 
@@ -28,6 +31,8 @@ class TrackMap {
     this.toLine = stepsToLine(track);
     this.lapSteps = lapSteps(track, this.toLine);
     this.#ground = new OpenGround(track);
+    const gain = mostGain(track);
+    this.gain = Math.max(gain.x, gain.y);
   }
 
   index(p: Point): number {
@@ -53,14 +58,18 @@ class TrackMap {
   /** Whether a car can brake to a crawl from here without hitting a wall. */
   canStop(pos: Point, vel: Point): boolean {
     const speed = speedOf(vel);
-    if (speed <= 1) return true;
+    const zone = zoneAt(this.track, pos);
+    // Oil and turbo can carry even a slow car into a wall.
+    const carried = zone?.kind === 'oil' || zone?.kind === 'turbo';
+    if (speed === 0 || (speed === 1 && !carried)) return true;
     const key = (this.index(pos) * 128 + vel.x + 64) * 128 + vel.y + 64;
     let result = this.#stops.get(key);
     if (result === undefined) {
-      result = ACCELS.some((a) => {
-        const next = { x: vel.x + a.x, y: vel.y + a.y };
+      // Zones can lead a car around in a circle, which is no way to stop.
+      this.#stops.set(key, false);
+      result = steer(this.track, pos, vel).some(({ vel: next }) => {
         const to = { x: pos.x + next.x, y: pos.y + next.y };
-        return speedOf(next) < speed && this.isClear(pos, to) && this.canStop(to, next);
+        return (carried || speedOf(next) < speed) && this.isClear(pos, to) && this.canStop(to, next);
       });
       this.#stops.set(key, result);
     }
@@ -72,7 +81,7 @@ class TrackMap {
     let steps = this.toLine[this.index(pos)]! + (lapsLeft - 1) * this.lapSteps;
     let turns = 0;
     while (steps > 0) {
-      speed = Math.min(speed + 1, topSpeed);
+      speed = Math.min(speed + this.gain, topSpeed);
       steps -= speed;
       turns++;
     }
@@ -155,15 +164,14 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
     const total = node.laps >= lapsToWin ? node.turns : node.turns + map.turnsLeft(node.pos, speedOf(node.vel), lapsToWin - node.laps, topSpeed);
     if (total !== Infinity) (waiting[total] ??= []).push(node);
   };
-  const step = (pos: Point, vel: Point, laps: number, turns: number, accel: Accel, first: Accel): void => {
-    const nextVel = { x: vel.x + accel.x, y: vel.y + accel.y };
+  const step = (pos: Point, nextVel: Point, laps: number, turns: number, first: Accel): void => {
     if (speedOf(nextVel) > topSpeed) return;
     const next = { x: pos.x + nextVel.x, y: pos.y + nextVel.y };
     if (!map.isClear(pos, next)) return;
     add({ pos: next, vel: nextVel, laps: laps + lineCrossing(track, pos, next), turns: turns + 1, first });
   };
 
-  for (const option of choices) step(car.pos, car.vel, car.laps, 0, option.accel, option.accel);
+  for (const option of choices) step(car.pos, { x: option.to.x - car.pos.x, y: option.to.y - car.pos.y }, car.laps, 0, option.accel);
 
   for (let total = 0; total < waiting.length; total++) {
     const list = waiting[total] ?? [];
@@ -178,7 +186,7 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
       }
       // A quicker way to the same spot turned up while this one was waiting.
       if (node.turns > reached.get(keyOf(node))!) continue;
-      for (const accel of ACCELS) step(node.pos, node.vel, node.laps, node.turns, accel, node.first);
+      for (const { vel } of steer(track, node.pos, node.vel)) step(node.pos, vel, node.laps, node.turns, node.first);
     }
     if (best) return best.first;
   }
@@ -192,23 +200,45 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
  */
 function cannotBeTrapped(map: TrackMap, car: Car, option: MoveOption, others: readonly Car[]): boolean {
   const { to } = option;
-  const waysOn = waysFrom(map, to, { x: to.x - car.pos.x, y: to.y - car.pos.y });
+  const vel = { x: to.x - car.pos.x, y: to.y - car.pos.y };
+  const waysOn = waysFrom(map, to, vel);
+  if (others.some((other) => canCutOffSlide(map, to, vel, other))) return false;
   return others.every((other) => {
     const apart = Math.max(Math.abs(other.pos.x - to.x), Math.abs(other.pos.y - to.y));
-    if (apart > speedOf(car.vel) + 2 + speedOf(other.vel) + 1) return true;
+    if (apart > speedOf(car.vel) + speedOf(other.vel) + 3 * map.gain) return true;
     const places = other.missing > 0 ? [other.pos] : [
       other.pos,
-      ...ACCELS.map((a) => ({ x: other.pos.x + other.vel.x + a.x, y: other.pos.y + other.vel.y + a.y })),
+      ...steer(map.track, other.pos, other.vel).map(({ vel }) => ({ x: other.pos.x + vel.x, y: other.pos.y + vel.y })),
     ];
     return places.every((place) => waysOn.some((way) => !isOnSegment(place, to, way.to)));
   });
 }
 
+/**
+ * Whether another car can get in the way of a car that slides over oil for
+ * more than one turn. The first turn is checked move by move like any other.
+ */
+function canCutOffSlide(map: TrackMap, from: Point, vel: Point, other: Car): boolean {
+  if (speedOf(vel) === 0) return false;
+  let pos = { x: from.x + vel.x, y: from.y + vel.y };
+  for (let turn = 2; zoneAt(map.track, pos)?.kind === 'oil' && zoneAt(map.track, from)?.kind === 'oil'; turn++) {
+    const next = { x: pos.x + vel.x, y: pos.y + vel.y };
+    // Everywhere the other car can be by then, walls aside.
+    const change = (map.gain * turn * (turn + 1)) / 2;
+    const meets = (['x', 'y'] as const).every((key) => {
+      const middle = other.pos[key] + other.vel[key] * turn;
+      return Math.max(pos[key], next[key]) >= middle - change && Math.min(pos[key], next[key]) <= middle + change;
+    });
+    if (meets) return true;
+    pos = next;
+  }
+  return false;
+}
+
 /** The moves from here that still leave room to brake. */
 function waysFrom(map: TrackMap, pos: Point, vel: Point): { vel: Point; to: Point }[] {
-  return ACCELS
-    .map((a) => ({ x: vel.x + a.x, y: vel.y + a.y }))
-    .map((v) => ({ vel: v, to: { x: pos.x + v.x, y: pos.y + v.y } }))
+  return steer(map.track, pos, vel)
+    .map(({ vel: v }) => ({ vel: v, to: { x: pos.x + v.x, y: pos.y + v.y } }))
     .filter((way) => map.isClear(pos, way.to) && map.canStop(way.to, way.vel));
 }
 

@@ -1,10 +1,10 @@
 import { isOnSegment, isOnWall, leavesTrackAt, locate, polygonEdges, samePoint, segmentsTouch, type Point, type Polygon } from './geometry.ts';
 import { MAX_PLAYERS, MIN_PLAYERS } from './race.ts';
-import { pointIndex, stepsToLine } from './route.ts';
-import type { Track } from './track.ts';
+import { canGetStuck, pointIndex, stepsToLine } from './route.ts';
+import { withZones, ZONE_KINDS, type Track, type Zone } from './track.ts';
 
 /** A track as somebody draws it. The starting points follow from the line. */
-export type TrackDraft = Pick<Track, 'name' | 'width' | 'height' | 'outer' | 'inner' | 'line' | 'forward'>;
+export type TrackDraft = Pick<Track, 'name' | 'width' | 'height' | 'outer' | 'inner' | 'line' | 'forward' | 'zones'>;
 
 /** The AI looks at the whole track, so the paper stops at a size where it still gets going within a few seconds. */
 export const TRACK_LIMITS = {
@@ -13,6 +13,8 @@ export const TRACK_LIMITS = {
   maxWidth: 120,
   maxHeight: 80,
   corners: 120,
+  zones: 40,
+  zoneCorners: 24,
 } as const;
 
 const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));
@@ -35,11 +37,20 @@ export function startsOn([s, e]: readonly [Point, Point]): Point[] {
   return points.slice(skip, skip + MAX_PLAYERS);
 }
 
-export function wallProblem(label: string, wall: Polygon): string | null {
-  if (wall.length < 3) return `The ${label} wall needs at least 3 corners.`;
-  if (wall.length > TRACK_LIMITS.corners) return `The ${label} wall can have at most ${TRACK_LIMITS.corners} corners.`;
-  const edges = polygonEdges(wall);
-  if (edges.some(([a, b]) => samePoint(a, b))) return `The ${label} wall has two corners on the same point.`;
+export const wallProblem = (label: string, wall: Polygon): string | null => outlineProblem(`${label} wall`, wall, TRACK_LIMITS.corners);
+
+export function zoneProblem({ kind, area, ...rest }: Zone): string | null {
+  const push = 'push' in rest ? rest.push : null;
+  if (!ZONE_KINDS.includes(kind) || (kind === 'turbo') !== (push !== null)) return 'One of the zones is of an unknown kind.';
+  if (push && (![-1, 0, 1].includes(push.x) || ![-1, 0, 1].includes(push.y) || (push.x === 0 && push.y === 0))) return 'A turbo must push one square in one of eight directions.';
+  return outlineProblem(`${kind} zone`, area, TRACK_LIMITS.zoneCorners);
+}
+
+function outlineProblem(label: string, outline: Polygon, most: number): string | null {
+  if (outline.length < 3) return `The ${label} needs at least 3 corners.`;
+  if (outline.length > most) return `The ${label} can have at most ${most} corners.`;
+  const edges = polygonEdges(outline);
+  if (edges.some(([a, b]) => samePoint(a, b))) return `The ${label} has two corners on the same point.`;
   for (let i = 0; i < edges.length; i++) {
     for (let j = i + 1; j < edges.length; j++) {
       const [a, b] = edges[i]!;
@@ -49,7 +60,7 @@ export function wallProblem(label: string, wall: Polygon): string | null {
         j === i + 1 ? isOnSegment(d, a, b) || isOnSegment(a, c, d)
         : i === 0 && j === edges.length - 1 ? isOnSegment(c, a, b) || isOnSegment(b, c, d)
         : segmentsTouch(a, b, c, d);
-      if (clash) return `The ${label} wall crosses or touches itself.`;
+      if (clash) return `The ${label} crosses or touches itself.`;
     }
   }
   return null;
@@ -69,7 +80,7 @@ export function lineProblem(line: readonly [Point, Point], outer: Polygon, inner
 
 /** The first thing that keeps a draft from being a track, apart from the route. Null when all is well. */
 export function shapeProblem(draft: TrackDraft): string | null {
-  const { name, width, height, outer, inner, line, forward } = draft;
+  const { name, width, height, outer, inner, line, forward, zones = [] } = draft;
   const { minSize, maxWidth, maxHeight } = TRACK_LIMITS;
   if (!name.trim()) return 'Give the track a name.';
   if (name.trim().length > TRACK_LIMITS.name) return `The name can have at most ${TRACK_LIMITS.name} characters.`;
@@ -87,18 +98,31 @@ export function shapeProblem(draft: TrackDraft): string | null {
   if (start) return start;
   const across = acrossLine(line);
   if (!samePoint(forward, across) && !samePoint(forward, { x: -across.x + 0, y: -across.y + 0 })) return 'The race must cross the start line at a right angle.';
-  return null;
+  if (zones.length > TRACK_LIMITS.zones) return `A track can have at most ${TRACK_LIMITS.zones} zones.`;
+  if (!zones.every((z) => z.area.every(onPaper))) return 'Part of a zone lies outside the paper.';
+  return zones.map(zoneProblem).find((problem) => problem !== null) ?? null;
+}
+
+/** Whether zones can trap a car, also when a race leaves out one kind of them. */
+function trapsCars(track: Track, steps: readonly number[]): boolean {
+  const kinds = new Set(track.zones?.map((z) => z.kind));
+  // Gravel only slows cars down, so it traps nobody.
+  if (!kinds.has('oil') && !kinds.has('turbo')) return false;
+  const known = new Map<number, boolean>();
+  const both = kinds.has('oil') && kinds.has('turbo');
+  return canGetStuck(track, steps, known) || (both && (['oil', 'turbo'] as const).some((kind) => canGetStuck(withZones(track, ['gravel', kind]), steps, known)));
 }
 
 /** Turns a draft into a track that can be raced, or says what is wrong with it. */
 export function finishDraft(draft: TrackDraft, id: string): { track: Track } | { problem: string } {
   const problem = shapeProblem(draft);
   if (problem) return { problem };
-  const { width, height, outer, inner, line, forward } = draft;
-  const track: Track = { id, name: draft.name.trim(), width, height, outer, inner, line, forward, starts: startsOn(line) };
+  const { width, height, outer, inner, line, forward, zones = [] } = draft;
+  const track: Track = { id, name: draft.name.trim(), width, height, outer, inner, line, forward, starts: startsOn(line), ...(zones.length > 0 && { zones }) };
   const steps = stepsToLine(track);
   if (track.starts.some((p) => steps[pointIndex(track, p)] === Infinity)) {
     return { problem: 'No car can get around this track. Widen the narrow spots.' };
   }
+  if (trapsCars(track, steps)) return { problem: 'A car could get stuck in the oil or turbo zones. Make them smaller or turn an arrow.' };
   return { track };
 }

@@ -5,6 +5,7 @@ import {
   type Accel, type RaceConfig, type RaceState,
 } from '../shared/rules/race.ts';
 import { TIME_LIMITS, type TimeLimit, type TimeMode } from '../shared/rules/time.ts';
+import { withZones, type ZoneKind } from '../shared/rules/track.ts';
 import { UserError } from './errors.ts';
 import type { Clock, RaceRecord, Seat, Store } from './store.ts';
 import type { Tracks } from './tracks.ts';
@@ -99,8 +100,8 @@ export class Races {
     return race;
   }
 
-  create(token: string, trackId: string, laps: number, time: TimeMode, names: readonly string[]): RaceRecord {
-    const track = this.#tracks.get(trackId);
+  create(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], names: readonly string[]): RaceRecord {
+    const track = withZones(this.#tracks.get(trackId), zones);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     this.#store.deleteLobbiesBefore(Date.now() - LOBBY_LIFETIME);
     const seats = toSeats(names, token);
@@ -184,7 +185,9 @@ export class Races {
     // The turn came while the message was on its way.
     if (state.current === seat) return accel ? this.#play(code, race.moves.length, accel, token) : race;
     if (accel && !movesLater(state, seat)) throw new UserError('Your car has no more turns in this race.');
-    const crash = moveOptions(state, seat).some((o) => o.kind === 'crash' && accel !== null && same(o.accel, accel));
+    const option = moveOptions(state, seat).find((o) => accel !== null && same(o.accel, accel));
+    if (accel && !option) throw new UserError('That is not one of your moves.');
+    const crash = option?.kind === 'crash';
     return this.#save({ ...race, seats: race.seats.map((s, i) => (i !== seat ? s : { ...withoutPremove(s), ...(accel && { premove: { accel, crash } }) })) });
   }
 
@@ -256,7 +259,7 @@ export class Races {
     const state = stateOf(race);
     if (race.seats[state.current]?.owner !== owner) throw new UserError('It is not your turn.');
     const option = moveOptions(state).find((o) => same(o.accel, accel));
-    if (!option) throw new UserError('That is not one of your nine moves.');
+    if (!option) throw new UserError('That is not one of your moves.');
     if (option.kind === 'blocked') throw new UserError('Another car is in the way.');
     return this.#apply(race, state, option.accel, false);
   }
