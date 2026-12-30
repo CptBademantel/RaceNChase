@@ -2,6 +2,7 @@ import type { RaceView } from '../shared/protocol.ts';
 import { isOver, moveOptions, movesLater, playMove, rollOn, type Accel, type RaceState } from '../shared/rules/race.ts';
 import { MISSED_TURNS_ALLOWED } from '../shared/rules/tournament.ts';
 import { UserError } from './errors.ts';
+import { countRace } from './garage.ts';
 import { backToLobby, rematchOf } from './races/again.ts';
 import { RaceBook } from './races/book.ts';
 import { freshClock, limitOf, TickingClocks } from './races/clock.ts';
@@ -199,7 +200,8 @@ export class Races {
   #finish(race: RaceRecord, state: RaceState): Promise<RaceRecord> {
     return this.#store.together(async (inside) => {
       const bests = await saveBestRuns(inside, race, state);
-      const saved: RaceRecord = { ...race, bests, ...(race.rated && { results: await rate(inside, race) }), updatedAt: Date.now() };
+      const unlocks = await countRace(inside, { ...race, bests }, state);
+      const saved: RaceRecord = { ...race, bests, unlocks, ...(race.rated && { results: await rate(inside, race) }), updatedAt: Date.now() };
       await inside.races.save(saved);
       return saved;
     });
@@ -217,7 +219,7 @@ export class Races {
 
   async undo(token: string, code: string, turn: number): Promise<RaceRecord> {
     // A best run stays saved when its last move is taken back. Nothing is left to chance, so the same moves always lead there again.
-    const { bests: _, ...race } = await this.#book.get(code);
+    const { bests: _, unlocks: __, ...race } = await this.#book.get(code);
     if (turn !== race.moves.length) throw new UserError('The race has moved on. Try again.');
     if (race.walkover) throw new UserError('The race is over, since everyone else is out.');
     if (race.clock) throw new UserError('Moves cannot be taken back in a race against the clock.');

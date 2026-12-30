@@ -4,6 +4,7 @@ import { changeText, ratingText } from '../account.ts';
 import { page, send, state } from '../app.ts';
 import { penStyle } from '../board.ts';
 import { el } from '../dom.ts';
+import { garageButton } from '../garage.ts';
 import { newBests } from '../ghost.ts';
 import { showLobby } from '../lobby/lobby.ts';
 import { goHome } from '../navigation.ts';
@@ -88,6 +89,8 @@ export function showResult(view: RaceView, race: RaceState): void {
     el('p', { textContent: detail }),
     ...view.seats.filter((s) => s.yours && s.rating && s.ratingChange !== null).map((s) => el('p', { textContent: `${s.name}'s rating: ${ratingText(s.rating!)} (${changeText(s.ratingChange!)})` })),
     ...newBests(view).map((textContent) => el('p', { textContent })),
+    ...view.unlocks.map(({ seat, names }) => el('p', { className: 'unlocked', textContent: `${view.seats[seat]!.name} unlocked: ${names.join(', ')}` })),
+    view.unlocks.some(({ seat }) => view.seats[seat]!.yours) && garageButton('Open garage'),
     el('div', { className: 'result-choices' }, ...choices.map(({ text, go }, i) => {
       const button = el('button', { type: 'button', className: i === 0 ? 'primary' : '', textContent: text });
       button.onclick = () => {

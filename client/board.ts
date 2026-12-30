@@ -3,6 +3,8 @@ import type { Point } from '../shared/rules/geometry.ts';
 import { isOver, moveOptions, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
 import { steer, zoneAt } from '../shared/rules/steering.ts';
 import type { Track } from '../shared/rules/track.ts';
+import { PLAIN, type Look, type TrailId } from '../shared/garage.ts';
+import { drawCar, drawMove, headingOf } from './cars.ts';
 import { el, svg } from './dom.ts';
 import { gridPath, path } from './shapes.ts';
 import { drawZones, ZONE_EFFECTS, ZONE_NAMES } from './zones.ts';
@@ -92,6 +94,8 @@ interface Grip extends Point {
 export interface BoardMoves {
   /** The color of each car, by seat. */
   readonly colors: readonly CarColor[];
+  /** The car and trail of each player, by seat. */
+  readonly looks: readonly Look[];
   /** The car to show destinations for, or null while this device has nothing to pick. */
   readonly mover: number | null;
   /** The destination that is planned for the mover's next turn, when it is not up yet. */
@@ -275,7 +279,7 @@ export class Board {
     };
   }
 
-  render(state: RaceState, { colors, mover, planned, onPick, ghost, follow }: BoardMoves): void {
+  render(state: RaceState, { colors, looks, mover, planned, onPick, ghost, follow }: BoardMoves): void {
     const before = this.#focus;
     const followed = follow === null ? null : state.cars[follow]!;
     this.#focus = followed && around([followed.pos, ...reachOf(this.#track, followed.pos, followed.vel)], 0.8);
@@ -290,9 +294,9 @@ export class Board {
     this.#preview.replaceChildren();
     this.#layer.replaceChildren(
       ...(ghost ? [this.#ghost(ghost)] : []),
-      ...state.cars.map((car, i) => this.#trail(car.path, colors[i]!)),
+      ...state.cars.map((car, i) => this.#trail(car.path, colors[i]!, looks[i]!.trail)),
       this.#preview,
-      ...state.cars.map((car, i) => this.#car(car.pos, i, colors[i]!, i === state.current && !isOver(state))),
+      ...state.cars.map((car, i) => this.#car(car, i, colors[i]!, looks[i]!, i === state.current && !isOver(state))),
     );
     if (mover === null) return;
     const { pos } = state.cars[mover]!;
@@ -307,18 +311,15 @@ export class Board {
   /** A ring that stays visible around a car on the same point. */
   #ghost(car: Car): SVGElement {
     return svg('g', { class: 'ghost', style: penStyle(GHOST_COLOR) },
-      this.#trail(car.path, GHOST_COLOR),
+      this.#trail(car.path, GHOST_COLOR, PLAIN.trail),
       svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 0.62, class: 'ghost-car' }));
   }
 
-  #trail(steps: RaceState['cars'][number]['path'], color: CarColor): SVGElement {
+  #trail(steps: RaceState['cars'][number]['path'], color: CarColor, design: TrailId): SVGElement {
     const group = svg('g', { class: 'trails', style: penStyle(color) });
     for (const step of steps) {
       if (step.kind === 'move') {
-        group.append(
-          svg('line', { x1: step.from.x, y1: step.from.y, x2: step.to.x, y2: step.to.y, class: 'trail' }),
-          svg('circle', { cx: step.from.x, cy: step.from.y, r: 0.14, class: 'trail-point' }),
-        );
+        group.append(...drawMove(design, step));
       } else {
         const { x, y } = step.hit ?? step.from;
         group.append(
@@ -330,12 +331,12 @@ export class Board {
     return group;
   }
 
-  #car(pos: Point, player: number, color: CarColor, active: boolean): SVGElement {
-    const group = svg('g', { transform: `translate(${pos.x} ${pos.y})`, class: 'car', style: penStyle(color) });
+  #car(car: Car, player: number, color: CarColor, look: Look, active: boolean): SVGElement {
+    const group = svg('g', { transform: `translate(${car.pos.x} ${car.pos.y})`, class: 'car', style: penStyle(color) });
     if (active) group.append(svg('circle', { r: 0.72, class: 'halo' }));
     const label = svg('text', { y: 0.24 });
     label.textContent = String(player + 1);
-    group.append(svg('circle', { r: 0.44, class: 'car-body' }), label);
+    group.append(drawCar(look.car, headingOf(car, this.#track.forward)), label);
     return group;
   }
 

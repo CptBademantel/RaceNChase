@@ -2,6 +2,7 @@ import type { RatedMode, Rating } from '../rules/rating.ts';
 import type { ZoneKind } from '../rules/track.ts';
 import type { AdminView } from './admin.ts';
 import type { FriendView, InviteView } from './friends.ts';
+import type { GarageView } from './garage.ts';
 import type { TrackView } from './tracks.ts';
 
 export const MAX_NAME_LENGTH = 16;
@@ -28,6 +29,7 @@ export interface MeView {
   readonly name: string;
   readonly settings: Settings;
   readonly ratings: Ratings;
+  readonly garage: GarageView;
   readonly friends: readonly FriendView[];
   /** Names of people who want to be friends. */
   readonly asking: readonly string[];

@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream';
 import { COME_BACK_MINUTES } from '../shared/rules/leaving.ts';
 import { Accounts } from './accounts.ts';
 import type { Database } from './database.ts';
+import { countOldRaces } from './garage.ts';
 import { Guests } from './guests.ts';
 import { importSqlite } from './import-sqlite.ts';
 import { serveLive } from './live.ts';
@@ -72,6 +73,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   if (options.dataDir) await importSqlite(store, options.dataDir);
   // After the import, which can bring along records of older versions.
   const guests = await Guests.open(store);
+  await countOldRaces(store);
   const tracks = await Tracks.open(store);
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();

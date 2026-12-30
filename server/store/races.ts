@@ -76,6 +76,8 @@ export interface RaceRecord {
   readonly ghost?: { readonly name: string; readonly friend: boolean; readonly run: Run };
   /** The new best runs of a finished race. */
   readonly bests?: readonly { readonly seat: number; readonly turns: number; readonly before: number | null }[];
+  /** What the finished race unlocked for whom. */
+  readonly unlocks?: readonly { readonly seat: number; readonly names: readonly string[] }[];
   readonly updatedAt: number;
 }
 
@@ -152,6 +154,10 @@ export class RaceTable {
       const race = row.data as RaceRecord;
       await this.save({ ...race, seats: race.seats.map((s) => (s.owner === from ? { ...s, owner: to } : s)) });
     }
+  }
+
+  async all(): Promise<RaceRecord[]> {
+    return (await this.#query(`SELECT data FROM races WHERE ${SAME_RULES}`)).map((row) => row.data as RaceRecord);
   }
 
   /** Every race this owner has a seat in. */
