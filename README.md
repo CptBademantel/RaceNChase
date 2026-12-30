@@ -35,6 +35,8 @@ There are no accounts: anyone who can reach the server can create, join and watc
 
 ## Rules
 
+Players find these under "Rules" in the header bar. That text is in `client/rules.ts`.
+
 - Each turn a car repeats its last move, changed by -1, 0 or +1 across and down.
 - A move that crosses a wall is a crash. Touching a wall is fine. The car goes back to where it was, stops, and misses half its crash speed in turns, rounded up.
 - A car cannot land on or pass exactly through a point that another car is on.
