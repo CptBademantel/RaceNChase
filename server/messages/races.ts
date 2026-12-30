@@ -40,4 +40,5 @@ export const racesParsers: ParsersOf<RaceRequest> = {
   undo: (m) => typeof m.turn === 'number' ? { type: 'undo', turn: m.turn } : null,
   giveUp: (m) => typeof m.seat === 'number' ? { type: 'giveUp', seat: m.seat } : null,
   rematch: () => ({ type: 'rematch' }),
+  backToLobby: () => ({ type: 'backToLobby' }),
 };

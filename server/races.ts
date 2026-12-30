@@ -2,6 +2,7 @@ import type { RaceView } from '../shared/protocol.ts';
 import { isOver, moveOptions, movesLater, playMove, rollOn, type Accel, type RaceState } from '../shared/rules/race.ts';
 import { MISSED_TURNS_ALLOWED } from '../shared/rules/tournament.ts';
 import { UserError } from './errors.ts';
+import { backToLobby, nextRace } from './races/again.ts';
 import { RaceBook } from './races/book.ts';
 import { freshClock, limitOf, TickingClocks } from './races/clock.ts';
 import { RaceInvites } from './races/invites.ts';
@@ -220,13 +221,13 @@ export class Races {
     requireHost(race, token);
     if (race.status !== 'over') throw new UserError('Finish this race first.');
     if (race.tournament) throw new UserError('A race in a tournament has no rematch.');
-    const { winners } = stateOf(race);
-    // Whoever gave up is back.
-    const seats = race.seats.map(({ out: _, missed: __, ...s }, i) => ({ ...withoutPremove(s), wins: (s.wins ?? 0) + (winners.includes(i) ? 1 : 0) }));
-    const { results: _, bests: __, walkover: ___, ...rest } = race;
     // Alone it goes on against the best run so far, unless it was a friend's.
     const ghost = race.solo && !race.ghost?.friend ? ghostOf(await bestRun(this.#store, token, race.track, race.laps), token) : {};
-    return this.#book.save({ ...rest, ...ghost, ...freshClock(race), seats, moves: [], rematches: (race.rematches ?? 0) + 1, status: 'racing' });
+    return this.#book.save({ ...nextRace(race), ...ghost, ...freshClock(race), status: 'racing' });
+  }
+
+  backToLobby(token: string, code: string, isHere: (owner: string) => boolean): Promise<RaceRecord> {
+    return backToLobby(this.#book, token, code, isHere);
   }
 
   /** The race as one device gets to see it. */

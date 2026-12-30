@@ -21,7 +21,8 @@ export function goHome(): void {
   const warning = leavingNotice(state.race, state.raceState);
   if (warning) showNotice(warning);
   history.pushState(null, '', location.pathname + location.search);
-  send({ type: 'close' });
+  // Somebody who goes home from the result has never seen the lobby that the others wait in.
+  send({ type: state.nextLobby?.seats.some((s) => s.yours) ? 'leave' : 'close' });
   pages.showHome();
 }
 

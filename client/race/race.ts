@@ -13,6 +13,7 @@ import { describe, headline } from './headline.ts';
 import { clocks, raceInfo } from './info.ts';
 import { missingLines } from './leaving.ts';
 import { movePad, moverOf, pick } from './moves.ts';
+import { lobbyChoice, rematchChoice, showResult, updateResult } from './result.ts';
 
 /** The car this device moves now or next, or null for somebody who only watches. */
 function carToFollow(view: RaceView, state: RaceState): number | null {
@@ -53,12 +54,17 @@ export function showRace(view: RaceView): void {
     button.onclick = () => send({ type: 'undo', turn: view.moves.length });
     return button;
   };
-  const rematchButton = (): HTMLButtonElement => {
-    const button = el('button', { type: 'button', className: 'primary', textContent: view.solo ? 'Race again' : 'Rematch' });
-    button.onclick = () => send({ type: 'rematch' });
+  // The same as in the window at the end, for those who have closed it.
+  const goOnButtons = [rematchChoice(view), lobbyChoice(view)].filter((c) => c !== null).map(({ text, go }, i) => {
+    const button = el('button', { type: 'button', className: i === 0 ? 'primary' : '', textContent: text });
+    button.onclick = go;
+    return button;
+  });
+  const goOnButton = (): HTMLButtonElement => {
+    const button = el('button', { type: 'button', className: 'primary', textContent: 'Continue' });
+    button.onclick = () => showResult(view, state);
     return button;
   };
-  const canRematch = isOver(state) && view.youHost;
   const quitter = carToGiveUp(view, state);
   const giveUpButton = (): HTMLButtonElement => {
     const button = sureButton('Give up', 'Really give up?', () => send({ type: 'giveUp', seat: quitter! }));
@@ -78,7 +84,7 @@ export function showRace(view: RaceView): void {
   const watching = !view.seats.some((s) => s.yours);
   // A phone hides the arrows, the hint and this row, and shows the buttons that do something now next to the headline.
   // There is only room for the most useful one. The name of the game in the header also leads back to all races.
-  const phoneButtons = [canRematch && rematchButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
+  const phoneButtons = [isOver(state) && goOnButton(), view.canUndo && undoButton('Undo')].filter((b) => b !== false);
   const side = el('aside', { className: 'side' },
     el('div', { className: 'headline', style: penStyle(color) },
       board.map,
@@ -94,7 +100,7 @@ export function showRace(view: RaceView): void {
       paused && el('p', { textContent: 'The clock is paused until somebody moves.' }),
       ...newBests(view).map((textContent) => el('p', { textContent })),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
-    el('div', { className: 'buttons' }, canRematch && rematchButton(), !watching && !view.clock && undoButton('Undo last move'), quitter !== null && giveUpButton(), homeButton()),
+    el('div', { className: 'buttons' }, ...goOnButtons, !watching && !view.clock && undoButton('Undo last move'), quitter !== null && giveUpButton(), homeButton()),
     el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
 
   page.className = 'page race live';
@@ -104,4 +110,5 @@ export function showRace(view: RaceView): void {
     page.querySelector('.side')!.replaceWith(side);
     updateChat(view);
   } else showWithChat(view, info, board.element, side);
+  updateResult(view, state);
 }

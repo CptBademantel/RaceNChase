@@ -12,6 +12,8 @@ interface State {
   /** The race or tournament on the screen. */
   race: RaceView | null;
   raceState: RaceState | null;
+  /** The lobby that another player has opened while the result of the race before is still on this screen. */
+  nextLobby: RaceView | null;
   board: { readonly code: string; readonly board: Board; readonly standings: Standings } | null;
   tournament: TournamentView | null;
   /** True between a click and the server's answer, so a second click does nothing. */
@@ -20,7 +22,7 @@ interface State {
   locked: boolean;
 }
 
-export const state: State = { tracks: [], race: null, raceState: null, board: null, tournament: null, waiting: false, locked: false };
+export const state: State = { tracks: [], race: null, raceState: null, nextLobby: null, board: null, tournament: null, waiting: false, locked: false };
 
 export const notice = el('div', { className: 'notice', role: 'status' });
 export const page = el('div', { className: 'page' });
@@ -53,5 +55,6 @@ export function leavePage(): void {
   state.tournament = null;
   state.race = null;
   state.raceState = null;
+  state.nextLobby = null;
   state.board = null;
 }

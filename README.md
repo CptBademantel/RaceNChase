@@ -98,6 +98,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 | --- | --- |
 | [Rules](docs/rules.md) | How cars move, crash and win, and what the AI levels do |
 | [Zones](docs/zones.md) | Oil, gravel and turbo |
+| [After a race](docs/after-a-race.md) | Rematch, lobby and main screen |
 | [Leaving](docs/leaving.md) | What happens when a player leaves a race |
 | [Time](docs/time.md) | Time limits, clocks and planning ahead |
 | [Accounts, friends and ratings](docs/accounts.md) | PINs, admins, invites and rated races |
