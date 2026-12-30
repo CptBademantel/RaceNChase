@@ -6,6 +6,7 @@ import { accountOf } from '../accounts.ts';
 import { UserError } from '../errors.ts';
 import type { RaceRecord, Store } from '../store.ts';
 import type { Tracks } from '../tracks.ts';
+import { aiName } from './ai.ts';
 import type { RaceBook } from './book.ts';
 import { freshClock } from './clock.ts';
 import { ratingObstacle } from './rating.ts';
@@ -65,10 +66,7 @@ export class Lobby {
     requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (roomFor(race) === 0) throw new UserError('That race is full.');
-    const base = `${level[0]!.toUpperCase()}${level.slice(1)} AI`;
-    let name = base;
-    for (let n = 2; race.seats.some((s) => s.name === name); n++) name = `${base} ${n}`;
-    return this.#book.save({ ...race, seats: seated(race.seats, [{ name, owner: null, ai: level }]) });
+    return this.#book.save({ ...race, seats: seated(race.seats, [{ name: aiName(level, race.seats), owner: null, ai: level }]) });
   }
 
   async removeAi(token: string, code: string, seat: number): Promise<RaceRecord> {

@@ -19,6 +19,14 @@ export interface AiTurn extends AiAhead {
 /** The AI levels among these players, each one once. */
 export const levelsOf = (players: readonly { readonly ai?: AiLevel }[]): AiLevel[] => [...new Set(players.flatMap((p) => p.ai ?? []))];
 
+/** What a new AI car is called. The second one of a level gets a number. */
+export function aiName(level: AiLevel, players: readonly { readonly name: string }[]): string {
+  const base = `${level[0]!.toUpperCase()}${level.slice(1)} AI`;
+  let name = base;
+  for (let n = 2; players.some((p) => p.name === name); n++) name = `${base} ${n}`;
+  return name;
+}
+
 /** The AI's turn to move, or null when it is not. */
 export function aiTurn(race: RaceRecord): AiTurn | null {
   if (race.status !== 'racing' || race.waiting) return null;

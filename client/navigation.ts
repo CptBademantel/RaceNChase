@@ -1,16 +1,36 @@
 import { linkInAddress } from './account.ts';
-import { codeInAddress, editorInAddress, NEW_TOURNAMENT } from './address.ts';
+import { codeInAddress, EDITOR, editorInAddress, NEW_TOURNAMENT } from './address.ts';
 import { account, page, send, showNotice, state } from './app.ts';
-import { showEditor } from './editor-page.ts';
-import { showGate } from './gate.ts';
-import { showHome } from './home/home.ts';
-import { showNewTournament } from './tournament-page.ts';
+
+/** The pages that an address can ask for. Those of races and tournaments come from the server. */
+interface Pages {
+  readonly showGate: () => void;
+  readonly showHome: () => void;
+  readonly showEditor: () => void;
+  readonly showNewTournament: () => void;
+}
+
+let pages: Pages;
+
+/** Call once at the start. The pages lead to each other through this file, so it must not need them itself. */
+export const setPages = (all: Pages): void => void (pages = all);
 
 export function goHome(): void {
   if (state.locked) return;
   history.pushState(null, '', location.pathname + location.search);
   send({ type: 'close' });
-  showHome();
+  pages.showHome();
+}
+
+/** Opens the editor with one of this browser's own tracks, or with empty paper for "new". */
+export function openEditor(id: string): void {
+  history.pushState(null, '', EDITOR + id);
+  pages.showEditor();
+}
+
+export function openNewTournament(): void {
+  history.pushState(null, '', NEW_TOURNAMENT);
+  pages.showNewTournament();
 }
 
 /** Shows the page that the address asks for: a race, the editor or home. */
@@ -20,10 +40,10 @@ export function followAddress(): void {
     if (!page.classList.contains('gate')) showNotice('You are already logged in, so the link was not used.');
     history.replaceState(null, '', location.pathname + location.search);
   }
-  if (state.locked || linkInAddress()) return showGate();
+  if (state.locked || linkInAddress()) return pages.showGate();
   if (codeInAddress()) return void send({ type: 'open', code: codeInAddress() });
   send({ type: 'close' });
-  if (editorInAddress()) showEditor();
-  else if (location.hash === NEW_TOURNAMENT) showNewTournament();
-  else showHome();
+  if (editorInAddress()) pages.showEditor();
+  else if (location.hash === NEW_TOURNAMENT) pages.showNewTournament();
+  else pages.showHome();
 }
