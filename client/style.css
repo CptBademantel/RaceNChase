@@ -77,13 +77,19 @@ button:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
 .invites .person { background: var(--panel); border: 1px solid var(--primary); border-radius: var(--radius); padding: 0.6rem 1rem; }
 .account { width: min(28rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; background: var(--panel); color: var(--text); border: 1px solid var(--control-border); border-radius: var(--radius); }
 .account::backdrop { background: var(--background); opacity: 0.75; }
-.account-body, .account form, .account-lists { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
+.account-body, .account form, .account-form form, .account-lists { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); }
 .account-body { padding: 1.25rem; }
 .account-body > button { justify-self: start; }
 .account-title { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; overflow-wrap: anywhere; }
 .account h1 { font-size: 1.4rem; min-width: 0; }
 .account h2 { font-size: 1.05rem; margin-top: 0.5rem; }
 .account details form { margin-top: 0.75rem; }
+.account .admin > :not(summary) { margin-top: 0.75rem; }
+.new-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+.account-lists:empty { display: none; }
+.gate { max-width: 28rem; }
+.gate .panel > button { justify-self: start; }
+body:has(.gate) .account-button { display: none; }
 .account summary { cursor: pointer; }
 .account .add-friend { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .account-problem { color: var(--danger); font-weight: 600; }

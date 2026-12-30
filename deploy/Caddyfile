@@ -1,0 +1,20 @@
+{
+	admin off
+	servers {
+		# HTTP/3 would need another open port.
+		protocols h1 h2
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security max-age=31536000
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Robots-Tag noindex
+	}
+	# Caddy sets X-Forwarded-For itself and drops what a visitor sends in it.
+	reverse_proxy 127.0.0.1:3000
+}

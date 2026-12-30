@@ -1,8 +1,9 @@
 import type { Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ClientMessage, MeView, ServerMessage } from '../shared/protocol.ts';
+import type { AdminView, ClientMessage, MeView, ServerMessage } from '../shared/protocol.ts';
 import { WAIT_MINUTES } from '../shared/rules/tournament.ts';
 import { accountOf, ownerKey, type Accounts } from './accounts.ts';
+import { addressOf } from './address.ts';
 import { AiDriver, type InTurn } from './ai-driver.ts';
 import { parseMessage } from './messages.ts';
 import { UserError } from './errors.ts';
@@ -13,9 +14,11 @@ import type { Tracks } from './tracks.ts';
 
 interface Client {
   readonly socket: WebSocket;
+  /** Where it connects from, or null when that is not known. */
+  readonly address: string | null;
   /** The secret of the browser, which stays the same whoever is logged in. */
   device: string | null;
-  /** Who owns the seats and tracks of this browser: the account it is logged in to, or else the device itself. */
+  /** Who owns the seats and tracks of this browser: the account it is logged in to, or else the device itself. Null until it says hello, and on a server that wants a login until then. */
   token: string | null;
   /** The race or tournament on this device's screen, if any. */
   code: string | null;
@@ -28,11 +31,16 @@ interface Client {
 
 const HEARTBEAT = 30_000;
 const WAIT = WAIT_MINUTES * 60_000;
+/** What one address can have open at once. */
+const MAX_CONNECTIONS = 40;
+/** Messages that one address can send in a minute without being logged in. A busy server must not wait for strangers. */
+const MAX_STRANGE_MESSAGES = 60;
 const NO_WATCHING = 'Only the players can see this race.';
 
 /** Keeps every open browser in step with the races on the server. */
 export function serveLive(
-  http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, store: Store, aiPause: number,
+  http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, store: Store,
+  { aiPause, behindProxy, development }: { aiPause: number; behindProxy: boolean; development: boolean },
 ): { close: () => Promise<void> } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const clients = new Set<Client>();
@@ -152,6 +160,14 @@ export function serveLive(
         const invite = lobby?.invites?.find((i) => i.account === f.id);
         return invite ? [{ name: f.name, declined: invite.declined === true }] : [];
       }),
+      admin: account.admin ? await viewAdmin(online) : null,
+    };
+  };
+  const viewAdmin = async (online: ReadonlyMap<string, string | null>): Promise<AdminView> => {
+    const { invites, accounts: everyone } = await accounts.overview();
+    return {
+      links: invites.map((i) => ({ id: i.id, kind: i.account === null ? 'account' : 'pin', note: i.note, expiresAt: i.expiresAt })),
+      players: everyone.map((a) => ({ name: a.name, online: online.has(ownerKey(a.id)), admin: a.admin, blocked: a.blocked })),
     };
   };
   /** Tells every logged in browser what is new about its friends, invites and ratings. */
@@ -250,15 +266,39 @@ export function serveLive(
     await sendLists();
   };
 
+  /** Who a browser is: its account, or else the device itself, or null when this server wants a login first. */
+  const ownerOf = async (device: string): Promise<string | null> => {
+    const account = await accounts.of(device);
+    return account ? ownerKey(account.id) : accounts.inviteOnly ? null : device;
+  };
+  /** Shows a browser the start of everything, or only that it has to log in. */
+  const greet = async (client: Client, token: string | null): Promise<void> => {
+    client.token = token;
+    if (!token) {
+      Object.assign(client, { code: null, tournament: null, toldMe: 'null' });
+      return send(client, { type: 'locked' });
+    }
+    const me = await viewMe(client, await whereabouts());
+    client.toldMe = JSON.stringify(me);
+    send(client, { type: 'welcome', tracks: await tracks.list(token), me });
+    sendList(client, token, await races.recent(), await tournaments.recent());
+  };
+
   /** Call after a login or logout: finds out anew who each open page belongs to and shows it what is theirs. */
   const identify = async (): Promise<void> => {
     const changed = new Set<string>();
     for (const c of clients) {
-      if (!c.device || !c.token) continue;
-      const account = await accounts.of(c.device);
-      const token = account ? ownerKey(account.id) : c.device;
-      if (token === c.token) continue;
-      changed.add(c.token).add(token);
+      if (!c.device) continue;
+      const before = { token: c.token, code: c.code, tournament: c.tournament };
+      const token = await ownerOf(c.device);
+      if (token === before.token) continue;
+      if (before.token) changed.add(before.token);
+      if (token) changed.add(token);
+      if (!before.token || !token) {
+        await greet(c, token);
+        if (before.token) await lookedAway(before.token, before);
+        continue;
+      }
       c.token = token;
       send(c, { type: 'tracks', tracks: await tracks.list(token) });
     }
@@ -276,18 +316,13 @@ export function serveLive(
 
   const handle = async (client: Client, message: ClientMessage): Promise<void> => {
     if (message.type === 'hello') {
-      const account = await accounts.of(message.token);
-      const token = account ? ownerKey(account.id) : message.token;
+      const token = await ownerOf(message.token);
       client.device = message.token;
-      client.token = token;
-      const me = await viewMe(client, await whereabouts());
-      client.toldMe = JSON.stringify(me);
-      send(client, { type: 'welcome', tracks: await tracks.list(token), me });
-      sendList(client, token, await races.recent(), await tournaments.recent());
-      return refreshPresence(token);
+      await greet(client, token);
+      return token ? refreshPresence(token) : undefined;
     }
-    const { token, device } = client;
-    if (!token || !device) return;
+    const { token, device, address } = client;
+    if (!device) return;
     const account = accountOf(token);
     const requireAccount = (): number => {
       if (account === null) throw new UserError('Log in first.');
@@ -296,6 +331,27 @@ export function serveLive(
     const requireGuest = (): void => {
       if (account !== null) throw new UserError('Log out first.');
     };
+    const requireAdmin = async (): Promise<void> => {
+      if (!(await store.account(requireAccount()))?.admin) throw new UserError('Only an admin can do that.');
+    };
+
+    // These three are all that a browser can do on a server that wants a login first.
+    switch (message.type) {
+      case 'register':
+        requireGuest();
+        await accounts.register(device, message.name, message.pin, message.link ?? null, address);
+        return identify();
+      case 'login':
+        requireGuest();
+        await accounts.logIn(device, message.name, message.pin, client.code, client.tournament, address);
+        return identify();
+      case 'usePinLink':
+        requireGuest();
+        await accounts.usePinLink(device, message.link, message.pin, address);
+        return identify();
+    }
+    if (!token) return send(client, { type: 'locked' });
+
     /** Otherwise a rated race could be won against somebody who has gone. */
     const requireEveryone = async (code: string): Promise<void> => {
       const race = await races.get(code);
@@ -375,14 +431,6 @@ export function serveLive(
       case 'deleteTrack':
         await tracks.delete(token, message.id);
         return sendTracks();
-      case 'register':
-        requireGuest();
-        await accounts.register(device, message.name, message.pin);
-        return identify();
-      case 'login':
-        requireGuest();
-        await accounts.logIn(device, message.name, message.pin, client.code, client.tournament);
-        return identify();
       case 'logout':
         await accounts.logOut(device);
         return identify();
@@ -397,6 +445,23 @@ export function serveLive(
       case 'declineInvite':
         await tournaments.declineInvite(requireAccount(), message.code);
         return races.declineInvite(requireAccount(), message.code);
+      case 'makeLink': {
+        await requireAdmin();
+        const made = await accounts.invite(message.note);
+        return send(client, { type: 'link', kind: 'account', note: message.note, ...made });
+      }
+      case 'makePinLink': {
+        await requireAdmin();
+        const { link, expiresAt, name } = await accounts.pinLink(message.name);
+        return send(client, { type: 'link', kind: 'pin', note: name, link, expiresAt });
+      }
+      case 'cancelLink':
+        await requireAdmin();
+        return accounts.cancelInvite(message.id);
+      case 'block':
+        await requireAdmin();
+        await accounts.block(message.name, message.blocked);
+        return identify();
     }
 
     const { code } = client;
@@ -471,8 +536,18 @@ export function serveLive(
     }
   };
 
-  wss.on('connection', (socket) => {
-    const client: Client = { socket, device: null, token: null, code: null, tournament: null, alive: true, toldMe: 'null' };
+  /** Messages of the last minute from people who are not logged in, by address. */
+  const strangers = new Map<string, number>();
+  const isTooMuch = ({ address, token }: Client): boolean => {
+    if (address === null || token !== null) return false;
+    const count = (strangers.get(address) ?? 0) + 1;
+    strangers.set(address, count);
+    return count > MAX_STRANGE_MESSAGES;
+  };
+  const forgetStrangers = setInterval(() => strangers.clear(), 60_000);
+
+  wss.on('connection', (socket: WebSocket, address: string | null) => {
+    const client: Client = { socket, address, device: null, token: null, code: null, tournament: null, alive: true, toldMe: 'null' };
     clients.add(client);
     socket.on('pong', () => (client.alive = true));
     socket.on('error', () => socket.terminate());
@@ -486,6 +561,7 @@ export function serveLive(
       }).catch(report);
     });
     socket.on('message', (data) => {
+      if (isTooMuch(client)) return socket.terminate();
       const message = parseMessage(String(data));
       if (!message) return send(client, { type: 'error', message: 'The server did not understand that. Reload the page.' });
       void inTurn(async () => {
@@ -503,8 +579,13 @@ export function serveLive(
   // Vite uses the same port for its own live reload during development, so only take our path.
   http.on('upgrade', (request, socket, head) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-    if (path === '/ws') wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws));
-    else if (request.headers['sec-websocket-protocol'] === undefined) socket.destroy();
+    if (path !== '/ws') {
+      if (!development || request.headers['sec-websocket-protocol'] === undefined) socket.destroy();
+      return;
+    }
+    const address = behindProxy ? addressOf(request.headers['x-forwarded-for']) : null;
+    if (address !== null && [...clients].filter((c) => c.address === address).length >= MAX_CONNECTIONS) return void socket.destroy();
+    wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, address));
   });
 
   const heartbeat = setInterval(() => {
@@ -518,6 +599,7 @@ export function serveLive(
   return {
     close: async () => {
       clearInterval(heartbeat);
+      clearInterval(forgetStrangers);
       const open = [...clients];
       clients.clear();
       for (const client of open) client.socket.terminate();

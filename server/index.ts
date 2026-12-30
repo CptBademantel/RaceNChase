@@ -20,6 +20,16 @@ if (!development && !existsSync(join(pageDir, 'index.html'))) {
   process.exit(1);
 }
 
+/** Anything but the words below stops the start, since a typing error must not open the game to everyone. */
+function isOn(name: string): boolean {
+  const value = process.env[name] || 'no';
+  if (value !== 'yes' && value !== 'no') {
+    console.error(`${name} must be "yes" or "no", not "${value}".`);
+    process.exit(1);
+  }
+  return value === 'yes';
+}
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   console.error('Set DATABASE_URL to a PostgreSQL database, for example postgres://race:race@localhost:5432/race.');
@@ -31,8 +41,10 @@ const database = await connect(databaseUrl).catch((error: NodeJS.ErrnoException)
 });
 
 try {
-  const app = await startApp({ port, host, database, dataDir, ...(development ? {} : { pageDir }) });
+  const inviteOnly = isOn('INVITE_ONLY');
+  const app = await startApp({ port, host, database, dataDir, inviteOnly, behindProxy: isOn('BEHIND_PROXY'), ...(development ? {} : { pageDir }) });
   console.log(`Race n Chase is running.\n  On this machine:  http://localhost:${app.port}`);
+  if (inviteOnly) console.log('  Only people with an invite can get in.');
   // Inside a container these would be the container's own addresses, which nobody else can open.
   if (host === '0.0.0.0' && !existsSync('/.dockerenv')) {
     for (const net of Object.values(networkInterfaces()).flat()) {

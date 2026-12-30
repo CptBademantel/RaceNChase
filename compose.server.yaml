@@ -1,0 +1,43 @@
+# On top of compose.yaml, for a server on the internet. deploy/setup.sh turns it on.
+x-container: &container
+  # A misused program cannot get more rights than it starts with, and logs cannot fill the disk.
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  game:
+    <<: *container
+    cap_drop: [ALL]
+    # Only this machine can open the port, so everyone else has to come through https.
+    ports: !override
+      - "127.0.0.1:3000:3000"
+    environment:
+      INVITE_ONLY: "yes"
+      BEHIND_PROXY: "yes"
+      PUBLIC_URL: https://${DOMAIN:?Run deploy/setup.sh first}
+
+  database:
+    <<: *container
+
+  # Gets and renews the certificate by itself, and passes visitors on to the game.
+  web:
+    <<: *container
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # On the network of the machine itself it sees where visitors really come from,
+    # which the limit on wrong PINs needs, and the firewall applies to it.
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - race-n-chase-certificates:/data
+    depends_on:
+      - game
+
+volumes:
+  race-n-chase-certificates:

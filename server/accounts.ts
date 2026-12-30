@@ -1,18 +1,31 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { MAX_NAME_LENGTH, PIN_LENGTH } from '../shared/protocol.ts';
+import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH } from '../shared/protocol.ts';
 import { UserError } from './errors.ts';
-import type { AccountRecord, Store } from './store.ts';
+import type { AccountRecord, Failures, InviteRecord, Store } from './store.ts';
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 /** Wrong PINs in a row before an account has to wait. Every further one doubles the wait. */
 const FREE_TRIES = 5;
-const LONGEST_WAIT = 60 * MINUTE;
+/** With this, somebody who never gives up gets about 400 of the million PINs in a year. */
+const LONGEST_WAIT = DAY;
+/** Wrong PINs, names and links that one address may send in an hour, over all accounts. */
+const TRIES_PER_ADDRESS = 20;
+/** How many names without an account and how many addresses are remembered at once. */
+const MAX_REMEMBERED = 10_000;
 const MAX_ACCOUNTS = 2000;
 /** Friends and open requests one account can have. */
 const MAX_FRIENDS = 100;
 
-const PINS_TO_AVOID = ['123123', '121212', '112233', '123321', '696969', '159753', '147258'];
+/** An invite has to reach somebody first. A link for a new PIN is wanted right away. */
+const INVITE_LASTS = 7 * DAY;
+const PIN_LINK_LASTS = DAY;
+const MAX_INVITES = 100;
+
+const PINS_TO_AVOID = ['112233', '123321', '159753', '147258'];
+
 
 /** Seats and tracks of an account belong to this owner. It can never equal the token of a device, which is hexadecimal. */
 export const ownerKey = (account: number): string => `account:${account}`;
@@ -26,8 +39,8 @@ export function accountOf(owner: string | null): number | null {
 const nameKey = (name: string): string => cleanName(name).toLowerCase();
 const cleanName = (name: string): string => name.normalize('NFKC').trim().replace(/\s+/g, ' ');
 
-/** The database knows devices only by this, so a copy of it does not let anyone in. */
-const deviceKey = (token: string): string => createHash('sha256').update(token).digest('hex');
+/** The database knows devices and links only by this, so a copy of it does not let anyone in. */
+const secretKey = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 const slowHash = promisify<string, Buffer, number, Buffer>(scrypt);
 
@@ -44,7 +57,8 @@ async function matches(pin: string, saved: string): Promise<boolean> {
 function isEasyPin(pin: string): boolean {
   const steps = new Set([...pin].slice(1).map((digit, i) => Number(digit) - Number(pin[i])));
   const oneStep = steps.size === 1 && [-1, 0, 1].some((s) => steps.has(s));
-  return oneStep || PINS_TO_AVOID.includes(pin);
+  const repeats = /^(\d\d)\1\1$|^(\d{3})\2$/.test(pin);
+  return oneStep || repeats || PINS_TO_AVOID.includes(pin);
 }
 
 function requireGoodPin(pin: string): void {
@@ -71,24 +85,66 @@ class Limit {
   }
 }
 
+const WRONG_LOGIN = 'That name or PIN is wrong.';
+const DEAD_LINK = 'This link does not work any more. Ask for a new one.';
+
+/** Checked for names without an account, so the answer takes as long as for the others. */
+const NOBODY = hashPin(randomBytes(16).toString('hex'));
+
+function waitText(wait: number): string {
+  const minutes = Math.ceil(wait / MINUTE);
+  if (minutes > 90) return `${Math.ceil(minutes / 60)} hours`;
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
+
+/** Remembers one more wrong PIN and how long to wait after it. */
+function oneMore({ failures: before }: Failures): Failures {
+  const failures = before + 1;
+  const pause = failures < FREE_TRIES ? 0 : Math.min(MINUTE * 2 ** (failures - FREE_TRIES), LONGEST_WAIT);
+  return { failures, lockedUntil: pause && Date.now() + pause };
+}
+
+const NONE: Failures = { failures: 0, lockedUntil: 0 };
+
+/** Adds to a map that strangers can fill, and drops the oldest entry when it is full. */
+function remember<T>(map: Map<string, T>, key: string, value: T): void {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_REMEMBERED) map.delete(map.keys().next().value!);
+}
+
+export interface AccountOptions {
+  /** Whether a new account needs an invite. */
+  readonly inviteOnly?: boolean;
+}
+
 /** Names, PINs and friendships. Like races, only one call may run at a time, which also counts wrong PINs correctly. */
 export class Accounts {
   readonly #store: Store;
   /** Checking a PIN is slow on purpose, so this also keeps a flood of guesses from holding up the races. */
   readonly #pinChecks = new Limit(30, MINUTE);
   readonly #signUps = new Limit(20, 10 * MINUTE);
+  readonly inviteOnly: boolean;
+  /** Wrong PINs for names without an account, which are treated the same so nobody learns which names exist. */
+  readonly #unknownNames = new Map<string, Failures>();
+  /** When each address sent something wrong. */
+  readonly #wrongFrom = new Map<string, readonly number[]>();
 
-  constructor(store: Store) {
+  constructor(store: Store, { inviteOnly = false }: AccountOptions = {}) {
     this.#store = store;
+    this.inviteOnly = inviteOnly;
   }
 
   /** The account a device is logged in to. */
   async of(device: string): Promise<AccountRecord | null> {
-    return this.#store.accountOfDevice(deviceKey(device));
+    return this.#store.accountOfDevice(secretKey(device));
   }
 
-  /** Creates an account and logs the device in. */
-  async register(device: string, rawName: string, pin: string): Promise<AccountRecord> {
+  /** Creates an account and logs the device in. `link` is the secret of an invite. */
+  async register(device: string, rawName: string, pin: string, link: string | null = null, address: string | null = null): Promise<AccountRecord> {
+    // Comes first, so that without an invite nobody learns which names are taken.
+    const invite = link === null && !this.inviteOnly ? null : await this.#openLink(link, address);
+    if (invite && invite.account !== null) throw new UserError('This link is for a new PIN, not for a new account.');
     const name = cleanName(rawName);
     if (name.length < 2 || name.length > MAX_NAME_LENGTH) throw new UserError(`A name has 2 to ${MAX_NAME_LENGTH} characters.`);
     if (!/^[\p{L}\p{M}\p{N} _.-]+$/u.test(name)) throw new UserError('Names can have letters, digits, spaces, dots, - and _.');
@@ -99,8 +155,9 @@ export class Accounts {
     const hash = await hashPin(pin);
     // What was done on this device as a guest now belongs to the new account.
     return this.#store.together(async (inside) => {
-      const account = await inside.addAccount(name, nameKey(name), hash);
-      await inside.logIn(deviceKey(device), account.id);
+      if (invite && !(await inside.deleteInvite(invite.id))) throw new UserError(DEAD_LINK);
+      const account = await inside.addAccount(name, nameKey(name), hash, invite?.admin);
+      await inside.logIn(secretKey(device), account.id);
       await inside.moveSeats(device, ownerKey(account.id));
       await inside.moveTournaments(device, ownerKey(account.id));
       await inside.moveTracks(device, ownerKey(account.id));
@@ -109,29 +166,101 @@ export class Accounts {
   }
 
   /** `code` is the race on the screen and `tournament` the tournament there, if any. Logging in must not cost anyone the car they are driving there. */
-  async logIn(device: string, name: string, pin: string, code: string | null, tournament: string | null = null): Promise<AccountRecord> {
-    const account = await this.#byName(name);
-    await this.#checkPin(account, pin);
+  async logIn(device: string, name: string, pin: string, code: string | null, tournament: string | null = null, address: string | null = null): Promise<AccountRecord> {
+    this.#checkAddress(address);
+    const account = await this.#store.accountByName(nameKey(name));
+    await this.#checkPin(account ?? nameKey(name).slice(0, 100), pin, device, address);
+    if (!account) throw new UserError(WRONG_LOGIN);
+    if (account.blocked) throw new UserError('This account is blocked. Ask the person who runs this server.');
     if (tournament !== null) await this.#store.moveTournaments(device, ownerKey(account.id), tournament);
     else if (code !== null) await this.#store.moveSeats(device, ownerKey(account.id), code);
-    await this.#store.logIn(deviceKey(device), account.id);
+    await this.#store.logIn(secretKey(device), account.id);
     return account;
   }
 
   async logOut(device: string): Promise<void> {
-    await this.#store.logOut(deviceKey(device));
+    await this.#store.logOut(secretKey(device));
   }
 
   /** Also logs out every other device, in case somebody else knew the old PIN. */
   async changePin(device: string, id: number, old: string, pin: string): Promise<void> {
     requireGoodPin(pin);
-    await this.#checkPin((await this.#store.account(id))!, old);
-    const hash = await hashPin(pin);
+    await this.#checkPin((await this.#store.account(id))!, old, device, null);
+    await this.#setPin(device, id, await hashPin(pin));
+  }
+
+  async #setPin(device: string, id: number, hash: string, link: InviteRecord | null = null): Promise<void> {
     await this.#store.together(async (inside) => {
+      if (link && !(await inside.deleteInvite(link.id))) throw new UserError(DEAD_LINK);
       await inside.setPin(id, hash);
       await inside.logOutAccount(id);
-      await inside.logIn(deviceKey(device), id);
+      await inside.logIn(secretKey(device), id);
     });
+  }
+
+  /** Sets a new PIN with a link from an admin. Works even while wrong PINs keep the account locked. */
+  async usePinLink(device: string, link: string, pin: string, address: string | null = null): Promise<void> {
+    const invite = await this.#openLink(link, address);
+    if (invite.account === null) throw new UserError('This link is for a new account.');
+    if ((await this.#store.account(invite.account))?.blocked) throw new UserError('This account is blocked. Ask the person who runs this server.');
+    requireGoodPin(pin);
+    await this.#setPin(device, invite.account, await hashPin(pin), invite);
+  }
+
+  /** The invite behind a link, which stays usable until something has come of it. */
+  async #openLink(link: string | null, address: string | null): Promise<InviteRecord> {
+    if (link === null) throw new UserError('You need an invite link to create an account here.');
+    this.#checkAddress(address);
+    const invite = await this.#store.invite(secretKey(link), Date.now());
+    if (invite) return invite;
+    this.#countWrong(address);
+    throw new UserError(DEAD_LINK);
+  }
+
+  /** Makes a link for one new account. Returns its secret, which is not kept and cannot be shown again. */
+  async invite(note: string, admin = false): Promise<{ link: string; expiresAt: number }> {
+    return this.#makeLink({ note: note.trim().replace(/\s+/g, ' ').slice(0, MAX_NOTE_LENGTH), admin, account: null, expiresAt: Date.now() + INVITE_LASTS });
+  }
+
+  /** Makes a link that lets somebody choose a new PIN. An older one for the same account stops working. */
+  async pinLink(name: string): Promise<{ link: string; expiresAt: number; name: string }> {
+    const account = await this.#byName(name);
+    if (account.blocked) throw new UserError('Unblock the account first.');
+    await this.#store.deleteInvitesFor(account.id);
+    return { ...(await this.#makeLink({ note: account.name, admin: false, account: account.id, expiresAt: Date.now() + PIN_LINK_LASTS })), name: account.name };
+  }
+
+  async #makeLink(invite: Omit<InviteRecord, 'id'>): Promise<{ link: string; expiresAt: number }> {
+    await this.#store.deleteInvitesBefore(Date.now());
+    if ((await this.#store.invites(Date.now())).length >= MAX_INVITES) throw new UserError(`There can be at most ${MAX_INVITES} open invites. Cancel some first.`);
+    const link = randomBytes(16).toString('hex');
+    await this.#store.addInvite(secretKey(link), invite);
+    return { link, expiresAt: invite.expiresAt };
+  }
+
+  async cancelInvite(id: number): Promise<void> {
+    if (!(await this.#store.deleteInvite(id))) throw new UserError('That invite was already used or has expired.');
+  }
+
+  async makeAdmin(name: string): Promise<void> {
+    await this.#store.setAdmin((await this.#byName(name)).id);
+  }
+
+  /** Blocking also logs the account out everywhere. */
+  async block(name: string, blocked: boolean): Promise<void> {
+    const account = await this.#byName(name);
+    if (account.admin && blocked) throw new UserError('An admin cannot be blocked.');
+    await this.#store.together(async (inside) => {
+      await inside.setBlocked(account.id, blocked);
+      if (!blocked) return;
+      await inside.logOutAccount(account.id);
+      await inside.deleteInvitesFor(account.id);
+    });
+  }
+
+  /** What an admin sees: links that still work, and everyone with an account. */
+  async overview(): Promise<{ invites: InviteRecord[]; accounts: AccountRecord[] }> {
+    return { invites: await this.#store.invites(Date.now()), accounts: await this.#store.accounts() };
   }
 
   /** For the person who runs the server, when somebody forgot their PIN. Returns the new one. */
@@ -174,21 +303,42 @@ export class Accounts {
     return account;
   }
 
-  /** The count of wrong PINs is kept on disk, so restarting the server does not give an attacker new tries. */
-  async #checkPin(account: AccountRecord, pin: string): Promise<void> {
-    const wait = account.lockedUntil - Date.now();
-    if (wait > 0) {
-      const minutes = Math.ceil(wait / MINUTE);
-      throw new UserError(`Too many wrong PINs. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
-    }
-    this.#pinChecks.take();
-    if (await matches(pin, account.pin)) {
-      if (account.failures > 0) await this.#store.setFailures(account.id, 0, 0);
-      return;
-    }
-    const failures = account.failures + 1;
-    const pause = failures < FREE_TRIES ? 0 : Math.min(MINUTE * 2 ** (failures - FREE_TRIES), LONGEST_WAIT);
-    await this.#store.setFailures(account.id, failures, pause && Date.now() + pause);
-    throw new UserError('That PIN is wrong.');
+  /**
+   * Counts wrong PINs per account. The count is kept on disk, so restarting the server does not give an attacker
+   * new tries. A device that was logged in to the account before has a count of its own, so a stranger who keeps
+   * guessing cannot lock its owner out. `account` is only a name when there is no account with it.
+   */
+  async #checkPin(account: AccountRecord | string, pin: string, device: string, address: string | null): Promise<void> {
+    const isUnknown = typeof account === 'string';
+    const known = isUnknown ? null : await this.#store.knownDevice(secretKey(device), account.id);
+    const before = isUnknown ? (this.#unknownNames.get(account) ?? NONE) : (known ?? account);
+    const wait = before.lockedUntil - Date.now();
+    if (wait > 0) throw new UserError(`Too many wrong PINs. Try again in ${waitText(wait)}.`);
+    // Strangers must not use up the tries of those who belong here.
+    if (!known) this.#pinChecks.take();
+    const isRight = await matches(pin, isUnknown ? await NOBODY : account.pin);
+    const after = isRight && !isUnknown ? NONE : oneMore(before);
+    if (isUnknown) remember(this.#unknownNames, account, after);
+    else if (after.failures === before.failures) return;
+    else if (known) await this.#store.setDeviceFailures(secretKey(device), account.id, after);
+    else await this.#store.setFailures(account.id, after);
+    if (after === NONE) return;
+    this.#countWrong(address);
+    throw new UserError(known ? 'That PIN is wrong.' : WRONG_LOGIN);
+  }
+
+  #recentlyWrong(address: string): readonly number[] {
+    return (this.#wrongFrom.get(address) ?? []).filter((time) => Date.now() - time < HOUR);
+  }
+
+  #countWrong(address: string | null): void {
+    if (address !== null) remember(this.#wrongFrom, address, [...this.#recentlyWrong(address), Date.now()]);
+  }
+
+  /** Stops somebody who tries many accounts from one place. */
+  #checkAddress(address: string | null): void {
+    if (address === null) return;
+    const wrong = this.#recentlyWrong(address);
+    if (wrong.length >= TRIES_PER_ADDRESS) throw new UserError(`Too many wrong tries from your network. Try again in ${waitText(wrong[0]! + HOUR - Date.now())}.`);
   }
 }

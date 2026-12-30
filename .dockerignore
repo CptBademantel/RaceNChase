@@ -7,3 +7,5 @@ tests
 *.md
 .env
 setup.*
+deploy
+compose*.yaml
