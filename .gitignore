@@ -3,3 +3,8 @@ dist/
 data/
 .env
 test-results/
+# Copies of the database, which hold the data of everyone.
+*.dump
+*.dump.*
+*.sql
+*.sql.*
