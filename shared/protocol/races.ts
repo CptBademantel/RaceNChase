@@ -128,7 +128,9 @@ export type RaceRequest =
   | { readonly type: 'undo'; readonly turn: number }
   /** Takes one of this device's cars out of the race for good. In a tournament `leave` does that. */
   | { readonly type: 'giveUp'; readonly seat: number }
-  | { readonly type: 'rematch' };
+  | { readonly type: 'rematch' }
+  /** Turns a finished race back into a lobby, with the players who still have it open. */
+  | { readonly type: 'backToLobby' };
 
 /** Messages from the server. */
 export type RaceNews =

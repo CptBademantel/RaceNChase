@@ -18,6 +18,7 @@ import { followAddress, goHome, setPages } from './navigation.ts';
 import { receiveChat } from './race/chat.ts';
 import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
+import { announceResult, hasJustEnded, keepResult } from './race/result.ts';
 import { restoreSettings, settingsSaved } from './settings.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
 
@@ -88,12 +89,19 @@ function receive(message: ServerMessage): void {
     case 'tournament':
       if (codeInAddress() !== message.tournament.code) history.pushState(null, '', `#${message.tournament.code}`);
       return showTournament(message.tournament);
-    case 'race':
+    case 'race': {
       if (message.race.rules !== RULES_VERSION) return showNotice('The driving rules have changed. Reload the page.');
+      const before = state.race;
+      if (keepResult(message.race)) return showRace(state.race!);
       state.race = message.race;
+      state.nextLobby = null;
       state.tournament = null;
       if (codeInAddress() !== message.race.code) history.pushState(null, '', `#${message.race.code}`);
-      return message.race.status === 'lobby' ? showLobby(message.race) : showRace(message.race);
+      if (message.race.status === 'lobby') return showLobby(message.race);
+      showRace(message.race);
+      if (hasJustEnded(before, message.race)) announceResult(message.race);
+      return;
+    }
     case 'closed':
       history.replaceState(null, '', location.pathname + location.search);
       return showHome();

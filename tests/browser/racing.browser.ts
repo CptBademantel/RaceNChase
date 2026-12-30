@@ -37,7 +37,7 @@ test('somebody drives alone to the finish and then against their own ghost', asy
   await page.getByRole('button', { name: 'Drive alone' }).click();
   await drive(page, LAP);
   await expect(page.locator('.headline')).toContainText('30 turns');
-  await page.getByRole('button', { name: 'Race again' }).last().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Race again' }).click();
   await expect(page.locator('.is-ghost')).toBeVisible();
   await drive(page, LAP[0]!);
 });

@@ -1,0 +1,7 @@
+.result { width: min(30rem, calc(100vw - 1.5rem)); max-height: calc(100vh - 1.5rem); padding: 1.25rem; background: var(--panel); color: var(--text); border: 1px solid var(--control-border); border-top: 6px solid var(--pen); border-radius: var(--radius); }
+.result[open] { display: grid; gap: 0.75rem; }
+.result::backdrop { background: var(--background); opacity: 0.6; }
+.result h1 { overflow-wrap: anywhere; outline: none; }
+.result-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.5rem; margin-top: 0.5rem; }
+.result-choices button { min-height: 2.75rem; }
+.result > .quiet { justify-self: center; }
