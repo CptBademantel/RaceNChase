@@ -25,9 +25,11 @@ export class Standings {
   /** All cars, the leader first. */
   of(state: RaceState): Standing[] {
     const total = this.#lap * state.config.laps;
-    const cars = state.cars.map((car, player) => ({ player, past: car.finishedPast, left: this.#stepsLeft(car, state.config.laps) }));
+    const cars = state.cars.map((car, player) => ({ player, past: car.finishedPast, turns: car.turns, left: this.#stepsLeft(car, state.config.laps) }));
     const compare = (a: (typeof cars)[number], b: (typeof cars)[number]): number =>
-      (b.past ?? -1) - (a.past ?? -1) || (a.past === null ? a.left - b.left : 0);
+      // Cars that race each other finish in the same round, but the ghost of a saved run may be done earlier.
+      a.past !== null && b.past !== null ? a.turns - b.turns || b.past - a.past
+        : a.past !== null ? -1 : b.past !== null ? 1 : a.left - b.left;
     return [...cars].sort(compare).map((car) => ({
       player: car.player,
       place: 1 + cars.filter((other) => compare(other, car) < 0).length,
