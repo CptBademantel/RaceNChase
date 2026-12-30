@@ -4,7 +4,6 @@ import type { Track } from '../shared/rules/track.ts';
 import { parseTrack, toTrackFile } from '../shared/tracks/index.ts';
 import { arrowAt, gridPath, path } from './board.ts';
 import { el, svg } from './dom.ts';
-import { themeSwitch } from './theme.ts';
 
 const DRAFT_KEY = 'race-n-chase-drawing';
 const UNDO_STEPS = 200;
@@ -135,8 +134,7 @@ export class Editor {
       el('div', { className: 'field size' },
         el('label', { htmlFor: 'track-width', textContent: 'Width' }), this.#width,
         el('label', { htmlFor: 'track-height', textContent: 'Height' }), this.#height),
-      this.#finish,
-      themeSwitch());
+      this.#finish);
     this.#render();
   }
 

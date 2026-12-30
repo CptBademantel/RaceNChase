@@ -24,17 +24,22 @@ export function arrowAt([s, e]: Track['line'], forward: Point): SVGElement {
   return svg('path', { d: 'M-1.2 0H1.2M.4 -.8 1.2 0 .4 .8', class: 'arrow', transform: `translate(${x} ${y}) rotate(${angle})` });
 }
 
+let clips = 0;
+
 /** The paper, track and start line, which stay the same for the whole race. */
 export function drawTrack(track: Track): SVGSVGElement {
   const { width, height, outer, inner, forward } = track;
   const [s, e] = track.line;
   const surface = path(outer) + path(inner);
   const line = { x1: s.x, y1: s.y, x2: e.x, y2: e.y };
+  // The grid only shows between the walls. Several tracks can be on one page, so each needs its own id.
+  const clip = `on-track-${clips++}`;
   return svg(
     'svg',
     { viewBox: `0 0 ${width} ${height}`, class: 'board' },
+    svg('clipPath', { id: clip }, svg('path', { d: surface, 'clip-rule': 'evenodd' })),
     svg('path', { d: surface, class: 'surface', 'fill-rule': 'evenodd' }),
-    svg('path', { d: gridPath(width, height), class: 'grid' }),
+    svg('path', { d: gridPath(width, height), class: 'grid', 'clip-path': `url(#${clip})` }),
     arrowAt(track.line, forward),
     svg('line', { ...line, class: 'line-base' }),
     svg('line', { ...line, class: 'line-dash' }),
