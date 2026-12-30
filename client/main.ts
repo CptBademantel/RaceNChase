@@ -6,7 +6,7 @@ import { Board, drawTrack, penStyle } from './board.ts';
 import { Connection } from './connection.ts';
 import { el } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
-import { themeSwitch } from './theme.ts';
+import { siteHeader } from './header.ts';
 
 /** In the address, followed by the id of the track to change, or by "new". */
 const EDITOR = '#draw-';
@@ -15,7 +15,7 @@ const NAMES_KEY = 'race-n-chase-names';
 const app = document.querySelector<HTMLElement>('#app')!;
 const notice = el('div', { className: 'notice', role: 'status' });
 const page = el('div', { className: 'page' });
-app.append(notice, page);
+app.append(siteHeader(goHome), notice, page);
 
 let tracks: readonly TrackView[] = [];
 /** The track that is picked on the home page. */
@@ -200,7 +200,7 @@ function showHome(): void {
   draw.onclick = () => openEditor('new');
   const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1) })));
   const form = el('form', { className: 'panel' },
-    el('h2', { textContent: 'New race' }),
+    el('h1', { textContent: 'New race' }),
     el('fieldset', {}, el('legend', { textContent: 'Track' }), trackList, draw),
     el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps),
     el('fieldset', {},
@@ -222,12 +222,9 @@ function showHome(): void {
 
   page.className = 'page home';
   page.replaceChildren(
-    el('header', {},
-      el('h1', { textContent: 'Race n Chase' }),
-      themeSwitch(),
-      el('p', { textContent: 'Your car keeps its speed. Each turn you can only nudge it by one square, so brake before the corner.' })),
+    el('p', { className: 'intro', textContent: 'Your car keeps its speed. Each turn you can only nudge it by one square, so brake before the corner.' }),
     form,
-    el('section', { className: 'panel' }, el('h2', { textContent: 'Races on this server' }), raceList, joinForm));
+    el('section', { className: 'panel' }, el('h1', { textContent: 'Races on this server' }), raceList, joinForm));
 }
 
 function drawTrackThumb(track: Track): SVGSVGElement {
@@ -320,8 +317,7 @@ function showLobby(view: RaceView): void {
       el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, el('span', { className: 'hint', textContent: s.ai ? 'computer' : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), ...colorPicker(view, i)))),
       el('div', { className: 'field' }, el('label', { htmlFor: 'link', textContent: 'Link to join' }), link),
       local && el('p', { className: 'hint', textContent: 'This link only works on this machine. For other devices, open the game with the network address of the server instead of localhost.' }),
-      ...actions,
-      themeSwitch()),
+      ...actions),
     drawTrack(view.track));
 }
 
@@ -470,8 +466,7 @@ function showRace(view: RaceView): void {
     !watching && !isOver(state) && movePad(state, myTurn),
     el('div', { className: 'log' }, ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
     el('div', { className: 'buttons' }, ...buttons),
-    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }),
-    themeSwitch());
+    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is.' }));
 
   page.className = 'page race';
   const info = raceInfo(view, state, board.standings);
@@ -482,6 +477,8 @@ function showRace(view: RaceView): void {
 }
 
 window.addEventListener('keydown', (event) => {
+  // Keys pressed in the settings menu are not moves.
+  if (event.target instanceof Element && event.target.closest('[popover]')) return;
   if (editor?.paper.isConnected) {
     const typing = event.target instanceof HTMLInputElement;
     if (!typing && (event.ctrlKey || event.metaKey) && event.key === 'z') {

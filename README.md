@@ -54,7 +54,7 @@ The paper can be up to 64 by 40 squares. The editor refuses walls that cross, a 
 
 ## Themes
 
-Each browser picks its own theme with the "Theme" menu. To add one, copy a block in `client/themes.css`, give it a new name, and add that name to the list in `client/theme.ts`.
+Each browser picks its own theme under "Settings" in the header bar. To add one, copy a block in `client/themes.css`, give it a new name, and add that name to the list in `client/theme.ts`. Other settings go into the list in `client/header.ts`.
 
 ## Code
 

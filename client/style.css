@@ -26,14 +26,18 @@ button:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
 .notice { position: fixed; z-index: 2; top: 0; left: 50%; transform: translate(-50%, -110%); max-width: 90vw; background: var(--notice); color: var(--on-notice); padding: 0.6rem 1rem; border-radius: 0 0 8px 8px; transition: transform 0.15s; }
 .notice.visible { transform: translate(-50%, 0); }
 
+.site-header { height: 3.25rem; padding: 0 1.25rem; display: flex; justify-content: space-between; align-items: center; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.brand { font: 700 1.5rem/1.15 Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif; color: var(--text); text-decoration: none; text-shadow: var(--title-glow); }
+.site-header button { padding-block: 0.35rem; }
+.settings { position: absolute; inset: 3.25rem 1.25rem auto auto; margin: 0.4rem 0 0; min-width: 15rem; max-width: calc(100vw - 2.5rem); padding: 1rem; background: var(--panel); color: var(--text); border: 1px solid var(--control-border); border-radius: 10px; }
+.setting { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.setting + .setting { margin-top: 0.75rem; }
+
 .page { margin: 0 auto; padding: 1.25rem; display: grid; gap: 1.25rem; align-items: start; }
 .panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 1.25rem; display: grid; gap: 1rem; }
 .home { max-width: 1080px; grid-template-columns: 3fr 2fr; }
-.home header { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 0.35rem 1rem; padding-top: 1rem; }
-.home header p { grid-column: 1 / -1; }
-.theme { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: var(--muted); }
-.theme select { padding: 0.3rem 0.5rem; color: var(--text); }
-.home header h1 { font-size: 2.5rem; text-shadow: var(--title-glow); }
+.home h1 { font-size: 1.25rem; }
+.intro { grid-column: 1 / -1; }
 .lobby { max-width: 1200px; grid-template-columns: minmax(300px, 380px) 1fr; }
 .lobby .panel button { justify-self: start; }
 .remove { margin-left: auto; padding-block: 0; }
@@ -45,7 +49,7 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .field label { margin: 0; }
 .field #link { flex: 1 1 12rem; min-width: 0; }
 .code-input { width: 6rem; text-transform: uppercase; letter-spacing: 0.15em; }
-.names { display: grid; gap: 0.5rem; }
+.names { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .name-row { display: flex; gap: 0.5rem; }
 .name-row input { flex: 1; min-width: 0; max-width: 18rem; }
 
@@ -97,8 +101,8 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .pad .crash { color: var(--danger); border-style: dashed; background: var(--danger-soft); }
 
 .race { grid-template-columns: minmax(0, 1fr) 320px; padding: 0.75rem; }
-.race .board { max-height: calc(100vh - 1.5rem); }
-.info + .board { max-height: calc(100vh - 8.5rem); }
+.race .board { max-height: calc(100vh - 4.75rem); }
+.info + .board { max-height: calc(100vh - 11.75rem); }
 .side { display: grid; gap: 1rem; }
 .headline { border-top: 6px solid var(--pen, var(--primary)); background: var(--panel); padding: 0.8rem; display: grid; gap: 0.3rem; min-height: 6.5rem; align-content: start; }
 .log { min-height: 2.6rem; display: grid; gap: 0.2rem; align-content: start; }

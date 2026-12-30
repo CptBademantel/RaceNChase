@@ -14,12 +14,12 @@ function currentTheme(): string {
   return THEMES.find((t) => t.id === id)?.id ?? THEMES[0].id;
 }
 
-/** A menu that changes the look of the page right away and remembers it on this device. */
-export function themeSwitch(): HTMLElement {
+/** The choice that changes the look of the page right away and remembers it on this device. */
+export function themeSetting(): HTMLElement {
   const menu = el('select', {}, ...THEMES.map((t) => el('option', { value: t.id, textContent: t.label, selected: t.id === currentTheme() })));
   menu.onchange = () => {
     document.documentElement.dataset.theme = menu.value;
     localStorage.setItem(THEME_KEY, menu.value);
   };
-  return el('label', { className: 'theme' }, 'Theme', menu);
+  return menu;
 }
