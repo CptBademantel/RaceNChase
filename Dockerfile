@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Shown in the settings menu. The setup scripts take it from the release tags in Git.
+ARG VERSION
 RUN npm run build && npm prune --omit=dev
 
 FROM node:26-slim

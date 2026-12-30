@@ -82,7 +82,8 @@ esac
 "${DOCKER[@]}" compose version >/dev/null 2>&1 || fail 'Docker Compose is missing. Install it, then run this again.'
 
 say 'Building and starting the game. The first time takes a few minutes.'
-"${DOCKER[@]}" compose up -d --build --wait || fail 'The game did not start. The message above says why.'
+version=$(git describe --tags --always 2>/dev/null || true)
+{ "${DOCKER[@]}" compose build --build-arg VERSION="$version" && "${DOCKER[@]}" compose up -d --wait; } || fail 'The game did not start. The message above says why.'
 
 port=$("${DOCKER[@]}" compose port game 3000 | sed -n '1s/.*://p')
 address=$(network_address)

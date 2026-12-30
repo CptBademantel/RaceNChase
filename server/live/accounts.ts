@@ -6,11 +6,15 @@ import { mayWatch } from '../races/watching.ts';
 import type { RaceRecord } from '../store.ts';
 import { requireAccount, type Client, type Guest, type Handlers, type Live } from './live.ts';
 
+/** How long to wait for more news before friends hear of it, in milliseconds. */
+const REFRESH_PAUSE = 50;
+
 /** Knows who each browser belongs to, and shows them their account. */
 export interface AccountScreens {
   readonly hello: (client: Client, device: string) => Promise<void>;
   readonly identify: () => Promise<void>;
-  readonly sendMe: () => Promise<void>;
+  readonly refreshMe: () => void;
+  readonly stopRefreshing: () => Promise<void>;
 }
 
 export function accountScreens(live: Live): AccountScreens {
@@ -47,18 +51,42 @@ export function accountScreens(live: Live): AccountScreens {
     };
   };
 
-  /** Tells every logged in browser what is new about its friends, invites and ratings. */
+  /** Tells every logged in browser what is new about its friends, invites and ratings. Only reads, so it needs no turn of its own. */
   const sendMe = async (): Promise<void> => {
     if (![...clients].some((c) => accountOf(c.token) !== null || c.toldMe !== 'null')) return;
     const online = await live.whereabouts();
     for (const c of clients) {
       if (!c.token) continue;
+      const { token } = c;
       const me = await viewMe(c, online);
+      // It logged in or out in the meantime, which showed it everything anew.
+      if (c.token !== token) continue;
       const text = JSON.stringify(me);
       if (text === c.toldMe) continue;
       c.toldMe = text;
       live.send(c, { type: 'me', me });
     }
+  };
+
+  let timer: NodeJS.Timeout | null = null;
+  let refreshing: Promise<void> = Promise.resolve();
+
+  /**
+   * Call after anything that friends could see. This looks at everyone who is online, which takes a while on a
+   * full server. So it happens beside the races instead of holding them up, and once for all that comes together.
+   */
+  const refreshMe = (): void => {
+    timer ??= setTimeout(() => {
+      refreshing = refreshing.then(() => {
+        timer = null;
+        return sendMe();
+      }).catch(live.report);
+    }, REFRESH_PAUSE);
+  };
+
+  const stopRefreshing = (): Promise<void> => {
+    clearTimeout(timer ?? undefined);
+    return refreshing;
   };
 
   /** Who a browser is: its account, or else the device itself, or null when this server wants a login first. */
@@ -115,10 +143,10 @@ export function accountScreens(live: Live): AccountScreens {
     for (const code of new Set(affected.flatMap((c) => c.tournament ?? []))) await live.refreshTournament(code);
     for (const token of changed) await live.refreshPresence(token);
     await live.sendLists();
-    await sendMe();
+    refreshMe();
   };
 
-  return { hello, identify, sendMe };
+  return { hello, identify, refreshMe, stopRefreshing };
 }
 
 /** All that a browser can do without a login on a server that wants one. Everything else belongs in the other lists. */

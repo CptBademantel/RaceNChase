@@ -1,5 +1,6 @@
 import { samePoint } from '../../shared/rules/geometry.ts';
-import { playMove, replay, startRace, type RaceConfig, type RaceState } from '../../shared/rules/race.ts';
+import type { RaceConfig, RaceState } from '../../shared/rules/race.ts';
+import { RaceReplays, type Replayed } from '../../shared/rules/replay.ts';
 import { Standings } from '../../shared/rules/standings.ts';
 import type { RaceRecord } from '../store.ts';
 
@@ -15,24 +16,21 @@ export const configOf = (race: RaceRecord): RaceConfig => ({
   firstStart: firstStartOf(race),
 });
 
+/** Only saves work: what it remembers always follows from the race that is asked about. */
+const replays = new RaceReplays();
+
+const played = (race: RaceRecord): Replayed => replays.of(race.code, configOf(race), race.moves);
+
 export function stateOf(race: RaceRecord): RaceState {
-  const state = replay(configOf(race), race.moves);
+  const { state } = played(race);
   return race.walkover ? { ...state, winners: race.walkover } : state;
 }
 
-/**
- * The last move made by a person: who made it, and its place in the list.
- * Players miss turns, so the race has to be replayed to know whose move is whose.
- */
+/** The last move made by a person: who made it, and its place in the list. */
 export function lastHumanMove(race: RaceRecord): { owner: string; index: number } | null {
-  let state = startRace(configOf(race));
-  let last: { owner: string; index: number } | null = null;
-  race.moves.forEach((accel, index) => {
-    const owner = race.seats[state.current]!.owner;
-    if (owner !== null) last = { owner, index };
-    state = playMove(state, accel);
-  });
-  return last;
+  const { movers } = played(race);
+  const index = movers.findLastIndex((player) => race.seats[player]!.owner !== null);
+  return index < 0 ? null : { owner: race.seats[movers[index]!]!.owner!, index };
 }
 
 /** The place of every car in a race that is over, or null for cars that are out. Level cars share a place. */

@@ -1,0 +1,60 @@
+name: Deploy
+
+# Only a published release gets on the server. Merging into master does not. See docs/releases.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+# One at a time, and never stopped halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Put the release on the server
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      VPS_ADDRESS: ${{ secrets.VPS_ADDRESS }}
+      VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+      VPS_KEY: ${{ secrets.VPS_KEY }}
+    steps:
+      - name: Check that a server is connected
+        run: |
+          if [ -z "$VPS_ADDRESS" ] || [ -z "$VPS_HOST_KEY" ] || [ -z "$VPS_KEY" ]; then
+            echo '::error::No server is connected, so this release is not installed anywhere. Run deploy/allow-releases.sh on the server, save the three secrets, then run this again.'
+            exit 1
+          fi
+      - name: Wait until all checks on master have passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          runs=$(gh run list --commit "$GITHUB_SHA" --event push --json databaseId --jq '.[].databaseId')
+          if [ -z "$runs" ]; then
+            echo '::error::The checks have not run for this version. Make releases from master, and run this again if you were very quick.'
+            exit 1
+          fi
+          for run in $runs; do
+            gh run watch "$run" --exit-status --interval 15 > /dev/null || {
+              echo "::error::The checks failed, so this release is not installed: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"
+              exit 1
+            }
+          done
+      - name: Install it
+        run: |
+          umask 077
+          printf '%s\n' "$VPS_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$VPS_HOST_KEY" > "$RUNNER_TEMP/known_hosts"
+          # The server runs deploy/update.sh for this key, whatever is asked. Only the tag is passed on.
+          ssh -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o HostKeyAlias=race-n-chase -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 -o ServerAliveInterval=30 "$VPS_ADDRESS" "$TAG"
