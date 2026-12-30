@@ -33,6 +33,7 @@ services:
     cap_add: [NET_BIND_SERVICE]
     environment:
       DOMAIN: ${DOMAIN}
+      OTHER_DOMAINS: ${OTHER_DOMAINS:-http://none.invalid}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - race-n-chase-certificates:/data
