@@ -8,6 +8,7 @@ import { importSqlite } from './import-sqlite.ts';
 import { serveLive } from './live.ts';
 import { Races } from './races.ts';
 import { Store } from './store.ts';
+import { Tournaments } from './tournaments.ts';
 import { Tracks } from './tracks.ts';
 
 const TYPES: Record<string, string> = {
@@ -61,7 +62,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));
-  const live = serveLive(http, races, tracks, new Accounts(store), store, options.aiPause ?? 600);
+  const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store), store, options.aiPause ?? 600);
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {
