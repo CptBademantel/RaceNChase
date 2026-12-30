@@ -9,11 +9,11 @@ export interface TrackView {
 
 /** Messages from the browser. */
 export type TrackRequest =
-  /** Saves a drawn track. With an id it replaces that track, without one it adds a new track. */
-  | { readonly type: 'saveTrack'; readonly id: string | null; readonly draft: TrackDraft }
+  /** Saves a drawn track. With an id it replaces that track, without one it adds a new track. The answer has the same `save`. */
+  | { readonly type: 'saveTrack'; readonly id: string | null; readonly draft: TrackDraft; readonly save?: number }
   | { readonly type: 'deleteTrack'; readonly id: string };
 
 /** Messages from the server. */
 export type TrackNews =
   | { readonly type: 'tracks'; readonly tracks: readonly TrackView[] }
-  | { readonly type: 'trackSaved'; readonly id: string };
+  | { readonly type: 'trackSaved'; readonly id: string; readonly save?: number };

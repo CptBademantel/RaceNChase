@@ -7,7 +7,7 @@ import {
 import { withZones, type Track } from '../shared/rules/track.ts';
 import { aiLabel } from './ai.ts';
 import { drawTrack, penStyle } from './board.ts';
-import { countdown, timeChoices, timeDetail, timeName } from './clock.ts';
+import { ageOf, countdown, timeChoices, timeDetail, timeName } from './clock.ts';
 import { el, plural, sureButton } from './dom.ts';
 import { chooseZones } from './settings.ts';
 import { savedZoneKinds, zoneChoices, zonesText } from './zones.ts';
@@ -169,7 +169,7 @@ function nextStep(t: TournamentView, send: (message: ClientMessage) => void): HT
   if (t.status === 'racing') {
     const open = t.rounds.at(-1)!.filter((h) => h.code !== null && !h.places);
     const own = open.find((h) => isInHeat(t, h));
-    const clock = t.waiting !== null && countdown(t.waiting, (time) => `Races start without missing players in ${time}.`);
+    const clock = t.waiting !== null && countdown(t.waiting - ageOf(t), (time) => `Races start without missing players in ${time}.`);
     if (own) return box('Your race is ready', button('Go to your race', () => send({ type: 'open', code: own.code! }), 'primary'), clock);
     return box(`Round ${round} of ${roundsOf(t)} is on`, hint(`${plural(open.length, 'race')} still running.`), clock);
   }

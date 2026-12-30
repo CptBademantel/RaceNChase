@@ -52,15 +52,15 @@ async function lobby() {
 
 it('shows what players say to everyone at the race, from the lobby on', async () => {
   const { ana, ben, code } = await lobby();
-  ana.send({ type: 'say', text: '  Hello\n\u0000 there ' });
+  ana.send({ type: 'say', code, text: '  Hello\n\u0000 there ' });
   expect(await ben.hears('Hello there')).toMatchObject({ name: 'Ana', color: 'blue' });
-  ben.send({ type: 'say', text: 'Hi' });
+  ben.send({ type: 'say', code, text: 'Hi' });
   expect(await ana.hears('Hi')).toMatchObject({ name: 'Ben & Bea', color: 'red' });
 
   ana.send({ type: 'start' });
   await ben.last('race', (m) => m.race.status === 'racing');
   const races = ben.count('race');
-  ana.send({ type: 'say', text: 'Good luck' });
+  ana.send({ type: 'say', code, text: 'Good luck' });
   await ben.hears('Good luck');
   // A line must not touch the board of somebody who is about to move.
   expect(ben.count('race')).toBe(races);
@@ -76,11 +76,11 @@ it('lets spectators write only with an account', async () => {
   const eve = await device(3);
   eve.send({ type: 'open', code });
   await eve.last('race');
-  eve.send({ type: 'say', text: 'Boo' });
+  eve.send({ type: 'say', code, text: 'Boo' });
   expect((await eve.last('error')).message).toMatch('Log in');
   eve.send({ type: 'register', name: 'Eve', pin: PIN });
   await eve.last('me', (m) => m.me?.name === 'Eve');
-  eve.send({ type: 'say', text: 'Go Ana' });
+  eve.send({ type: 'say', code, text: 'Go Ana' });
   expect(await ana.hears('Go Ana')).toMatchObject({ name: 'Eve', color: null });
   expect(ana.count('said')).toBe(1);
 });
@@ -88,23 +88,23 @@ it('lets spectators write only with an account', async () => {
 it('stays between those at the race', async () => {
   const { ana, ben, code } = await lobby();
   const eve = await device(3);
-  eve.send({ type: 'say', text: 'Anybody here?' });
+  eve.send({ type: 'say', code, text: 'Anybody here?' });
   ana.send({ type: 'setWatch', watch: 'nobody' });
   ana.send({ type: 'start' });
   await ben.last('race', (m) => m.race.status === 'racing');
   eve.send({ type: 'open', code });
   await eve.last('error');
-  ana.send({ type: 'say', text: 'Just us' });
+  ana.send({ type: 'say', code, text: 'Just us' });
   await ben.hears('Just us');
   expect(eve.count('chat') + eve.count('said')).toBe(0);
 });
 
 it('keeps the chat over a restart and lets nobody flood it', async () => {
   const { ana, ben, code } = await lobby();
-  for (let i = 1; i <= 21; i++) ana.send({ type: 'say', text: `Line ${i}` });
+  for (let i = 1; i <= 21; i++) ana.send({ type: 'say', code, text: `Line ${i}` });
   expect((await ana.last('error')).message).toMatch('too fast');
   // Others can still write.
-  ben.send({ type: 'say', text: 'Easy' });
+  ben.send({ type: 'say', code, text: 'Easy' });
   await ana.hears('Easy');
   await app.close();
   await start();
@@ -130,7 +130,29 @@ it('saves the newest lines, until the race or the account is gone', async () => 
 });
 
 it('takes only short text', () => {
-  expect(parseMessage(JSON.stringify({ type: 'say', text: 'x'.repeat(200) }))).not.toBeNull();
-  expect(parseMessage(JSON.stringify({ type: 'say', text: 'x'.repeat(201) }))).toBeNull();
-  expect(parseMessage(JSON.stringify({ type: 'say', text: 5 }))).toBeNull();
+  expect(parseMessage(JSON.stringify({ type: 'say', code: 'ABCD', text: 'x'.repeat(200) }))).not.toBeNull();
+  expect(parseMessage(JSON.stringify({ type: 'say', code: 'ABCD', text: 'x'.repeat(201) }))).toBeNull();
+  expect(parseMessage(JSON.stringify({ type: 'say', code: 'ABCD', text: 5 }))).toBeNull();
+  expect(parseMessage(JSON.stringify({ type: 'say', text: 'x' }))).toBeNull();
+});
+
+it('goes only to the race that the writer sees', async () => {
+  const { ana, ben, code } = await lobby();
+  const eve = await device(3);
+  eve.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', zones: [], names: ['Eve'] });
+  const other = (await eve.last('race')).race.code;
+  ben.send({ type: 'say', code, text: 'Hi' });
+  await ana.hears('Hi');
+  expect((await ben.last('heard')).code).toBe(code);
+  expect(ana.count('heard')).toBe(0);
+  // Ben opens the other race, and the server hears of that before the message for Ana.
+  ben.send({ type: 'open', code: other, visit: 7 });
+  ben.send({ type: 'say', code, text: 'For Ana' });
+  expect((await ben.last('error')).message).toContain('not sent');
+  const store = await Store.open(database);
+  expect([...(await store.chat.of(code)), ...(await store.chat.of(other))].map((l) => l.text)).toEqual(['Hi']);
+  // The answer to the visit comes before anything about the race.
+  const answer = ben.seen.findIndex((m) => m.type === 'visit' && m.visit === 7);
+  expect(ben.seen.findIndex((m) => m.type === 'race' && m.race.code === other)).toBeGreaterThan(answer);
+  expect(answer).toBeGreaterThan(0);
 });

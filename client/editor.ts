@@ -40,9 +40,9 @@ function drawingOf(track: Track, id: string | null): Drawing {
   return { id, name, width, height, outer, outerClosed: true, inner, innerClosed: true, line, reversed: !samePoint(acrossLine(line), forward), zones, openZone: null };
 }
 
-/** Clears the unfinished new track that this browser remembers. */
-export function forgetDrawing(): void {
-  localStorage.removeItem(DRAFT_KEY);
+/** Clears the unfinished new track that this browser remembers, unless it has changed since this snapshot. */
+export function forgetDrawing(snapshot: string): void {
+  if (localStorage.getItem(DRAFT_KEY) === snapshot) localStorage.removeItem(DRAFT_KEY);
 }
 
 function savedDrawing(): Drawing {
@@ -168,6 +168,11 @@ export class Editor {
         el('label', { htmlFor: 'track-height', textContent: 'Height' }), this.#height),
       this.#finish);
     this.#render();
+  }
+
+  /** The drawing as it is now, to find out later whether it has changed. */
+  get snapshot(): string {
+    return JSON.stringify(this.#drawing);
   }
 
   undo(): void {

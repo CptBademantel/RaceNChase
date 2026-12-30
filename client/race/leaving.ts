@@ -1,7 +1,7 @@
 import type { RaceView } from '../../shared/protocol.ts';
 import { isOver, type RaceState } from '../../shared/rules/race.ts';
 import { COME_BACK_MINUTES } from '../../shared/rules/leaving.ts';
-import { countdown } from '../clock.ts';
+import { ageOf, countdown } from '../clock.ts';
 import { plural } from '../dom.ts';
 
 /** What to tell somebody who leaves a race while they still drive in it, or null when it costs them nothing. */
@@ -16,4 +16,4 @@ export function leavingNotice(view: RaceView | null, state: RaceState | null): s
 
 /** A line with a countdown for each player who has left. */
 export const missingLines = (view: RaceView): HTMLElement[] =>
-  view.seats.flatMap((s) => (s.outIn === null ? [] : [countdown(s.outIn, (time) => `${s.name} has left and is out in ${time}.`)]));
+  view.seats.flatMap((s) => (s.outIn === null ? [] : [countdown(s.outIn - ageOf(view), (time) => `${s.name} has left and is out in ${time}.`)]));

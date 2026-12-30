@@ -1,10 +1,14 @@
 import { EDITOR } from './address.ts';
 import { page, send, showNotice, state } from './app.ts';
 import { isForWindow } from './dom.ts';
-import { Editor } from './editor.ts';
+import { Editor, forgetDrawing } from './editor.ts';
 import { goHome } from './navigation.ts';
 
 let editor: Editor | null = null;
+
+let saves = 0;
+/** What was on the paper at each save that the server has not answered yet. */
+const saving = new Map<number, string>();
 
 export function showEditor(): void {
   // Coming back online must not throw away what is on the paper.
@@ -18,12 +22,30 @@ export function showEditor(): void {
   document.title = 'Draw a track';
   editor = new Editor(track, {
     onSave: (id, draft) => {
-      if (!send({ type: 'saveTrack', id, draft })) showNotice('The server is out of reach. Your drawing is kept on this device.');
+      const save = ++saves;
+      saving.set(save, editor!.snapshot);
+      if (send({ type: 'saveTrack', id, draft, save })) return;
+      saving.delete(save);
+      showNotice('The server is out of reach. Your drawing is kept on this device.');
     },
     onClose: goHome,
   });
   page.className = 'page race';
   page.replaceChildren(editor.paper, editor.tools);
+}
+
+/** Leaves the editor when the server has all of the drawing. Whatever was changed after the click on "Save" stays. */
+export function trackSaved(save: number | undefined): void {
+  const saved = saving.get(save ?? 0) ?? '';
+  saving.delete(save ?? 0);
+  if (editor?.paper.isConnected && editor.snapshot !== saved) {
+    return showNotice(location.hash === `${EDITOR}new`
+      ? 'Your track is saved as it was when you clicked. Your changes since then are still here, and saving them makes another track.'
+      : 'Your track is saved as it was when you clicked. Save again to add your changes since then.');
+  }
+  forgetDrawing(saved);
+  if (editor?.paper.isConnected) goHome();
+  showNotice('Your track is saved. Everyone on this server can race on it.');
 }
 
 window.addEventListener('keydown', (event) => {

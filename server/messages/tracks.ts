@@ -45,7 +45,9 @@ function toDraft(v: unknown): TrackDraft | null {
 export const tracksParsers: ParsersOf<TrackRequest> = {
   saveTrack: (m) => {
     const draft = toDraft(m.draft);
-    return draft && (m.id === null || typeof m.id === 'string') ? { type: 'saveTrack', id: m.id, draft } : null;
+    return draft && (m.id === null || typeof m.id === 'string') && (m.save === undefined || typeof m.save === 'number')
+      ? { type: 'saveTrack', id: m.id, draft, ...(m.save === undefined ? {} : { save: m.save }) }
+      : null;
   },
   deleteTrack: (m) => typeof m.id === 'string' ? { type: 'deleteTrack', id: m.id } : null,
 };

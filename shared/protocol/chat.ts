@@ -16,11 +16,13 @@ export interface ChatLine {
 
 /** Messages from the browser. */
 export type ChatRequest =
-  /** Says something to everyone who has the race on the screen. */
-  | { readonly type: 'say'; readonly text: string };
+  /** Says something to everyone who has the race on the screen. `code` is the race that the writer sees. */
+  | { readonly type: 'say'; readonly code: string; readonly text: string };
 
 /** Messages from the server. */
 export type ChatNews =
   /** What was said at a race so far. Sent when it comes on the screen. */
   | { readonly type: 'chat'; readonly code: string; readonly lines: readonly ChatLine[] }
-  | { readonly type: 'said'; readonly code: string; readonly line: ChatLine };
+  | { readonly type: 'said'; readonly code: string; readonly line: ChatLine }
+  /** Tells the writer that the server has the message, whose text can go now. */
+  | { readonly type: 'heard'; readonly code: string };

@@ -3,7 +3,7 @@ import { accountOf } from '../accounts.ts';
 import { UserError } from '../errors.ts';
 import { colorOf } from '../races/seats.ts';
 import type { RaceRecord } from '../store.ts';
-import type { Client, Live, ScreenHandlers } from './live.ts';
+import type { Client, Handlers, Live } from './live.ts';
 
 /** Lines that one account or device can write in a minute. */
 const MAX_LINES = 20;
@@ -59,6 +59,11 @@ export function chatScreens(live: Live): ChatScreens {
   return { sendChat, say };
 }
 
-export const chatScreenMessages = (live: Live): ScreenHandlers<'say'> => ({
-  say: (m, { token }, code) => live.say(token, code, m.text),
+export const chatMessages = (live: Live): Handlers<'say'> => ({
+  say: async (m, { client, token }) => {
+    // The writer may have gone to another race on the way, whose players this was not meant for.
+    if (client.code !== m.code) throw new UserError('You have left that race, so your message was not sent.');
+    await live.say(token, m.code, m.text);
+    live.send(client, { type: 'heard', code: m.code });
+  },
 });

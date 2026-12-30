@@ -23,6 +23,15 @@ export function timeChoices(modes: readonly TimeMode[], chosen: TimeMode, onChoo
   }));
 }
 
+const seen = new WeakMap<object, number>();
+
+/** Milliseconds since a view from the server was first shown. Its times are from then, also when it is drawn again. */
+export function ageOf(view: object): number {
+  const since = seen.get(view) ?? performance.now();
+  seen.set(view, since);
+  return performance.now() - since;
+}
+
 /** A line of text with a time in it that counts down for as long as the line is on the page. */
 export function countdown(left: number, text: (time: string) => string): HTMLElement {
   const end = performance.now() + left;
@@ -48,10 +57,10 @@ export class Clocks {
     setInterval(() => this.#tick(), 100);
   }
 
-  /** Forgets the old faces. Call when an update arrives, before making new ones. */
-  reset(): void {
+  /** Forgets the old faces. Call before making new ones. */
+  reset(view: RaceView): void {
     this.#faces = [];
-    this.#since = performance.now();
+    this.#since = performance.now() - ageOf(view);
   }
 
   /** A clock for one car, or false when it has none. */
