@@ -1,11 +1,13 @@
 import type { Accel } from './rules/race.ts';
 import type { TrackDraft } from './rules/draft.ts';
+import type { RatedMode, Rating } from './rules/rating.ts';
 import type { TimeMode } from './rules/time.ts';
 import type { Track } from './rules/track.ts';
 
 /** Messages between the browser and the server. Both sides use these types. */
 
 export const MAX_NAME_LENGTH = 16;
+export const PIN_LENGTH = 6;
 
 export const AI_LEVELS = ['easy', 'medium', 'hard', 'perfect'] as const;
 export type AiLevel = (typeof AI_LEVELS)[number];
@@ -34,6 +36,12 @@ export interface SeatView {
   readonly premove: Accel | null;
   /** Whether another car got in the way of the planned move, so this turn has to be played by hand. */
   readonly premoveLost: boolean;
+  /** Whether the player is logged in. Anyone else can type any name. */
+  readonly account: boolean;
+  /** The rating of the player's account in this time mode. Null for guests, AI cars and races without a limit. */
+  readonly rating: Rating | null;
+  /** What this race did to the rating, or null while it is running or when it is not rated. */
+  readonly ratingChange: number | null;
 }
 
 export interface ClockView {
@@ -55,6 +63,10 @@ export interface RaceView {
   readonly clock: ClockView | null;
   /** 1 for the first race, one more with every rematch. */
   readonly raceNumber: number;
+  /** Whether the result changes ratings. In a lobby it can still change with the cars that join. */
+  readonly rated: boolean;
+  /** Why a race that was meant to be rated is not, as a full sentence. */
+  readonly unratedReason: string | null;
   readonly seats: readonly SeatView[];
   /** Every choice so far. The browser rebuilds the race from it with the shared rules. */
   readonly moves: readonly Accel[];
@@ -86,9 +98,42 @@ export interface RaceSummary {
   readonly live: boolean;
 }
 
+export type Ratings = Readonly<Record<RatedMode, Rating>>;
+
+export interface FriendView {
+  readonly name: string;
+  readonly online: boolean;
+  /** The code of the race they are playing right now, if any. */
+  readonly race: string | null;
+  readonly ratings: Ratings;
+}
+
+export interface InviteView {
+  readonly code: string;
+  /** The friend who sent it. */
+  readonly from: string;
+  readonly trackName: string;
+  readonly laps: number;
+  readonly time: TimeMode;
+}
+
+/** Everything about the account that a device is logged in to. */
+export interface MeView {
+  readonly name: string;
+  readonly ratings: Ratings;
+  readonly friends: readonly FriendView[];
+  /** Names of people who want to be friends. */
+  readonly asking: readonly string[];
+  /** Names of people who have not answered yet. */
+  readonly asked: readonly string[];
+  readonly invites: readonly InviteView[];
+  /** Who has been invited to the lobby on this screen. */
+  readonly invited: readonly { readonly name: string; readonly declined: boolean }[];
+}
+
 export type ClientMessage =
   | { readonly type: 'hello'; readonly token: string }
-  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly names: readonly string[] }
+  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly rated?: boolean; readonly names: readonly string[] }
   | { readonly type: 'open'; readonly code: string }
   | { readonly type: 'close' }
   | { readonly type: 'join'; readonly code: string; readonly names: readonly string[] }
@@ -111,10 +156,24 @@ export type ClientMessage =
   | { readonly type: 'rematch' }
   /** Saves a drawn track. With an id it replaces that track, without one it adds a new track. */
   | { readonly type: 'saveTrack'; readonly id: string | null; readonly draft: TrackDraft }
-  | { readonly type: 'deleteTrack'; readonly id: string };
+  | { readonly type: 'deleteTrack'; readonly id: string }
+  | { readonly type: 'register'; readonly name: string; readonly pin: string }
+  | { readonly type: 'login'; readonly name: string; readonly pin: string }
+  | { readonly type: 'logout' }
+  | { readonly type: 'changePin'; readonly old: string; readonly pin: string }
+  /** Asks somebody to be friends, or accepts their request. */
+  | { readonly type: 'addFriend'; readonly name: string }
+  /** Ends a friendship, or drops a request in either direction. */
+  | { readonly type: 'removeFriend'; readonly name: string }
+  /** Invites a friend to the lobby on this screen. */
+  | { readonly type: 'invite'; readonly name: string }
+  | { readonly type: 'declineInvite'; readonly code: string };
 
 export type ServerMessage =
-  | { readonly type: 'welcome'; readonly tracks: readonly TrackView[] }
+  | { readonly type: 'welcome'; readonly tracks: readonly TrackView[]; readonly me: MeView | null }
+  /** Sent whenever something about the account or its friends changes. Null after logging out. */
+  | { readonly type: 'me'; readonly me: MeView | null }
+  | { readonly type: 'pinChanged' }
   | { readonly type: 'tracks'; readonly tracks: readonly TrackView[] }
   | { readonly type: 'trackSaved'; readonly id: string }
   | { readonly type: 'races'; readonly races: readonly RaceSummary[] }

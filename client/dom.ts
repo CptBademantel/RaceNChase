@@ -25,3 +25,18 @@ export function svg<K extends keyof SVGElementTagNameMap>(
   node.append(...children);
   return node;
 }
+
+/** A button for something that cannot be taken back: the first press asks, the second does it. */
+export function sureButton(text: string, question: string, onSure: () => void): HTMLButtonElement {
+  const button = el('button', { type: 'button', className: 'quiet', textContent: text });
+  button.onclick = () => {
+    if (button.classList.contains('sure')) return onSure();
+    button.classList.add('sure');
+    button.textContent = question;
+    setTimeout(() => {
+      button.classList.remove('sure');
+      button.textContent = text;
+    }, 4000);
+  };
+  return button;
+}

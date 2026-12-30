@@ -1,15 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { startApp } from '../server/app.ts';
 import { parseMessage } from '../server/messages.ts';
 import type { ClientMessage, RaceSummary, RaceView, ServerMessage } from '../shared/protocol.ts';
 import type { TimeMode } from '../shared/rules/time.ts';
+import { TestDatabase } from './database.ts';
 
 const token = (id: number): string => String(id).repeat(32);
 
+const database = new TestDatabase();
+afterAll(() => database.close());
+
 let app: Awaited<ReturnType<typeof startApp>>;
 beforeEach(async () => {
-  app = await startApp({ port: 0, host: '127.0.0.1', pageDir: '.', aiPause: 0 });
+  await database.clear();
+  app = await startApp({ port: 0, host: '127.0.0.1', database, pageDir: '.', aiPause: 0 });
 });
 afterEach(() => app.close());
 
@@ -128,6 +133,26 @@ describe('finding a race to watch', () => {
     expect(await ana.list((r) => r[0]?.live === false)).toMatchObject([{ code, yours: true }]);
     ana.send({ type: 'open', code });
     await eve.list((r) => r.length === 1);
+  });
+});
+
+describe('watching with an account', () => {
+  it('turns a player who logs out into a spectator, or sends them away', async () => {
+    const pin = '482915';
+    for (const [watch, name] of [['everyone', 'Ana'], ['nobody', 'Cy']] as const) {
+      const ana = await device(watch === 'everyone' ? 1 : 3);
+      ana.send({ type: 'register', name, pin });
+      ana.send({ type: 'create', trackId: 'first-loop', laps: 1, time: 'none', names: [name, 'Ben'] });
+      ana.send({ type: 'setWatch', watch });
+      ana.send({ type: 'start' });
+      await ana.race((r) => r.status === 'racing');
+      ana.send({ type: 'logout' });
+      if (watch === 'everyone') expect(await ana.race((r) => !r.seats[0]!.yours)).toMatchObject({ watchers: 1 });
+      else {
+        await ana.last('closed');
+        await ana.list((r) => !r.some((race) => race.yours));
+      }
+    }
   });
 });
 

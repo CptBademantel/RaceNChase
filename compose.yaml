@@ -5,8 +5,35 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://race:race@database:5432/race
     volumes:
+      # Older versions kept their data here. It is carried over to the database once.
       - race-n-chase-data:/data
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Only the game can reach the database, since it opens no port on this machine.
+  database:
+    # Another major version cannot read the files of this one, so moving to it takes a dump and a restore.
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: race
+      POSTGRES_PASSWORD: race
+      POSTGRES_DB: race
+    volumes:
+      - race-n-chase-postgres:/var/lib/postgresql
+    healthcheck:
+      # The address matters: during its first setup the server only answers without one.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "race"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+      start_interval: 1s
 
 volumes:
   race-n-chase-data:
+  race-n-chase-postgres:
