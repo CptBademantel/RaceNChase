@@ -30,3 +30,8 @@ legend, .field label { font-weight: 600; padding: 0; margin-bottom: 0.4rem; }
 .track-choices + button, .track-choices + .hint { margin-top: 0.75rem; }
 .track-actions { display: flex; justify-content: center; flex-wrap: wrap; font-size: 0.875rem; }
 .sure { color: var(--danger); font-weight: 600; }
+
+.choice:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}

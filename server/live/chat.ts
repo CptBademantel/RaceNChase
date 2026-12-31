@@ -31,13 +31,13 @@ export function chatScreens(live: Live): ChatScreens {
     written.set(token, [...times, now]);
   };
 
-  /** Who is talking: the players at that screen, or else the account of somebody who only watches. */
+  /** Who is talking: the players at that screen, or else the account of somebody who only watches. Guests only read, since nobody could keep one out. */
   const speaker = async (race: RaceRecord, token: string): Promise<Pick<ChatLine, 'name' | 'color'>> => {
-    const seats = race.seats.flatMap((s, i) => (s.owner === token ? [i] : []));
-    if (seats.length > 0) return { name: seats.map((i) => race.seats[i]!.name).join(' & '), color: colorOf(race.seats, seats[0]!) };
     const id = accountOf(token);
     const account = id === null ? null : await store.accounts.find(id);
-    if (!account) throw new UserError('Log in or join the race to write.');
+    if (!account) throw new UserError('Log in to write.');
+    const seats = race.seats.flatMap((s, i) => (s.owner === token ? [i] : []));
+    if (seats.length > 0) return { name: seats.map((i) => race.seats[i]!.name).join(' & '), color: colorOf(race.seats, seats[0]!) };
     return { name: account.name, color: null };
   };
 

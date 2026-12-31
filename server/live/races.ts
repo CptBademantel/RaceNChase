@@ -2,7 +2,8 @@ import { UserError } from '../errors.ts';
 import { playsIn } from '../races/seats.ts';
 import { mayWatch } from '../races/watching.ts';
 import { DELETED, type RaceRecord } from '../store.ts';
-import type { Handlers, Live, ScreenHandlers, Visitor } from './live.ts';
+import { NEEDS_ACCOUNT } from './garage.ts';
+import { requireAccount, type Handlers, type Live, type ScreenHandlers, type Visitor } from './live.ts';
 import { WAIT } from './tournaments.ts';
 import { noWatching } from './watching.ts';
 
@@ -87,7 +88,10 @@ export function raceScreens(live: Live): RaceScreens {
 
 /** What works on every page. */
 export const raceMessages = (live: Live): Handlers<'create' | 'join' | 'open' | 'close'> => ({
-  create: async (m, by) => live.showRace(by, await live.races.lobby.create(by.token, m.trackId, m.laps, m.time, m.zones, m.names, m.rated, m.cars)),
+  create: async (m, by) => {
+    if (m.cars !== undefined && m.cars !== 'same') requireAccount(by, NEEDS_ACCOUNT);
+    return live.showRace(by, await live.races.lobby.create(by.token, m.trackId, m.laps, m.time, m.zones, m.names, m.rated, m.cars));
+  },
   join: async (m, by) => {
     if (await live.tournaments.find(m.code)) return live.showTournament(by, await live.tournaments.join(by.token, m.code, m.names));
     return live.showRace(by, await live.races.lobby.join(by.token, m.code, m.names));

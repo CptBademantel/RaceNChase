@@ -1,7 +1,7 @@
 import { WAIT_MINUTES } from '../../shared/rules/tournament.ts';
 import type { RaceRecord, TournamentRecord } from '../store.ts';
 import { openRaces, type Change } from '../tournaments.ts';
-import type { Handlers, Live, ScreenHandlers, Visitor } from './live.ts';
+import { requireAccount, type Handlers, type Live, type ScreenHandlers, type Visitor } from './live.ts';
 
 export const WAIT = WAIT_MINUTES * 60_000;
 
@@ -101,7 +101,10 @@ export function tournamentScreens(live: Live): TournamentScreens {
 }
 
 export const tournamentMessages = (live: Live): Handlers<'createTournament'> => ({
-  createTournament: async (m, by) => live.showTournament(by, await live.tournaments.create(by.token, m)),
+  createTournament: async (m, by) => {
+    requireAccount(by, 'Log in or create an account to host a tournament.');
+    return live.showTournament(by, await live.tournaments.create(by.token, m));
+  },
 });
 
 /** What works while a tournament is on the screen, but none of its races. `code` is that tournament. */
