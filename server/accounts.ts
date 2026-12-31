@@ -138,7 +138,7 @@ export const newSession = (): string => randomBytes(16).toString('hex');
 export class Accounts {
   readonly #store: Store;
   /** Checking a PIN is slow on purpose, so this also keeps a flood of guesses from holding up the races. */
-  readonly #pinChecks = new Limit(60, MINUTE);
+  readonly #pinChecks = new Limit(30, MINUTE);
   readonly #signUps = new Limit(60, 10 * MINUTE);
   readonly #signUpsFrom = new AddressLimit(SIGN_UPS_PER_ADDRESS, HOUR, 'There have been many new accounts from your network. Try again in an hour.');
   readonly inviteOnly: boolean;

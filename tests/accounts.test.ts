@@ -67,15 +67,22 @@ describe('an account', () => {
   });
   it('is not found by trying one PIN on many accounts either', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    for (let i = 0; i < 60; i++) await accounts.register(device(1), `Player ${i}`, PIN);
-    await expect(accounts.register(device(1), 'One more', PIN)).rejects.toThrow('Too many');
+    for (let i = 0; i < 20; i++) await accounts.register(device(1), `Player ${i}`, PIN);
     let checked = 0;
-    for (let i = 0; i < 80; i++) {
-      await accounts.logIn(device(2), `Player ${i % 60}`, '000001', null).catch((e: Error) => {
+    for (let i = 0; i < 40; i++) {
+      await accounts.logIn(device(2), `Player ${i % 20}`, '000001', null).catch((e: Error) => {
         if (e.message.includes('wrong')) checked++;
       });
     }
-    expect(checked).toBe(60);
+    expect(checked).toBe(30);
+  });
+  // Every new account stores a PIN, which is slow on purpose.
+  it('can be made only so often, over all addresses', { timeout: 30_000 }, async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let i = 0; i < 60; i++) await accounts.register(device(1), `Player ${i}`, PIN);
+    await expect(accounts.register(device(1), 'One more', PIN)).rejects.toThrow('Too many');
+    vi.advanceTimersByTime(600_000);
+    await accounts.register(device(1), 'One more', PIN);
   });
   it('gets a new PIN from its owner or from the host, which logs out other devices', async () => {
     const { id } = await accounts.register(device(1), 'Ana', PIN);
