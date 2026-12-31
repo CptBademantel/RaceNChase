@@ -149,6 +149,11 @@ export class RaceTable {
     await this.#query("DELETE FROM races WHERE data->'solo' IS NOT NULL AND updated_at < $1", [time]);
   }
 
+  /** Clears races that nobody with an account was in. Those of tournaments are shown there. */
+  async deleteGuestsBefore(time: number): Promise<void> {
+    await this.#query("DELETE FROM races WHERE updated_at < $1 AND data->'tournament' IS NULL AND NOT jsonb_path_exists(data, '$.seats[*].account')", [time]);
+  }
+
   /** Lobbies that an account has been asked into, the latest first. */
   async inviting(account: number): Promise<RaceRecord[]> {
     const rows = await this.#query("SELECT data FROM races WHERE status = 'lobby' AND data->'invites' @> $1 ORDER BY updated_at DESC", [JSON.stringify([{ account }])]);

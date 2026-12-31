@@ -1,5 +1,6 @@
 import type { ClientMessage } from '../../shared/protocol.ts';
 import { accountOf } from '../accounts.ts';
+import { AddressLimit } from '../address-limit.ts';
 import { accountMessages, loginMessages } from './accounts.ts';
 import { adminMessages } from './admin.ts';
 import { chatMessages } from './chat.ts';
@@ -12,6 +13,10 @@ import { runMessages } from './runs.ts';
 import { tournamentMessages, tournamentScreenMessages } from './tournaments.ts';
 import { trackMessages } from './tracks.ts';
 import { watchScreenMessages } from './watching.ts';
+
+/** New races from one address in ten minutes. Everyone who drives alone and starts again makes one each time. */
+const MAX_NEW_RACES = 100;
+const NEW_RACES: readonly ClientMessage['type'][] = ['create', 'createTournament', 'solo'];
 
 type AnyHandler = (message: ClientMessage, ...rest: unknown[]) => Promise<void> | void;
 
@@ -26,6 +31,7 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
     ...raceScreenMessages(live),
     ...watchScreenMessages(live),
   };
+  const newRaces = new AddressLimit(MAX_NEW_RACES, 10 * 60_000, 'There have been very many new races from your network. Try again in a few minutes.');
   const atTournament = tournamentScreenMessages(live);
   type Elsewhere = 'hello' | keyof typeof withoutLogin | keyof typeof atRace | keyof typeof atTournament;
   // The type makes sure that no message is left without an answer.
@@ -56,6 +62,10 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
     // Nothing below this line works on a server that wants a login first.
     if (!token) return live.send(client, { type: 'locked' });
     const visitor = { ...guest, token };
+    if (NEW_RACES.includes(message.type)) {
+      newRaces.check(client.address);
+      newRaces.count(client.address);
+    }
     const handle = handlerFor(anywhere, message);
     if (handle) return handle(message, visitor);
     const { code } = client;

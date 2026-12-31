@@ -38,13 +38,18 @@ export class RunTable {
   /** Replaces the owner's run on this course. */
   async save({ owner, name, turns, past, run }: RunRecord, course: string): Promise<void> {
     await this.#query(
-      'INSERT INTO runs (owner, course, name, turns, past, data) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (owner, course) DO UPDATE SET name = excluded.name, turns = excluded.turns, past = excluded.past, data = excluded.data',
-      [owner, course, name, turns, past, JSON.stringify(run)],
+      'INSERT INTO runs (owner, course, name, turns, past, data, saved_at) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (owner, course) DO UPDATE SET name = excluded.name, turns = excluded.turns, past = excluded.past, data = excluded.data, saved_at = excluded.saved_at',
+      [owner, course, name, turns, past, JSON.stringify(run), Date.now()],
     );
   }
 
   async deleteOf(owner: string): Promise<void> {
     await this.#query('DELETE FROM runs WHERE owner = $1', [owner]);
+  }
+
+  /** Clears best runs of guests. */
+  async deleteGuestsBefore(time: number): Promise<void> {
+    await this.#query("DELETE FROM runs WHERE owner NOT LIKE 'account:%' AND saved_at < $1", [time]);
   }
 
   /** Hands the best runs of a device to a new account, under its name. */

@@ -4,6 +4,8 @@ import type { Client } from './live.ts';
 const MAX_STRANGE_MESSAGES = 60;
 /** Messages that one connection, and one account or device on all its connections together, can send in a minute. Far more than anybody clicks. */
 const MAX_MESSAGES = 300;
+/** Messages from one address in a minute, over everybody who plays there. */
+const MAX_FROM_ADDRESS = 5 * MAX_MESSAGES;
 /** Nobody gets here by playing. */
 const FLOOD = 10 * MAX_MESSAGES;
 
@@ -18,9 +20,10 @@ export class MessageLimits {
 
   check(client: Client): Verdict {
     const { address, token } = client;
-    if (token === null && address !== null && this.#count(`address ${address}`) > MAX_STRANGE_MESSAGES) return 'hang up';
+    const fromAddress = address === null ? 0 : this.#count(`address ${address}`);
+    if (token === null && address !== null && this.#count(`strange ${address}`) > MAX_STRANGE_MESSAGES) return 'hang up';
     const count = Math.max(this.#count(client), token === null ? 0 : this.#count(`token ${token}`));
-    return count > FLOOD ? 'hang up' : count > MAX_MESSAGES ? 'too much' : 'fine';
+    return count > FLOOD ? 'hang up' : count > MAX_MESSAGES || fromAddress > MAX_FROM_ADDRESS ? 'too much' : 'fine';
   }
 
   close(): void {
