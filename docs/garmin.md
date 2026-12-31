@@ -1,6 +1,6 @@
 # Garmin watch
 
-Garmin watches can take part in the same races as browsers, against people and AI cars. The server side of that is described here.
+Garmin watches can take part in the same races as browsers, against people and AI cars. The app for the watch is in [`garmin/`](../garmin/README.md), and the server side is described here.
 
 - **Logging in:** the watch shows a code of six digits. Its owner types it in the browser, in the account window under "Connect a Garmin watch". A code works once and for 10 minutes. After that the watch has a login of its own, like any other device, and a new PIN ends it. On a server that is open to guests, a watch can also play without an account.
 - **What works:** opening, creating and joining races, AI cars, moving, undo, giving up, rematches and invites. Tournaments, the garage, the chat and drawing tracks need a browser.

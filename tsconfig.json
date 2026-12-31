@@ -28,6 +28,7 @@
     "server",
     "client",
     "tests",
+    "garmin",
     ".github/*.ts",
     "vite.config.ts",
     "playwright.config.ts"

@@ -8,3 +8,10 @@ test-results/
 *.dump.*
 *.sql
 *.sql.*
+
+# Built watch app and the key it is signed with.
+*.prg
+*.iq
+*.der
+*.pem
+garmin/bin/

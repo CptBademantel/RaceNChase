@@ -123,6 +123,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 - `shared/` holds the rules, the tracks and the message types. Server and browser run the same rules.
 - `server/` checks every move, stores races and keeps all devices in step.
 - `client/` draws the page.
+- `garmin/` is the app for Garmin watches, a [project of its own](garmin/README.md).
 
 Each feature has its own files, so that two people can work on different features without getting in each other's way. A new feature gets a new file in these folders, plus a line in the file that puts them together:
 
