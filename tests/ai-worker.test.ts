@@ -13,7 +13,7 @@ let worker: Worker;
 beforeEach(() => void (worker = new Worker(new URL('../server/ai-worker.ts', import.meta.url))));
 afterEach(() => worker.terminate());
 
-const ask = (task: Omit<AiTask, 'moves' | 'race'>): void => worker.postMessage({ ...task, race: `RACE${task.id}`, moves: [] } satisfies AiTask);
+const ask = (task: Omit<AiTask, 'moves' | 'race' | 'player'>): void => worker.postMessage({ ...task, race: `RACE${task.id}`, player: 0, moves: [] } satisfies AiTask);
 
 /** The ids of the next answers, in the order they come in. */
 const answers = (count: number): Promise<number[]> =>

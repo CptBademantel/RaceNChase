@@ -67,7 +67,7 @@ describe('movement', () => {
 
 describe('crashes', () => {
   it('costs half the crash speed in turns, rounded up', () => {
-    expect([1, 2, 3, 6, 7].map(crashPenalty)).toEqual([1, 1, 2, 3, 4]);
+    expect([1, 2, 3, 6, 7].map((speed) => crashPenalty(speed))).toEqual([1, 1, 2, 3, 4]);
   });
   it('sends the car back to where it was, stopped, and skips its turns', () => {
     let state = withCars(race(), [{ pos: p(17, 2), vel: p(5, 1) }]);

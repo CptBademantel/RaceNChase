@@ -11,6 +11,8 @@ export interface AiTask {
   readonly race: string;
   readonly config: RaceConfig;
   readonly moves: readonly Accel[];
+  /** The car that is meant. When there is a move to make, the one that is up. */
+  readonly player: number;
   readonly level: AiLevel;
 }
 
@@ -45,7 +47,7 @@ function next(): void {
   if (!task) return;
   if (isAhead) isAheadNext = false;
   const time = moves.length === 0 ? SLICE : Math.max(SLICE, lastMove);
-  if (!prepare(task.config, task.level, time)) tasks.push(task);
+  if (!prepare(task.config, task.player, task.level, time)) tasks.push(task);
   else if (task.id !== null) {
     const start = performance.now();
     parentPort!.postMessage({ id: task.id, accel: chooseMove(replays.of(task.race, task.config, task.moves).state, task.level) } satisfies AiAnswer);

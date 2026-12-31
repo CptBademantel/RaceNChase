@@ -138,7 +138,7 @@ export class Tournaments {
   aiAhead(t: TournamentRecord): AiAhead[] {
     const isLastRound = t.format === 'knockout' ? t.rounds.at(-1)?.length === 1 : t.rounds.length >= t.tracks.length;
     if (t.status === 'over' || isLastRound) return [];
-    return levelsOf(t.entrants).map((level) => ({ config: { track: nextTrack(t), laps: t.laps, players: 2 }, level }));
+    return levelsOf(t.entrants).map((level) => ({ config: { track: nextTrack(t), laps: t.laps, players: 2 }, player: 0, level }));
   }
 
   /** Writes down the result of a race that is over. */

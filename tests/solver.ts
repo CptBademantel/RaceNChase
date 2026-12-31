@@ -1,5 +1,5 @@
 import { leavesTrackAt, samePoint, type Point } from '../shared/rules/geometry.ts';
-import { crashPenalty, speedOf, type Accel } from '../shared/rules/race.ts';
+import { crashPenalty, speedOf, type Accel, type Traits } from '../shared/rules/race.ts';
 import { steer } from '../shared/rules/steering.ts';
 import { lineCrossing, type Track } from '../shared/rules/track.ts';
 
@@ -15,7 +15,7 @@ interface Node {
  * Finds the fewest turns one car alone needs for a race, and the choices that
  * get it there. With `allowCrashes` it may also crash on purpose.
  */
-export function solve(track: Track, start: Point, laps: number, allowCrashes = false): { turns: number; moves: Accel[] } {
+export function solve(track: Track, start: Point, laps: number, allowCrashes = false, traits?: Traits): { turns: number; moves: Accel[] } {
   const point = (p: Point): number => p.y * (track.width + 1) + p.x;
   /** Far-off targets get a wide margin, so two different moves never share a number. */
   const exits = new Map<number, boolean>();
@@ -38,7 +38,7 @@ export function solve(track: Track, start: Point, laps: number, allowCrashes = f
       const key = ((point(node.pos) * 128 + node.vel.x + 64) * 128 + node.vel.y + 64) * 16 + node.laps;
       if (seen.has(key)) continue;
       seen.add(key);
-      for (const { accel, vel } of steer(track, node.pos, node.vel)) {
+      for (const { accel, vel } of steer(track, node.pos, node.vel, traits)) {
         const pos = { x: node.pos.x + vel.x, y: node.pos.y + vel.y };
         const crash = crashes(node.pos, pos);
         if (crash && !allowCrashes) continue;
@@ -46,7 +46,7 @@ export function solve(track: Track, start: Point, laps: number, allowCrashes = f
           ? { pos: node.pos, vel: zero, laps: node.laps, parent: node, accel }
           : { pos, vel, laps: node.laps + lineCrossing(track, node.pos, pos), parent: node, accel };
         if (next.laps < 0 || (samePoint(next.pos, node.pos) && samePoint(node.vel, zero))) continue;
-        (buckets[turns + 1 + (crash ? crashPenalty(speedOf(vel)) : 0)] ??= []).push(next);
+        (buckets[turns + 1 + (crash ? crashPenalty(speedOf(vel), traits) : 0)] ??= []).push(next);
       }
     }
   }

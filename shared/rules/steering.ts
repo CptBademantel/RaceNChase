@@ -1,7 +1,8 @@
 import { locate, type Point } from './geometry.ts';
 import type { Track, Zone } from './track.ts';
+import { NO_TRAITS, STRONG_FROM, type Traits } from './traits.ts';
 
-/** A change of speed: -1, 0 or +1 in each direction. */
+/** A change of speed: -1, 0 or +1 in each direction. Some cars can also brake by two in one of them. */
 export type Accel = Point;
 
 export const ACCELS: readonly Accel[] = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ x, y })));
@@ -39,24 +40,46 @@ export function zoneAt(track: Track, p: Point): Zone | null {
  * matters: driving through a zone without ending a turn in it has no effect.
  *
  * Oil and gravel only ever take choices away, so neither can make a car faster.
+ * The traits of a car come on top, and always leave it at least one way on.
  */
-export function steerIn(zone: Zone | null, vel: Point): Steer[] {
-  const push = zone?.kind === 'turbo' ? zone.push : { x: 0, y: 0 };
+export function steerIn(zone: Zone | null, vel: Point, traits: Traits = NO_TRAITS): Steer[] {
+  const speed = speedOf(vel);
+  const slows = traits.grip ? null : zone?.kind;
+  const strength = traits.strongTurbo && speed >= STRONG_FROM ? 2 : 1;
+  const push = zone?.kind === 'turbo' ? { x: zone.push.x * strength, y: zone.push.y * strength } : { x: 0, y: 0 };
   // A car that stands still in oil can set off, or it would never get out.
-  const accels = zone?.kind === 'oil' && speedOf(vel) > 0 ? KEEP : ACCELS;
-  const ways = accels.map((accel) => ({ accel, vel: { x: vel.x + push.x + accel.x, y: vel.y + push.y + accel.y } }));
-  if (zone?.kind !== 'gravel') return ways;
-  // Gravel makes a car brake every turn until it crawls.
-  const most = Math.max(speedOf(vel) - 1, 1);
-  return ways.filter((way) => speedOf(way.vel) <= most);
+  const accels = slows === 'oil' && speed > 0 ? KEEP : speed >= (traits.brakeFrom ?? Infinity) ? [...ACCELS, ...hardBrakes(vel)] : ACCELS;
+  let ways = accels.map((accel) => ({ accel, vel: { x: vel.x + push.x + accel.x, y: vel.y + push.y + accel.y } }));
+  if (slows === 'gravel') {
+    // Gravel makes a car brake every turn until it crawls.
+    const most = Math.max(speed - 1, 1);
+    ways = ways.filter((way) => speedOf(way.vel) <= most);
+  }
+  if (speed >= (traits.straightFrom ?? Infinity)) {
+    const straight = ways.filter(({ accel }) => accel.x === 0 || accel.y === 0);
+    // A car that slides diagonally into gravel can only get slower by braking both ways.
+    if (straight.length > 0) ways = straight;
+  }
+  if (traits.topSpeed !== undefined) {
+    const most = Math.max(traits.topSpeed, Math.min(...ways.map((way) => speedOf(way.vel))));
+    ways = ways.filter((way) => speedOf(way.vel) <= most);
+  }
+  return ways;
 }
 
-export const steer = (track: Track, pos: Point, vel: Point): Steer[] => steerIn(zoneAt(track, pos), vel);
+/** The ways to brake by two squares without going backwards. */
+const hardBrakes = (vel: Point): Accel[] => [
+  ...(Math.abs(vel.x) >= 2 ? [{ x: -2 * Math.sign(vel.x), y: 0 }] : []),
+  ...(Math.abs(vel.y) >= 2 ? [{ x: 0, y: -2 * Math.sign(vel.y) }] : []),
+];
+
+export const steer = (track: Track, pos: Point, vel: Point, traits?: Traits): Steer[] => steerIn(zoneAt(track, pos), vel, traits);
 
 /** The most speed a car can gain per turn in each direction. */
-export function mostGain(track: Track): Point {
+export function mostGain(track: Track, { strongTurbo }: Traits = NO_TRAITS): Point {
   const pushes = (track.zones ?? []).flatMap((z) => (z.kind === 'turbo' ? [z.push] : []));
-  return { x: pushes.some((p) => p.x !== 0) ? 2 : 1, y: pushes.some((p) => p.y !== 0) ? 2 : 1 };
+  const pushed = strongTurbo ? 3 : 2;
+  return { x: pushes.some((p) => p.x !== 0) ? pushed : 1, y: pushes.some((p) => p.y !== 0) ? pushed : 1 };
 }
 
 /** What steering does in one kind of place, for all speeds up to a limit, forwards and backwards in time. */
@@ -71,7 +94,7 @@ export interface SteerTable {
 export const speedIndex = (max: Point, vx: number, vy: number): number => (vy + max.y) * (2 * max.x + 1) + vx + max.x;
 
 /** Steering tables per zone, made when first needed. Null stands for plain track. */
-export function steerTables(max: Point): (zone: Zone | null) => SteerTable {
+export function steerTables(max: Point, traits?: Traits): (zone: Zone | null) => SteerTable {
   const tables = new Map<Zone | null, SteerTable>();
   return (zone) => {
     let table = tables.get(zone);
@@ -80,7 +103,7 @@ export function steerTables(max: Point): (zone: Zone | null) => SteerTable {
       const before: Point[][] = Array.from({ length: (2 * max.x + 1) * (2 * max.y + 1) }, () => []);
       for (let y = -max.y; y <= max.y; y++) {
         for (let x = -max.x; x <= max.x; x++) {
-          const next = steerIn(zone, { x, y }).map((s) => s.vel);
+          const next = steerIn(zone, { x, y }, traits).map((s) => s.vel);
           after.push(next);
           for (const v of next) if (Math.abs(v.x) <= max.x && Math.abs(v.y) <= max.y) before[speedIndex(max, v.x, v.y)]!.push({ x, y });
         }

@@ -1,32 +1,31 @@
 import { isOnSegment, type Point } from '../shared/rules/geometry.ts';
 import type { AiLevel } from '../shared/protocol.ts';
-import { moveOptions, speedOf, type Accel, type Car, type MoveOption, type RaceConfig, type RaceState } from '../shared/rules/race.ts';
+import { moveOptions, speedOf, traitsOf, type Accel, type Car, type MoveOption, type RaceConfig, type RaceState, type Traits } from '../shared/rules/race.ts';
 import { pointIndex } from '../shared/rules/route.ts';
-import { mostGain, steer, zoneAt } from '../shared/rules/steering.ts';
+import { mostGain, steer, zoneAt, type Steer } from '../shared/rules/steering.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { OpenGround } from './open-ground.ts';
-import { perfectMove, prepareTable, resultAfter, roundsOf } from './perfect.ts';
+import { perfectMove, prepareDuel, prepareTable, resultAfter, roundsOf } from './perfect.ts';
 
 /** How fast each level dares to drive. */
 const TOP_SPEED = { easy: 3, medium: 4, hard: Infinity, perfect: Infinity } as const;
 
 /** Remembered moves per track. The limit keeps big custom tracks from filling the memory. */
 const MOVES_KEPT = 500_000;
+/** Cars with different traits that are remembered per track. */
+const CARS_KEPT = 16;
 
 /** What the search needs to know about a track, worked out once and reused every turn. */
 class TrackMap {
   readonly track: Track;
   readonly #ground: OpenGround;
-  /** The most speed a car can gain in one turn. */
-  readonly gain: number;
   readonly #clear = new Map<number, boolean>();
-  readonly #stops = new Map<number, boolean>();
+  /** By the traits of a car, written out. */
+  readonly #cars = new Map<string, CarMap>();
 
   constructor(track: Track) {
     this.track = track;
     this.#ground = new OpenGround(track);
-    const gain = mostGain(track);
-    this.gain = Math.max(gain.x, gain.y);
   }
 
   index(p: Point): number {
@@ -49,25 +48,66 @@ class TrackMap {
     return clear;
   }
 
+  /** The map as a car with these traits sees it. */
+  forCar(traits: Traits): CarMap {
+    const key = JSON.stringify(traits);
+    let car = this.#cars.get(key);
+    if (!car) {
+      if (this.#cars.size >= CARS_KEPT) this.#cars.clear();
+      this.#cars.set(key, (car = new CarMap(this, traits)));
+    }
+    return car;
+  }
+}
+
+/** What the search needs to know about a track that depends on the car. */
+class CarMap {
+  readonly map: TrackMap;
+  readonly #traits: Traits;
+  /** The most speed the car can gain in one turn. */
+  readonly gain: number;
+  readonly #stops = new Map<number, boolean>();
+
+  constructor(map: TrackMap, traits: Traits) {
+    this.map = map;
+    this.#traits = traits;
+    const gain = mostGain(map.track, traits);
+    this.gain = Math.max(gain.x, gain.y);
+  }
+
+  /** Whether oil gets hold of the car. */
+  get slides(): boolean {
+    return !this.#traits.grip;
+  }
+
+  steer(pos: Point, vel: Point): Steer[] {
+    return steer(this.map.track, pos, vel, this.#traits);
+  }
+
   /** Whether a car can brake to a crawl from here without hitting a wall. */
   canStop(pos: Point, vel: Point): boolean {
     const speed = speedOf(vel);
-    const zone = zoneAt(this.track, pos);
+    const zone = zoneAt(this.map.track, pos);
     // Oil and turbo can carry even a slow car into a wall.
-    const carried = zone?.kind === 'oil' || zone?.kind === 'turbo';
+    const carried = (zone?.kind === 'oil' && this.slides) || zone?.kind === 'turbo';
     if (speed === 0 || (speed === 1 && !carried)) return true;
-    const key = (this.index(pos) * 128 + vel.x + 64) * 128 + vel.y + 64;
+    const key = (this.map.index(pos) * 128 + vel.x + 64) * 128 + vel.y + 64;
     let result = this.#stops.get(key);
     if (result === undefined) {
       // Zones can lead a car around in a circle, which is no way to stop.
       this.#stops.set(key, false);
-      result = steer(this.track, pos, vel).some(({ vel: next }) => {
+      result = this.steer(pos, vel).some(({ vel: next }) => {
         const to = { x: pos.x + next.x, y: pos.y + next.y };
-        return (carried || speedOf(next) < speed) && this.isClear(pos, to) && this.canStop(to, next);
+        return (carried || this.#isSlower(next, vel)) && this.map.isClear(pos, to) && this.canStop(to, next);
       });
       this.#stops.set(key, result);
     }
     return result;
+  }
+
+  /** A car that cannot brake across and down at once gets slower one way after the other. */
+  #isSlower(next: Point, vel: Point): boolean {
+    return speedOf(next) < speedOf(vel) || (this.#traits.straightFrom !== undefined && Math.abs(next.x) + Math.abs(next.y) < Math.abs(vel.x) + Math.abs(vel.y));
   }
 }
 
@@ -88,9 +128,10 @@ function mapOf(track: Track): TrackMap {
  * Works ahead on everything a level needs to know about a race before its
  * first move, for about this many milliseconds. Returns whether it is finished.
  */
-export function prepare(config: RaceConfig, level: AiLevel, time: number): boolean {
-  if (level !== 'perfect') mapOf(config.track);
-  return prepareTable(config, TOP_SPEED[level], time);
+export function prepare(config: RaceConfig, player: number, level: AiLevel, time: number): boolean {
+  if (level === 'perfect') return prepareDuel(config, player, time);
+  mapOf(config.track);
+  return prepareTable(config, player, TOP_SPEED[level], time);
 }
 
 /**
@@ -100,15 +141,15 @@ export function prepare(config: RaceConfig, level: AiLevel, time: number): boole
  */
 export function chooseMove(state: RaceState, level: AiLevel): Accel {
   if (level === 'perfect') return perfectMove(state);
-  const { track } = state.config;
   const car = state.cars[state.current]!;
   const options = moveOptions(state);
-  const map = mapOf(track);
+  const trackMap = mapOf(state.config.track);
+  const map = trackMap.forCar(traitsOf(state.config, state.current));
   const topSpeed = TOP_SPEED[level];
   const speedFor = (to: Point): number => speedOf({ x: to.x - car.pos.x, y: to.y - car.pos.y });
   const safe = options.filter((o) => o.kind === 'safe' && speedFor(o.to) <= topSpeed);
-  const others = state.cars.filter((c, i) => i !== state.current && c.finishedPast === null);
-  if (safe.length === 0) return leastBad(state, speedFor);
+  const others = state.cars.flatMap((other, i) => (i === state.current || other.finishedPast !== null ? [] : [{ car: other, map: trackMap.forCar(traitsOf(state.config, i)) }]));
+  if (safe.length === 0) return leastBad(state, speedFor, ({ to }) => map.canStop(to, { x: to.x - car.pos.x, y: to.y - car.pos.y }));
   const free = safe.filter((o) => cannotBeTrapped(map, car, o, others));
   const canStop = safe.filter((o) => map.canStop(o.to, { x: o.to.x - car.pos.x, y: o.to.y - car.pos.y }));
   const choices = [free, canStop].find((some) => some.length > 0) ?? safe;
@@ -124,25 +165,31 @@ export function chooseMove(state: RaceState, level: AiLevel): Accel {
 }
 
 /** How many ways on a move leaves, other cars aside. */
-const openWays = (map: TrackMap, car: Car, { to }: MoveOption): number =>
+const openWays = (map: CarMap, car: Car, { to }: MoveOption): number =>
   waysFrom(map, to, { x: to.x - car.pos.x, y: to.y - car.pos.y }).length;
+
+/** Another car in the race, with the map as that car sees it. */
+interface Other {
+  readonly car: Car;
+  readonly map: CarMap;
+}
 
 /**
  * Whether the car still has a way on next turn wherever a nearby car goes in
  * between. Without this check a fast AI following another car can find its
  * only safe point taken and be forced into a wall.
  */
-function cannotBeTrapped(map: TrackMap, car: Car, option: MoveOption, others: readonly Car[]): boolean {
+function cannotBeTrapped(map: CarMap, car: Car, option: MoveOption, others: readonly Other[]): boolean {
   const { to } = option;
   const vel = { x: to.x - car.pos.x, y: to.y - car.pos.y };
   const waysOn = waysFrom(map, to, vel);
   if (others.some((other) => canCutOffSlide(map, to, vel, other))) return false;
-  return others.every((other) => {
+  return others.every(({ car: other, map: theirs }) => {
     const apart = Math.max(Math.abs(other.pos.x - to.x), Math.abs(other.pos.y - to.y));
-    if (apart > speedOf(car.vel) + speedOf(other.vel) + 3 * map.gain) return true;
+    if (apart > speedOf(car.vel) + speedOf(other.vel) + map.gain + 2 * theirs.gain) return true;
     const places = other.missing > 0 ? [other.pos] : [
       other.pos,
-      ...steer(map.track, other.pos, other.vel).map(({ vel }) => ({ x: other.pos.x + vel.x, y: other.pos.y + vel.y })),
+      ...theirs.steer(other.pos, other.vel).map(({ vel }) => ({ x: other.pos.x + vel.x, y: other.pos.y + vel.y })),
     ];
     return places.every((place) => waysOn.some((way) => !isOnSegment(place, to, way.to)));
   });
@@ -152,13 +199,14 @@ function cannotBeTrapped(map: TrackMap, car: Car, option: MoveOption, others: re
  * Whether another car can get in the way of a car that slides over oil for
  * more than one turn. The first turn is checked move by move like any other.
  */
-function canCutOffSlide(map: TrackMap, from: Point, vel: Point, other: Car): boolean {
-  if (speedOf(vel) === 0) return false;
+function canCutOffSlide(map: CarMap, from: Point, vel: Point, { car: other, map: theirs }: Other): boolean {
+  if (speedOf(vel) === 0 || !map.slides) return false;
+  const { track } = map.map;
   let pos = { x: from.x + vel.x, y: from.y + vel.y };
-  for (let turn = 2; zoneAt(map.track, pos)?.kind === 'oil' && zoneAt(map.track, from)?.kind === 'oil'; turn++) {
+  for (let turn = 2; zoneAt(track, pos)?.kind === 'oil' && zoneAt(track, from)?.kind === 'oil'; turn++) {
     const next = { x: pos.x + vel.x, y: pos.y + vel.y };
     // Everywhere the other car can be by then, walls aside.
-    const change = (map.gain * turn * (turn + 1)) / 2;
+    const change = (theirs.gain * turn * (turn + 1)) / 2;
     const meets = (['x', 'y'] as const).every((key) => {
       const middle = other.pos[key] + other.vel[key] * turn;
       return Math.max(pos[key], next[key]) >= middle - change && Math.min(pos[key], next[key]) <= middle + change;
@@ -170,14 +218,15 @@ function canCutOffSlide(map: TrackMap, from: Point, vel: Point, other: Car): boo
 }
 
 /** The moves from here that still leave room to brake. */
-function waysFrom(map: TrackMap, pos: Point, vel: Point): { vel: Point; to: Point }[] {
-  return steer(map.track, pos, vel)
+function waysFrom(map: CarMap, pos: Point, vel: Point): { vel: Point; to: Point }[] {
+  return map.steer(pos, vel)
     .map(({ vel: v }) => ({ vel: v, to: { x: pos.x + v.x, y: pos.y + v.y } }))
-    .filter((way) => map.isClear(pos, way.to) && map.canStop(way.to, way.vel));
+    .filter((way) => map.map.isClear(pos, way.to) && map.canStop(way.to, way.vel));
 }
 
-/** With no safe way on, crash as slowly as possible, or stay slow while boxed in. */
-function leastBad(state: RaceState, speedFor: (to: Point) => number): Accel {
-  const rank = { safe: 0, crash: 1, blocked: 2 };
-  return moveOptions(state).reduce((a, b) => (rank[a.kind] - rank[b.kind] || speedFor(a.to) - speedFor(b.to)) <= 0 ? a : b).accel;
+/** With no way on that is safe and slow enough, brake where there is room for it, or crash as slowly as possible, or stay slow while boxed in. */
+function leastBad(state: RaceState, speedFor: (to: Point) => number, canStop: (option: MoveOption) => boolean): Accel {
+  const kinds = { safe: 1, crash: 2, blocked: 3 };
+  const rank = (o: MoveOption): number => (o.kind === 'safe' && canStop(o) ? 0 : kinds[o.kind]);
+  return moveOptions(state).reduce((a, b) => (rank(a) - rank(b) || speedFor(a.to) - speedFor(b.to)) <= 0 ? a : b).accel;
 }
