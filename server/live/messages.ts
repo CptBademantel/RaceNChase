@@ -9,6 +9,7 @@ import { friendMessages } from './friends.ts';
 import { buildMessages, garageMessages } from './garage.ts';
 import type { Client, Handlers, Live } from './live.ts';
 import { raceMessages, raceScreenMessages } from './races.ts';
+import { reportMessages } from './reports.ts';
 import { runMessages } from './runs.ts';
 import { tournamentMessages, tournamentScreenMessages } from './tournaments.ts';
 import { trackMessages } from './tracks.ts';
@@ -43,6 +44,7 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
     ...friendMessages(live),
     ...garageMessages(live),
     ...raceMessages(live),
+    ...reportMessages(live),
     ...runMessages(live),
     ...tournamentMessages(live),
     ...trackMessages(live),

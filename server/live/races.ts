@@ -30,7 +30,10 @@ export function raceScreens(live: Live): RaceScreens {
     clearTimeout(timers.get(race.code));
     timers.delete(race.code);
     const left = races.timeLeft(race);
-    if (left !== null) timers.set(race.code, setTimeout(() => void live.inTurn(async () => update(await races.timeUp(race.code))).catch(live.report), left));
+    if (left !== null) timers.set(race.code, setTimeout(() => void live.inTurn(async () => {
+      // An admin may have deleted it.
+      if (await store.races.find(race.code)) await update(await races.timeUp(race.code));
+    }).catch(live.report), left));
     return race;
   };
 

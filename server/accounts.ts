@@ -353,7 +353,12 @@ export class Accounts {
     });
   }
 
-  /** What an admin sees: links that still work, and everyone with an account. */
+  /** Those with this in their name, for admins. */
+  search(name: string, limit: number): Promise<AccountRecord[]> {
+    return this.#store.accounts.search(nameKey(name), limit);
+  }
+
+  /** Links that still work, and everyone with an account. */
   async overview(): Promise<{ invites: InviteRecord[]; accounts: AccountRecord[] }> {
     return { invites: await this.#store.invites.all(Date.now()), accounts: await this.#store.accounts.all() };
   }

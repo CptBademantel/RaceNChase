@@ -10,6 +10,7 @@ import { FRIEND_TABLES, FriendTable } from './store/friends.ts';
 import { GARAGE_TABLES, GarageTable } from './store/garage.ts';
 import { RUN_TABLES, RunTable } from './store/runs.ts';
 import { CHAT_TABLES, ChatTable } from './store/chat.ts';
+import { REPORT_TABLES, ReportTable } from './store/reports.ts';
 import { bringUpToDate } from './store/steps.ts';
 import { GuestTable } from './store/guests.ts';
 import { IMPORT_TABLES, ImportTable } from './store/imports.ts';
@@ -36,6 +37,7 @@ const TABLES = [
   ...GARAGE_TABLES,
   ...RUN_TABLES,
   ...CHAT_TABLES,
+  ...REPORT_TABLES,
   ...IMPORT_TABLES,
 ];
 
@@ -54,6 +56,7 @@ export class Store {
   readonly garage: GarageTable;
   readonly runs: RunTable;
   readonly chat: ChatTable;
+  readonly reports: ReportTable;
   readonly imports: ImportTable;
   readonly guests: GuestTable;
 
@@ -71,6 +74,7 @@ export class Store {
     this.garage = new GarageTable(query);
     this.runs = new RunTable(query);
     this.chat = new ChatTable(query);
+    this.reports = new ReportTable(query);
     this.imports = new ImportTable(query);
     this.guests = new GuestTable(query);
   }

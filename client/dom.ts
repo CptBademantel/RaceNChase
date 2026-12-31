@@ -30,7 +30,11 @@ export function svg<K extends keyof SVGElementTagNameMap>(
 export function sureButton(text: string, question: string, onSure: () => void): HTMLButtonElement {
   const button = el('button', { type: 'button', className: 'quiet', textContent: text });
   button.onclick = () => {
-    if (button.classList.contains('sure')) return onSure();
+    if (button.classList.contains('sure')) {
+      button.classList.remove('sure');
+      button.textContent = text;
+      return onSure();
+    }
     button.classList.add('sure');
     button.textContent = question;
     setTimeout(() => {

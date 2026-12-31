@@ -4,6 +4,7 @@ import { currentJoinForm, dropJoinForm, keepJoinForm } from './lobby/join-form.t
 import { aiPicker, inviteFriends, linkToJoin } from './lobby/parts.ts';
 import { NAMES_KEY, savedNames } from './names.ts';
 import { goHome } from './navigation.ts';
+import { reportNames } from './reports.ts';
 import { tournamentForm, tournamentPage } from './tournament.ts';
 
 export function showNewTournament(): void {
@@ -32,6 +33,6 @@ export function showTournament(view: TournamentView): void {
   page.className = 'page cup';
   page.replaceChildren(...tournamentPage(view, {
     send: (message) => void send(message), goHome, joinForm: currentJoinForm(), aiPicker, link: linkToJoin,
-    invites: inviteFriends(view.entrants),
+    invites: inviteFriends(view.entrants), report: account.me !== null && reportNames(view.code, send),
   }));
 }

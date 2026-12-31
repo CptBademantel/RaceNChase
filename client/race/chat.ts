@@ -1,7 +1,7 @@
 import { MAX_CHAT_LENGTH, type ChatLine, type ChatNews, type RaceView } from '../../shared/protocol.ts';
 import { account, page, send } from '../app.ts';
 import { penStyle } from '../board.ts';
-import { el } from '../dom.ts';
+import { el, sureButton } from '../dom.ts';
 
 /** The race whose chat is shown, and the newest line that was on the screen. */
 let code: string | null = null;
@@ -97,10 +97,11 @@ function lineOf({ id, name, color, text, at }: ChatLine): HTMLElement {
     ' ',
     el('span', { className: 'chat-text', textContent: text }));
   line.dataset.id = String(id);
+  if (account.me && name !== account.me.name) line.append(' ', Object.assign(sureButton('Report', 'Really report?', () => send({ type: 'reportLine', line: id })), { ariaLabel: `Report this message from ${name}` }));
   return line;
 }
 
-export function receiveChat(message: Exclude<ChatNews, { type: 'heard' }>): void {
+export function receiveChat(message: Extract<ChatNews, { code: string; type: 'chat' | 'said' }>): void {
   if (message.code !== code) return;
   const lines = message.type === 'chat' ? message.lines : [message.line];
   // Whoever reads further up stays there.
@@ -109,6 +110,13 @@ export function receiveChat(message: Exclude<ChatNews, { type: 'heard' }>): void
   list.append(...lines.map(lineOf));
   newest = Math.max(newest, ...lines.map((l) => l.id));
   if (atEnd) toEnd();
+  updateBadge();
+}
+
+/** Takes a line away that an admin has deleted. */
+export function unsay(race: string, id: number): void {
+  if (race !== code) return;
+  list.querySelector(`[data-id="${id}"]`)?.remove();
   updateBadge();
 }
 

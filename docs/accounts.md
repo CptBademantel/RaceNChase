@@ -14,7 +14,7 @@
 
 - **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to a day. A device that was logged in to the account before has a count of its own, so strangers cannot lock its owner out. An address can send 20 wrong PINs an hour if the server knows addresses, and the server checks at most 30 PINs a minute from new devices.
 - **Logins** hang on a random secret that every device gets anew when it logs in. The database holds only hashes of these, and guests are saved under a key that their device's secret cannot be found from. So a copy of the database lets nobody in without a PIN.
-- **Admins** find "Invites and players" in the account window. They make and cancel invite links, which work once within 7 days, and block accounts. They can also make somebody else an admin and take that away again. There is always at least one.
+- **Admins** find "Reports, invites and players" in the account window. They make and cancel invite links, which work once within 7 days, and block accounts. They can also make somebody else an admin and take that away again. There is always at least one.
 - **A forgotten PIN** is replaced with a link from an admin, "New PIN" next to the name. It also helps somebody who is locked out. The person who runs the server can print a new PIN as well, which is the only way for an admin: `docker compose exec game node server/reset-pin.ts "Name"`. Any new PIN logs the account out on all other devices within seconds and cancels an open link for it. Making somebody an admin cancels that link too.
 - **Deleting an account** is in the account window and asks for the PIN. It removes the name, PIN, settings, friends, ratings, best runs, garage and races alone. Races with others stay as "Deleted player", and so do drawn tracks, which nobody can change any more. Backups keep a copy until they are too old and get deleted.
 - **The theme and the last choice of zones** are saved with the account and restored on every device that logs in. An account that has not chosen any yet takes over those of the browser.
@@ -30,4 +30,4 @@ They only count where the server knows addresses, which is behind a proxy with `
 - **New accounts:** 8 an hour from one address, and 60 in ten minutes from everywhere. Invite links do not count for the first.
 - **New races:** 100 in ten minutes from one address.
 - **Messages and connections:** 1500 messages a minute and 40 open pages from one address, 300 messages a minute from one player, and 2000 open pages in total.
-- **What guests leave behind:** races without anybody who has an account are deleted 30 days after the last move, and best runs of guests after a year.
+- **What guests leave behind:** races without anybody who has an account are deleted 30 days after the last move, best runs of guests after a year, and reports that no admin has dealt with after 90 days.

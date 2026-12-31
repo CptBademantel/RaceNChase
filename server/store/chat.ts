@@ -45,6 +45,15 @@ export class ChatTable {
     return toLine(row!);
   }
 
+  async find(id: number): Promise<{ readonly race: string; readonly account: number | null; readonly name: string; readonly text: string } | null> {
+    const [row] = await this.#query('SELECT * FROM chat WHERE id = $1', [id]);
+    return row ? { race: String(row.race), account: row.account === null ? null : Number(row.account), name: String(row.name), text: String(row.said) } : null;
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.#query('DELETE FROM chat WHERE id = $1', [id]);
+  }
+
   /** The oldest line first. */
   async of(race: string): Promise<ChatLine[]> {
     return (await this.#query('SELECT * FROM chat WHERE race = $1 ORDER BY id', [race])).map(toLine);
