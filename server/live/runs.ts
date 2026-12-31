@@ -2,6 +2,7 @@ import { withZones } from '../../shared/rules/track.ts';
 import { ownerKey } from '../accounts.ts';
 import { UserError } from '../errors.ts';
 import { bestRuns } from '../runs.ts';
+import { NEEDS_ACCOUNT } from './garage.ts';
 import { requireAccount, type Handlers, type Live } from './live.ts';
 
 export const runMessages = (live: Live): Handlers<'bestRuns' | 'solo'> => ({
@@ -12,6 +13,7 @@ export const runMessages = (live: Live): Handlers<'bestRuns' | 'solo'> => ({
   },
   solo: async (m, by) => {
     const { against } = m;
+    if (m.traits) requireAccount(by, NEEDS_ACCOUNT);
     const friend = typeof against === 'string' ? null : (await live.accounts.friends(requireAccount(by))).friends.find((f) => f.name === against.friend);
     if (friend === undefined) throw new UserError('You can only race the best runs of friends.');
     const rival = friend ? ownerKey(friend.id) : against === 'own' ? by.token : null;

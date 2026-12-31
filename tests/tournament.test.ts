@@ -13,6 +13,7 @@ import { zoneKindsOf } from '../shared/rules/track.ts';
 import { championshipTable, drawBracket, drawHeats, duelWinner, knockoutTable, nextDuels, type Heat } from '../shared/rules/tournament.ts';
 import { firstLoop } from '../shared/tracks/index.ts';
 import { TestDatabase } from './database.ts';
+import { signUp } from './sign-up.ts';
 import { solve } from './solver.ts';
 
 const heat = (cars: (number | null)[], places: (number | null)[] | null = null): Heat => ({ cars, places });
@@ -323,6 +324,7 @@ describe('devices in a tournament', () => {
   };
   beforeEach(async () => {
     await database.clear();
+    await signUp(database, 'Ana', 'Ben');
     await start();
   });
   afterEach(() => app.close());
@@ -405,6 +407,14 @@ describe('devices in a tournament', () => {
     expect(rounds.map((r) => r.length)).toEqual([4, 2, 1]);
     expect(rounds.at(-1)![0]!.places).toContain(1);
   }, 60_000);
+  it('need an account to host one, but not to join', async () => {
+    const [ana, eve] = [await Device.connect(app.port, 1), await Device.connect(app.port, 3)];
+    eve.send({ ...create, player: 'Eve' });
+    expect((await eve.next('error')).message).toContain('account');
+    ana.send(create);
+    eve.send({ type: 'join', code: (await ana.next('tournament')).tournament.code, names: ['Eve'] });
+    await ana.next('tournament', (m) => m.tournament.entrants.length === 2);
+  });
   it('see the tournament disappear when the host leaves an empty lobby', async () => {
     const ana = await Device.connect(app.port, 1);
     ana.send(create);

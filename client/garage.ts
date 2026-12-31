@@ -78,13 +78,7 @@ const body = el('div', { className: 'garage-body' });
 function fill(): void {
   const look = lookNow();
   const focused = document.activeElement instanceof HTMLInputElement && body.contains(document.activeElement) ? document.activeElement.value : null;
-  const logIn = el('button', { type: 'button', className: 'primary', textContent: 'Log in' });
-  logIn.onclick = () => {
-    dialog.close();
-    account.open();
-  };
   body.replaceChildren(
-    ...(account.me ? [] : [el('p', { textContent: 'Unlocked cars, trails and upgrades belong to an account. Log in to win them.' }), logIn]),
     el('fieldset', {}, el('legend', { textContent: 'Car' }), el('div', { className: 'garage-items' }, ...CARS.map((car) => itemCard('car', car, { ...look, car: car.id }, characterLines(characterOf(car.id)))))),
     partSection(),
     el('fieldset', {}, el('legend', { textContent: 'Trail' }), el('div', { className: 'garage-items' }, ...TRAILS.map((trail) => itemCard('trail', trail, { ...look, trail: trail.id })))),
@@ -115,8 +109,14 @@ export function garageButton(text: string): HTMLButtonElement {
 
 const panel = el('section', { className: 'panel garage-panel' });
 
-/** The own car on the start page. */
+/** The own car on the start page, or for guests what an account would bring. */
 export function garagePanel(): HTMLElement {
+  if (!account.me) {
+    const create = el('button', { type: 'button', textContent: 'Create an account' });
+    create.onclick = () => account.offer('Races you finish with an account unlock cars, trails and upgrades.');
+    panel.replaceChildren(drawLook(PLAIN, 'blue'), el('div', {}, el('h1', { textContent: 'Garage' }), el('p', { className: 'hint', textContent: 'With an account, your races unlock other cars, trails and upgrades.' }), create));
+    return panel;
+  }
   const deeds = deedsNow();
   panel.replaceChildren(
     drawLook(lookNow(), 'blue'),
@@ -131,6 +131,7 @@ let known: { readonly name: string; readonly deeds: DeedCounts } | null = null;
 export function updateGarage(me: MeView | null): void {
   ahead = null;
   if (panel.isConnected) garagePanel();
+  if (!me) dialog.close();
   if (dialog.open) fill();
   // The window at the end of a race tells what that race has unlocked. A tournament has none.
   const news = me && known?.name === me.name ? newlyUnlocked(known.deeds, me.garage.deeds) : [];

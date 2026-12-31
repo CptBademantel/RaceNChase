@@ -110,7 +110,7 @@ export function showRace(view: RaceView): void {
   if (board.element.isConnected) {
     page.querySelector('.info')!.replaceWith(info);
     page.querySelector('.side')!.replaceWith(side);
-    updateChat(view);
+    updateChat();
   } else showWithChat(view, info, board.element, side);
   updateResult(view, state);
 }

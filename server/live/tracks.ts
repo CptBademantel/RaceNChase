@@ -1,4 +1,4 @@
-import type { Handlers, Live } from './live.ts';
+import { requireAccount, type Handlers, type Live } from './live.ts';
 
 /** Keeps the tracks to choose from up to date. */
 export interface TrackScreens {
@@ -16,7 +16,9 @@ export function trackScreens(live: Live): TrackScreens {
 }
 
 export const trackMessages = (live: Live): Handlers<'saveTrack' | 'deleteTrack'> => ({
-  saveTrack: async (m, { client, token }) => {
+  saveTrack: async (m, by) => {
+    requireAccount(by, 'Log in or create an account to save your track. Your drawing is kept on this device.');
+    const { client, token } = by;
     const id = await live.tracks.idFor(token, m.id);
     // Nobody waits for the check: it happens after this turn, and saving gets a turn of its own.
     void live.drawings.check(token, id, m.draft).then((track) => live.inTurn(async () => {

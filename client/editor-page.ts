@@ -1,5 +1,5 @@
 import { EDITOR } from './address.ts';
-import { page, send, showNotice, state } from './app.ts';
+import { account, page, send, showNotice, state } from './app.ts';
 import { isForWindow } from './dom.ts';
 import { Editor, forgetDrawing } from './editor.ts';
 import { goHome } from './navigation.ts';
@@ -22,6 +22,7 @@ export function showEditor(): void {
   document.title = 'Draw a track';
   editor = new Editor(track, {
     onSave: (id, draft) => {
+      if (!account.me) return account.offer('You need an account to save a track. Your drawing stays on the paper.');
       const save = ++saves;
       saving.set(save, editor!.snapshot);
       if (send({ type: 'saveTrack', id, draft, save })) return;

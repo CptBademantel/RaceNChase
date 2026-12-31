@@ -1,12 +1,12 @@
 # Cars and upgrades
 
-When you create a race, you choose under "Cars and upgrades" how cars drive:
+When you create a race, you choose under "Cars and upgrades" how cars drive. Only the first choice is there for guests:
 
 | Choice | What it means |
 | --- | --- |
 | All the same | Every car drives by the plain [rules](rules.md), and is only a look. |
 | Own cars | Everyone drives the car and upgrades from their [garage](garage.md). Guests drive the Classic. |
-| All cars | Everyone can take any car and upgrades for this race, with "Set up car" in the lobby. |
+| All cars | Everyone with an account can take any car and upgrades for this race, with "Set up car" in the lobby. Guests drive the Classic. |
 
 Only races in which all cars drive the same can be rated, and tournaments are always driven that way. AI cars get a random car with two upgrades.
 

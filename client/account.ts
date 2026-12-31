@@ -66,6 +66,8 @@ export class AccountMenu {
   readonly #newLink = el('div', { className: 'account-lists' });
   readonly #send: (message: ClientMessage) => boolean;
   #me: MeView | null = null;
+  /** Whether the window came up on the way to something else, which goes on after the login. */
+  #isOnTheWay = false;
   /** Which invites the bar above the page leaves out. The window always has all of them. */
   #hidden: (code: string) => boolean = () => false;
 
@@ -93,7 +95,15 @@ export class AccountMenu {
   }
 
   open(): void {
+    this.#isOnTheWay = false;
     this.#build(false);
+    this.#dialog.showModal();
+  }
+
+  /** Lets a guest create an account for something that needs one, and says what that is. */
+  offer(why: string): void {
+    this.#isOnTheWay = true;
+    this.#build(true, why);
     this.#dialog.showModal();
   }
 
@@ -103,6 +113,10 @@ export class AccountMenu {
     const news = me ? me.invites.length + me.asking.length : 0;
     this.button.replaceChildren(el('span', { textContent: me?.name ?? 'Log in' }), ...(news > 0 ? [el('b', { className: 'badge', textContent: String(news), ariaLabel: `${news} new` })] : []));
     this.hideInvites(this.#hidden);
+    if (me && this.#isOnTheWay) {
+      this.#isOnTheWay = false;
+      this.#dialog.close();
+    }
     if (before?.name !== me?.name || !before?.admin !== !me?.admin) this.#build(false);
     else this.#fillLists();
   }
@@ -165,18 +179,19 @@ export class AccountMenu {
       button('No thanks', () => this.#send({ type: 'declineInvite', code: invite.code }), 'quiet'));
   }
 
-  #build(create: boolean): void {
+  #build(create: boolean, why?: string): void {
     this.#say('');
     const close = button('Close', () => this.#dialog.close(), 'quiet');
     const title = this.#me?.name ?? (create ? 'Create an account' : 'Log in');
     this.#dialog.ariaLabel = title;
     this.#dialog.replaceChildren(el('div', { className: 'account-body' },
       el('div', { className: 'account-title' }, el('h1', { textContent: title }), close),
-      ...(this.#me ? this.#account() : this.#login(create))));
+      why !== undefined && el('p', { textContent: why }),
+      ...(this.#me ? this.#account() : this.#login(create, why))));
   }
 
-  #login(create: boolean): HTMLElement[] {
-    return [this.#loginForm(create), button(create ? 'I already have an account' : 'Create an account instead', () => this.#build(!create), 'quiet')];
+  #login(create: boolean, why?: string): HTMLElement[] {
+    return [this.#loginForm(create), button(create ? 'I already have an account' : 'Create an account instead', () => this.#build(!create, why), 'quiet')];
   }
 
   #pinForm(link: string): HTMLElement {

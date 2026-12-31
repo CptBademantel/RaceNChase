@@ -5,8 +5,7 @@ import { parseMessage } from '../server/messages.ts';
 import { Store } from '../server/store.ts';
 import type { ChatLine, ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import { TestDatabase } from './database.ts';
-
-const PIN = '482915';
+import { PIN, signUp } from './sign-up.ts';
 
 const database = new TestDatabase();
 afterAll(() => database.close());
@@ -15,6 +14,7 @@ let app: Awaited<ReturnType<typeof startApp>>;
 const start = async (): Promise<void> => void (app = await startApp({ port: 0, host: '127.0.0.1', database, pageDir: '.', aiPause: 0 }));
 beforeEach(async () => {
   await database.clear();
+  await signUp(database, 'Ana', 'Ben');
   await start();
 });
 afterEach(() => app.close());
@@ -70,14 +70,18 @@ it('shows what players say to everyone at the race, from the lobby on', async ()
   expect((await eve.last('chat')).lines.map((l) => l.text)).toEqual(['Hello there', 'Hi', 'Good luck']);
 });
 
-it('lets spectators write only with an account', async () => {
+it('lets only those write who have an account', async () => {
   const { ana, code } = await lobby();
-  ana.send({ type: 'start' });
   const eve = await device(3);
-  eve.send({ type: 'open', code });
-  await eve.last('race');
+  eve.send({ type: 'join', code, names: ['Eve'] });
+  await ana.last('race', (m) => m.race.seats.length === 4);
   eve.send({ type: 'say', code, text: 'Boo' });
   expect((await eve.last('error')).message).toMatch('Log in');
+  eve.send({ type: 'leave' });
+  await ana.last('race', (m) => m.race.seats.length === 3);
+  ana.send({ type: 'start' });
+  eve.send({ type: 'open', code });
+  await eve.last('race', (m) => m.race.status === 'racing');
   eve.send({ type: 'register', name: 'Eve', pin: PIN });
   await eve.last('me', (m) => m.me?.name === 'Eve');
   eve.send({ type: 'say', code, text: 'Go Ana' });

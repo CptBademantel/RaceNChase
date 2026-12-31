@@ -36,6 +36,7 @@ export function openEditor(id: string): void {
 }
 
 export function openNewTournament(): void {
+  if (!account.me) return account.offer('Players with an account can host tournaments. Everyone can join them.');
   history.pushState(null, '', NEW_TOURNAMENT);
   send({ type: 'close' });
   pages.showNewTournament();
@@ -52,6 +53,6 @@ export function followAddress(): void {
   if (codeInAddress()) return void send({ type: 'open', code: codeInAddress() });
   send({ type: 'close' });
   if (editorInAddress()) pages.showEditor();
-  else if (location.hash === NEW_TOURNAMENT) pages.showNewTournament();
+  else if (location.hash === NEW_TOURNAMENT && account.me) pages.showNewTournament();
   else pages.showHome();
 }

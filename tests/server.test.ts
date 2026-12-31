@@ -11,6 +11,7 @@ import type { TrackDraft } from '../shared/rules/draft.ts';
 import { builtInTracks, firstLoop } from '../shared/tracks/index.ts';
 import { ZONE_KINDS } from '../shared/rules/track.ts';
 import { TestDatabase } from './database.ts';
+import { signUp } from './sign-up.ts';
 import { solve } from './solver.ts';
 
 const token = (n: number) => String(n).repeat(32);
@@ -301,13 +302,41 @@ describe('AI opponents', () => {
   });
 });
 
+describe('guests', () => {
+  it('race, but not with cars that drive differently or upgrades', async () => {
+    await signUp(database, 'Ana');
+    const [ana, eve] = [await Device.connect(app.port, 1), await Device.connect(app.port, 2)];
+    for (const cars of ['own', 'all'] as const) {
+      eve.send({ ...create, cars });
+      expect((await eve.next('error')).message).toContain('account');
+    }
+    eve.send({ type: 'solo', trackId: 'first-loop', laps: 1, time: 'none', zones: [], name: 'Eve', against: 'nobody', traits: true });
+    expect((await eve.next('error')).message).toContain('account');
+    ana.send({ ...create, cars: 'all', names: ['Ana'] });
+    eve.send({ type: 'join', code: (await ana.race()).code, names: ['Eve'] });
+    await eve.race();
+    eve.send({ type: 'setBuild', seat: 1, car: 'rally', parts: [] });
+    expect((await eve.next('error')).message).toContain('account');
+    ana.send({ type: 'start' });
+    expect((await eve.race((r) => r.status === 'racing')).seats[1]!.build).toEqual({ car: 'classic', parts: [] });
+    eve.send({ ...create, names: ['Eve'] });
+    expect((await eve.race((r) => r.status === 'lobby')).cars).toBe('same');
+  });
+});
+
 describe('drawn tracks', () => {
   const p = (x: number, y: number) => ({ x, y });
   const draft: TrackDraft = {
     name: 'Box', width: 20, height: 20, forward: p(1, 0), line: [p(10, 1), p(10, 7)],
     outer: [p(1, 1), p(19, 1), p(19, 19), p(1, 19)], inner: [p(7, 7), p(13, 7), p(13, 13), p(7, 13)],
   };
-  it('reach every device, survive a restart and belong to the device that drew them', async () => {
+  beforeEach(() => signUp(database, 'Ana', 'Ben'));
+  it('need an account', async () => {
+    const eve = await Device.connect(app.port, 3);
+    eve.send({ type: 'saveTrack', id: null, draft });
+    expect((await eve.next('error')).message).toContain('account');
+  });
+  it('reach every device, survive a restart and belong to the account that drew them', async () => {
     const ana = await Device.connect(app.port, 1);
     const ben = await Device.connect(app.port, 2);
     ana.send({ type: 'saveTrack', id: null, draft });
