@@ -19,7 +19,7 @@ export interface AccountScreens {
 }
 
 export function accountScreens(live: Live): AccountScreens {
-  const { clients, store, accounts, races, tournaments, tracks } = live;
+  const { clients, store, accounts, races, tournaments } = live;
 
   const viewMe = async (client: Client, online: ReadonlyMap<string, RaceRecord | null>): Promise<MeView | null> => {
     const { token } = client;
@@ -107,7 +107,7 @@ export function accountScreens(live: Live): AccountScreens {
     }
     const me = await viewMe(client, await live.whereabouts());
     client.toldMe = JSON.stringify(me);
-    live.send(client, { type: 'welcome', tracks: await tracks.list(token), me });
+    live.send(client, { type: 'welcome', tracks: await live.tracksOf(token), me });
     await live.sendList(client, token, await races.recent(), await tournaments.recent());
   };
 
@@ -146,7 +146,7 @@ export function accountScreens(live: Live): AccountScreens {
         continue;
       }
       c.token = token;
-      live.send(c, { type: 'tracks', tracks: await tracks.list(token) });
+      live.send(c, { type: 'tracks', tracks: await live.tracksOf(token) });
     }
     // Who plays and who only watches may both have changed.
     const affected = [...clients].filter((c) => c.token && changed.has(c.token));

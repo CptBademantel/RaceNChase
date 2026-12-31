@@ -1,5 +1,6 @@
 import type { Track } from '../../shared/rules/track.ts';
 import type { Query, Row } from '../database.ts';
+import { DELETED } from './races.ts';
 
 export interface TrackRecord {
   readonly track: Track;
@@ -37,6 +38,19 @@ export class TrackTable {
 
   async all(): Promise<TrackRecord[]> {
     return (await this.#query('SELECT data, owner FROM tracks ORDER BY position, added')).map(toTrack);
+  }
+
+  /** The built-in tracks and those of these owners. */
+  async of(owners: readonly string[]): Promise<TrackRecord[]> {
+    return (await this.#query('SELECT data, owner FROM tracks WHERE owner IS NULL OR owner = ANY($1) ORDER BY position, added', [[...owners]])).map(toTrack);
+  }
+
+  /** How many tracks have been drawn, by one owner or by everybody who still has an account or a browser here. */
+  async countDrawn(owner?: string): Promise<number> {
+    const [row] = owner === undefined
+      ? await this.#query('SELECT count(*) AS count FROM tracks WHERE owner IS NOT NULL AND owner <> $1', [DELETED])
+      : await this.#query('SELECT count(*) AS count FROM tracks WHERE owner = $1', [owner]);
+    return Number(row!.count);
   }
 
   async find(id: string): Promise<TrackRecord | null> {

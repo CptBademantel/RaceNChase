@@ -46,7 +46,7 @@ export function trackSaved(save: number | undefined): void {
   }
   forgetDrawing(saved);
   if (editor?.paper.isConnected) goHome();
-  showNotice('Your track is saved. Everyone on this server can race on it.');
+  showNotice('Your track is saved. You and your friends can race on it.');
 }
 
 window.addEventListener('keydown', (event) => {

@@ -8,7 +8,7 @@ import { ratingObstacle } from './rating.ts';
 import { colorOf, hostOf, playsIn, roomFor } from './seats.ts';
 import { buildsOf } from './builds.ts';
 import { firstStartOf, lastHumanMove, stateOf } from './state.ts';
-import { mayWatch } from './watching.ts';
+import { mayWatch, maySee } from './watching.ts';
 
 /** The race as one device gets to see it. */
 export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRecord, token: string, isConnected: (token: string) => boolean, watchers = 0, waitLeft = 0, outIn: (owner: string) => number | null = () => null): Promise<RaceView> {
@@ -68,10 +68,10 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
   };
 }
 
-/** Lobbies anyone can join, running races this device may watch, and its own races. */
+/** Lobbies and running races that this device may see, and its own races. */
 export function listRaces(token: string, friends: ReadonlySet<string>, recent: readonly RaceRecord[], isLive: (race: RaceRecord) => boolean): RaceSummary[] {
   return recent
-    .filter((race) => playsIn(race, token) || race.status === 'lobby' || (race.status === 'racing' && mayWatch(race, token, friends) && isLive(race)))
+    .filter((race) => playsIn(race, token) || (race.status === 'lobby' && maySee(race, token, friends)) || (race.status === 'racing' && mayWatch(race, token, friends) && isLive(race)))
     .map((race) => ({
       code: race.code,
       status: race.status,
