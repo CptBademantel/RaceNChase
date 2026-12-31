@@ -7,11 +7,13 @@ import { AiDriver, type InTurn } from './ai-driver.ts';
 import { keepClean } from './clean-up.ts';
 import { Drawings } from './drawings.ts';
 import { UserError } from './errors.ts';
+import { serveGarmin, type AnswerGarmin } from './garmin.ts';
 import type { Guests } from './guests.ts';
 import { accountScreens } from './live/accounts.ts';
 import { adminScreens } from './live/admin.ts';
 import { chatScreens } from './live/chat.ts';
 import { friendScreens } from './live/friends.ts';
+import { garminScreens } from './live/garmin.ts';
 import { guestScreens } from './live/guests.ts';
 import { leavingScreens } from './live/leaving.ts';
 import { MessageLimits } from './live/limits.ts';
@@ -44,6 +46,7 @@ function connectParts(base: LiveBase): Live {
     ...adminScreens(live),
     ...chatScreens(live),
     ...friendScreens(live),
+    ...garminScreens(),
     ...guestScreens(live),
     ...leavingScreens(live),
     ...listScreens(live),
@@ -61,7 +64,7 @@ function connectParts(base: LiveBase): Live {
 export function serveLive(
   http: Server, races: Races, tournaments: Tournaments, tracks: Tracks, accounts: Accounts, guests: Guests, store: Store,
   { guestIdsAfter, aiPause, comeBackTime, behindProxy, development }: { guestIdsAfter: number; aiPause: number; comeBackTime: number; behindProxy: boolean; development: boolean },
-): { close: () => Promise<void> } {
+): { garmin: AnswerGarmin; close: () => Promise<void> } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const clients = new Set<Client>();
 
@@ -130,6 +133,11 @@ export function serveLive(
     });
   });
 
+  const hasRoom = (address: string | null): boolean =>
+    clients.size < MAX_ALL_CONNECTIONS && (address === null || [...clients].filter((c) => c.address === address).length < MAX_CONNECTIONS);
+
+  const garmin = serveGarmin(live, hasRoom, (link, address) => wss.emit('connection', link.asSocket, address), behindProxy);
+
   // Vite uses the same port for its own live reload during development, so only take our path.
   http.on('upgrade', (request, socket, head) => {
     // Not with new URL, which throws on an address like "//". Out here that would end the whole server.
@@ -139,8 +147,7 @@ export function serveLive(
       return;
     }
     const address = behindProxy ? addressOf(request.headers['x-forwarded-for']) : null;
-    if (clients.size >= MAX_ALL_CONNECTIONS) return void socket.destroy();
-    if (address !== null && [...clients].filter((c) => c.address === address).length >= MAX_CONNECTIONS) return void socket.destroy();
+    if (!hasRoom(address)) return void socket.destroy();
     wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, address));
   });
 
@@ -153,7 +160,9 @@ export function serveLive(
   }, HEARTBEAT);
 
   return {
+    garmin: garmin.answer,
     close: async () => {
+      garmin.close();
       clearInterval(heartbeat);
       live.stopChecking();
       live.stopCarryingOver();

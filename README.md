@@ -108,6 +108,7 @@ Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the se
 | [Garage](docs/garage.md) | Cars, trails and upgrades to unlock |
 | [Cars and upgrades](docs/upgrades.md) | Races in which cars drive differently |
 | [Tournaments](docs/tournaments.md) | Championship and knockout |
+| [Garmin watch](docs/garmin.md) | Racing from the wrist |
 | [Reports](docs/reports.md) | What admins can do about bad messages and names |
 | [Watching](docs/watching.md) | Who can watch a race |
 | [Chat](docs/chat.md) | Talking at a race |

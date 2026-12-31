@@ -220,6 +220,15 @@ export class Accounts {
     return now;
   }
 
+  /** Logs a watch in to the account of somebody who is logged in already and has typed its code. */
+  async logInWatch(id: number, device: string, session: string): Promise<void> {
+    await this.#store.together(async (inside) => {
+      const account = await inside.accounts.lock(id);
+      if (!account || account.blocked) throw new UserError(BLOCKED);
+      await inside.logins.add(secretKey(session), id, secretKey(device));
+    });
+  }
+
   async logOut(session: string): Promise<void> {
     await this.#store.logins.delete(secretKey(session));
   }

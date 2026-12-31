@@ -2,6 +2,7 @@ import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH, type AdminView, type Clie
 import { RATED_MODES, SETTLED_AFTER, type Rating } from '../shared/rules/rating.ts';
 import { reportRows } from './reports.ts';
 import { timeName } from './clock.ts';
+import { garminForm } from './garmin.ts';
 import { el, plural, sureButton } from './dom.ts';
 
 /** A question mark says that the rating is still a first guess, as chess sites do. */
@@ -254,6 +255,7 @@ export class AccountMenu {
       this.#lists,
       add,
       ...(this.#me?.admin ? [this.#admin()] : []),
+      garminForm(this.#send),
       el('details', {}, el('summary', { textContent: 'Change PIN' }), change),
       this.#deletion(),
       button('Log out', () => this.#send({ type: 'logout' })),

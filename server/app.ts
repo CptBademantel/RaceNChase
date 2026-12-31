@@ -77,7 +77,9 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   const tracks = await Tracks.open(store, options.behindProxy === true && options.inviteOnly !== true);
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
-  const http = createServer((request, response) => listener(request, response));
+  const http = createServer((request, response) => {
+    if (!live.garmin(request, response)) listener(request, response);
+  });
   const live = serveLive(http, races, new Tournaments(store, races, tracks), tracks, new Accounts(store, { inviteOnly: options.inviteOnly === true, guests }), guests, store, {
     guestIdsAfter: options.guestIdsAfter ?? 10 * 60_000,
     aiPause: options.aiPause ?? 600,
