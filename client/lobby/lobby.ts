@@ -35,13 +35,13 @@ export function showLobby(view: RaceView): void {
   if (view.youHost) {
     const watch = el('select', { id: 'watch' }, ...Object.entries(WATCH_NAMES).map(([value, textContent]) => el('option', { value, textContent, selected: value === view.watch })));
     watch.onchange = () => send({ type: 'setWatch', watch: watch.value as WatchMode });
-    actions.push(el('div', { className: 'field' }, el('label', { htmlFor: 'watch', textContent: 'Who can watch' }), watch));
+    actions.push(el('div', { className: 'field' }, el('label', { htmlFor: 'watch', textContent: 'Who can see this race' }), watch, el('p', { className: 'hint', textContent: 'Anyone with the link or the code can still join.' })));
     const start = el('button', { type: 'button', className: 'primary', textContent: 'Start race', disabled: view.seats.length < MIN_PLAYERS });
     start.onclick = () => send({ type: 'start' });
     actions.push(start);
     if (view.seats.length < MIN_PLAYERS) actions.push(el('p', { className: 'hint', textContent: 'Add an AI opponent or wait for another player to start.' }));
   } else if (joined) {
-    actions.push(el('p', { className: 'hint', textContent: `Waiting for ${view.seats.find((s) => !s.ai)!.name} to start the race. Who can watch: ${WATCH_NAMES[view.watch].toLowerCase()}.` }));
+    actions.push(el('p', { className: 'hint', textContent: `Waiting for ${view.seats.find((s) => !s.ai)!.name} to start the race. Who can see it: ${WATCH_NAMES[view.watch].toLowerCase()}.` }));
   }
   const back = el('button', { type: 'button', className: 'quiet', textContent: joined ? 'Leave race' : 'Back' });
   back.onclick = () => (joined ? send({ type: 'leave' }) : goHome());

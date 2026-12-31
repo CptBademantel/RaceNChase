@@ -74,7 +74,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
   // After the import, which can bring along records of older versions.
   const guests = await Guests.open(store);
   await countOldRaces(store);
-  const tracks = await Tracks.open(store);
+  const tracks = await Tracks.open(store, options.behindProxy === true && options.inviteOnly !== true);
   const races = new Races(store, tracks);
   let listener: RequestListener = (_request, response) => void response.writeHead(503).end();
   const http = createServer((request, response) => listener(request, response));

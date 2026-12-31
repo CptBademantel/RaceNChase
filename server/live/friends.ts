@@ -55,27 +55,37 @@ export function friendScreens(live: Live): FriendScreens {
   return { friendsOf, friendsChanged, whereabouts };
 }
 
-export const friendMessages = (live: Live): Handlers<'addFriend' | 'removeFriend' | 'invite' | 'declineInvite'> => ({
-  addFriend: async (m, by) => {
-    await live.accounts.addFriend(requireAccount(by), m.name);
-    return live.friendsChanged();
-  },
-  removeFriend: async (m, by) => {
-    await live.accounts.removeFriend(requireAccount(by), m.name);
-    return live.friendsChanged();
-  },
-  /** Into the lobby on the screen, which can be that of a race or of a tournament. */
-  invite: async (m, by) => {
-    const { code, tournament } = by.client;
-    if (!code) return;
-    const id = requireAccount(by);
-    const friend = (await live.accounts.friends(id)).friends.find((f) => f.name === m.name);
-    if (!friend) throw new UserError('You can only invite friends.');
-    const { name } = (await live.store.accounts.find(id))!;
-    return code === tournament ? live.tournaments.invite(by.token, code, name, friend.id) : live.races.invites.add(by.token, code, name, friend.id);
-  },
-  declineInvite: async (m, by) => {
-    await live.tournaments.declineInvite(requireAccount(by), m.code);
-    return live.races.invites.decline(requireAccount(by), m.code);
-  },
-});
+export const friendMessages = (live: Live): Handlers<'addFriend' | 'removeFriend' | 'invite' | 'declineInvite'> => {
+  /** Friends see each other's drawn tracks. */
+  const tracks = async (token: string, friends: ReadonlySet<string>): Promise<void> => {
+    if (live.tracks.areForFriends) await live.sendTracksTo(new Set([token, ...friends]));
+  };
+
+  return {
+    addFriend: async (m, by) => {
+      await live.accounts.addFriend(requireAccount(by), m.name);
+      await live.friendsChanged();
+      return tracks(by.token, await live.friendsOf(by.token));
+    },
+    removeFriend: async (m, by) => {
+      const before = await live.friendsOf(by.token);
+      await live.accounts.removeFriend(requireAccount(by), m.name);
+      await live.friendsChanged();
+      return tracks(by.token, before);
+    },
+    /** Into the lobby on the screen, which can be that of a race or of a tournament. */
+    invite: async (m, by) => {
+      const { code, tournament } = by.client;
+      if (!code) return;
+      const id = requireAccount(by);
+      const friend = (await live.accounts.friends(id)).friends.find((f) => f.name === m.name);
+      if (!friend) throw new UserError('You can only invite friends.');
+      const { name } = (await live.store.accounts.find(id))!;
+      return code === tournament ? live.tournaments.invite(by.token, code, name, friend.id) : live.races.invites.add(by.token, code, name, friend.id);
+    },
+    declineInvite: async (m, by) => {
+      await live.tournaments.declineInvite(requireAccount(by), m.code);
+      return live.races.invites.decline(requireAccount(by), m.code);
+    },
+  };
+};
