@@ -38,4 +38,4 @@ The app plays on https://racenchase.de. For another server, change `resources/se
 | `source/GameInput.mc`, `source/Menus.mc` | Buttons, touches and menus |
 | `tests/` | Runs the app in Node against a real server, with `npm test` in the folder above. No Garmin tools needed. |
 
-The tests translate the Monkey C to JavaScript and put a simple watch around it. They find mistakes in what the app does, but only the real compiler and the simulator show whether it runs on every watch.
+The tests translate the Monkey C to JavaScript and put a simple watch around it. They find mistakes in what the app does. Whether it compiles for every watch, only Garmin's compiler can say.

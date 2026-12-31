@@ -192,8 +192,9 @@ describe('a long track', () => {
     watch.press('menu');
     watch.choose('Whole track');
     expect(watch.crash).toBeNull();
-    // Older watches stop an app after some 120,000 instructions in one go. One step here is about five of those.
-    expect(watch.mostSteps).toBeLessThan(24_000);
+    // The Forerunner 245 and 255 stop an app after 120,000 instructions in one go, and most others after 240,000.
+    // One step here is a handful of those.
+    expect(watch.mostSteps).toBeLessThan(18_000);
   });
 });
 

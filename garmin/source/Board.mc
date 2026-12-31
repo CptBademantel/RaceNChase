@@ -61,8 +61,11 @@ class Board {
         dc.setColor(Colors.OUTSIDE, Colors.OUTSIDE);
         dc.fillRectangle(0, 0, width, larger(toY(first), 0));
         dc.fillRectangle(0, toY(last), width, larger(height - toY(last), 0));
+        var top = toY(first);
         for (var row = first; row < last; row++) {
-            drawOutside(dc, track.strip(row), toY(row), toY(row + 1), width);
+            var bottom = toY(row + 1);
+            drawOutside(dc, track.strip(row), top, bottom, width);
+            top = bottom;
         }
         drawWall(dc, track.outer);
         drawWall(dc, track.inner);
@@ -87,21 +90,25 @@ class Board {
 
     //! Everything in a strip that is not track: before the first wall, between the second and the third, and so on.
     private function drawOutside(dc, walls, top, bottom, width) {
+        // Hundreds of walls come through here when the whole track is shown, so this does without toX.
+        var left = _left + 0.5;
+        var cell = _cell;
         var topBefore = 0;
         var bottomBefore = 0;
         for (var i = 0; i < walls.size(); i += 4) {
-            fill(dc, topBefore, toX(walls[i]), bottomBefore, toX(walls[i + 1]), top, bottom, width);
-            topBefore = toX(walls[i + 2]);
-            bottomBefore = toX(walls[i + 3]);
+            var topLeft = topBefore;
+            var bottomLeft = bottomBefore;
+            var topRight = left + walls[i] * cell;
+            var bottomRight = left + walls[i + 1] * cell;
+            topBefore = left + walls[i + 2] * cell;
+            bottomBefore = left + walls[i + 3] * cell;
+            if ((topRight > 0 || bottomRight > 0) && (topLeft < width || bottomLeft < width)) {
+                dc.fillPolygon([[topLeft, top], [topRight, top], [bottomRight, bottom], [bottomLeft, bottom]]);
+            }
         }
-        fill(dc, topBefore, width, bottomBefore, width, top, bottom, width);
-    }
-
-    private function fill(dc, topLeft, topRight, bottomLeft, bottomRight, top, bottom, width) {
-        if ((topRight <= 0 && bottomRight <= 0) || (topLeft >= width && bottomLeft >= width)) {
-            return;
+        if (topBefore < width || bottomBefore < width) {
+            dc.fillPolygon([[topBefore, top], [width, top], [width, bottom], [bottomBefore, bottom]]);
         }
-        dc.fillPolygon([[topLeft, top], [topRight, top], [bottomRight, bottom], [bottomLeft, bottom]]);
     }
 
     private function drawWall(dc, wall) {
