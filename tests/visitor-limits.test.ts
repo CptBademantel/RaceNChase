@@ -62,7 +62,7 @@ it('clears old races and best runs of guests, and keeps those of accounts', asyn
   const race = (code: string, account?: number): RaceRecord => ({
     code, status: 'over', track: firstLoop, laps: 1, seats: [{ name: 'X', owner: `guest:${code}` }, { name: 'Y', owner: account ? `account:${account}` : 'guest:y', ...(account && { account }) }], moves: [], updatedAt: 1_000,
   });
-  for (const r of [race('GONE'), race('KEPT', 1), { ...race('CUPS'), tournament: { code: 'CUPX', name: 'Cup', round: 1 } }]) await store.races.save(r);
+  for (const r of [race('GONE'), race('KEPT', 1), { ...race('MOVD'), seats: [{ name: 'Z', owner: 'account:1' }] }, { ...race('CUPS'), tournament: { code: 'CUPX', name: 'Cup', round: 1 } }]) await store.races.save(r);
   const run = { name: 'X', turns: 9, past: 1, run: { start: 0, moves: [] } } as unknown as Parameters<Store['runs']['save']>[0];
   for (const owner of ['guest:x', 'account:1']) await store.runs.save({ ...run, owner }, 'course');
   const now = Date.now();
@@ -71,7 +71,7 @@ it('clears old races and best runs of guests, and keeps those of accounts', asyn
   await cleanUp(store, now + 364 * DAY);
   expect(await store.runs.of(['guest:x', 'account:1'], 'course')).toHaveLength(2);
   expect(await store.races.find('GONE')).toBeNull();
-  for (const code of ['KEPT', 'CUPS']) expect(await store.races.find(code)).not.toBeNull();
+  for (const code of ['KEPT', 'MOVD', 'CUPS']) expect(await store.races.find(code)).not.toBeNull();
   await cleanUp(store, now + 366 * DAY);
   expect((await store.runs.of(['guest:x', 'account:1'], 'course')).map((r) => r.owner)).toEqual(['account:1']);
 });
