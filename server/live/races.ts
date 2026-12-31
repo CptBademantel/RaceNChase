@@ -54,7 +54,7 @@ export function raceScreens(live: Live): RaceScreens {
     const tournament = before.waiting ? await store.tournaments.find(before.tournament!.code) : null;
     if (tournament) await live.keepWaiting(tournament);
     await sendRace(race);
-    if (!race.tournament) await live.sendLists();
+    if (!race.tournament) live.refreshLists();
     else if (race.status === 'over') {
       const after = await tournaments.record(race);
       if (after) await live.sendTournament(after);
@@ -120,7 +120,7 @@ export const raceMessages = (live: Live): Handlers<'create' | 'join' | 'open' | 
   },
   close: async (_, { client, token }) => {
     const before = live.lookAt(client, null, null);
-    await live.sendList(client, token, await live.races.recent(), await live.tournaments.recent());
+    await live.sendList(client, token);
     return live.lookedAway(token, before);
   },
 });
@@ -136,7 +136,7 @@ export const raceScreenMessages = (live: Live): ScreenHandlers<'leave' | 'addAi'
         live.send(c, { type: 'closed' });
       }
     }
-    return live.sendLists();
+    return live.refreshLists();
   },
   addAi: async (m, by, code) => live.showRace(by, await live.races.lobby.addAi(by.token, code, m.level)),
   removeAi: async (m, by, code) => live.showRace(by, await live.races.lobby.removeAi(by.token, code, m.seat)),

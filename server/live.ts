@@ -95,7 +95,7 @@ export function serveLive(
   const stopCleaning = behindProxy ? keepClean(store, inTurn, report) : () => {};
 
   wss.on('connection', (socket: WebSocket, address: string | null) => {
-    const client: Client = { socket, address, device: null, session: null, token: null, code: null, tournament: null, playerSearch: '', alive: true, toldMe: 'null' };
+    const client: Client = { socket, address, device: null, session: null, token: null, code: null, tournament: null, playerSearch: '', olderRaces: [], toldLists: '', alive: true, toldMe: 'null' };
     clients.add(client);
     socket.on('pong', () => (client.alive = true));
     socket.on('error', () => socket.terminate());
@@ -169,6 +169,7 @@ export function serveLive(
       await drawings.close();
       await queue;
       await live.stopRefreshing();
+      await live.stopLists();
       live.stopClocks();
       live.stopWaiting();
       live.stopLeaving();

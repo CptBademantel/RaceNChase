@@ -6,7 +6,7 @@ import type { Drawings } from '../drawings.ts';
 import { UserError } from '../errors.ts';
 import type { Guests } from '../guests.ts';
 import type { Races } from '../races.ts';
-import type { Store } from '../store.ts';
+import type { RaceRecord, Store } from '../store.ts';
 import type { Tournaments } from '../tournaments.ts';
 import type { Tracks } from '../tracks.ts';
 import type { AccountScreens } from './accounts.ts';
@@ -39,6 +39,10 @@ export interface Client {
   tournament: string | null;
   /** What an admin looks for in the list of players. */
   playerSearch: string;
+  /** Unfinished races of its own from when it came to the start page. */
+  olderRaces: readonly RaceRecord[];
+  /** The lists that it has. */
+  toldLists: string;
   alive: boolean;
   /** What it was last told about its account, so it only hears about changes. */
   toldMe: string;

@@ -173,6 +173,12 @@ export class RaceTable {
     return (await this.#query(`SELECT data FROM races WHERE ${SAME_RULES}`)).map((row) => row.data as RaceRecord);
   }
 
+  /** The latest races this owner has not finished yet. */
+  async unfinishedOf(owner: string): Promise<RaceRecord[]> {
+    const rows = await this.#query(`SELECT data FROM races WHERE data->'seats' @> $1 AND status <> 'over' AND data->'tournament' IS NULL AND ${SAME_RULES} ORDER BY updated_at DESC LIMIT 20`, [JSON.stringify([{ owner }])]);
+    return rows.map((row) => row.data as RaceRecord);
+  }
+
   /** Every race this owner has a seat in. */
   async of(owner: string): Promise<RaceRecord[]> {
     const rows = await this.#query(`SELECT data FROM races WHERE data->'seats' @> $1 AND ${SAME_RULES}`, [JSON.stringify([{ owner }])]);
