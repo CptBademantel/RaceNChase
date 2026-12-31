@@ -1,4 +1,4 @@
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
@@ -9,6 +9,7 @@ import type { Database } from './database.ts';
 import { countOldRaces } from './garage.ts';
 import { Guests } from './guests.ts';
 import { importSqlite } from './import-sqlite.ts';
+import { LEGAL_LINKS, legalPages, type Operator } from './legal.ts';
 import { serveLive } from './live.ts';
 import { Races } from './races.ts';
 import { Store } from './store.ts';
@@ -22,15 +23,24 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
-/** Serves the built game page. */
-function serveFiles(folder: string): RequestListener {
+/** Serves the built game page, and who runs the server if that is known. */
+function serveFiles(folder: string, operator: Operator | null): RequestListener {
   const root = resolve(folder);
+  const legal = legalPages(operator);
+  /** Read again each time, like any other file. */
+  const startPage = (): string => readFileSync(join(root, 'index.html'), 'utf8').replace('</body>', `${LEGAL_LINKS}</body>`);
   return (request, response) => {
     const fail = (status: number, text: string): void => void response.writeHead(status, { 'content-type': 'text/plain' }).end(text);
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Method not allowed');
     let file: string;
     try {
       const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+      const text = legal.get(path) ?? (operator && (path === '/' || path === '/index.html') ? startPage() : null);
+      if (text !== null) {
+        // The name and address of a person are for visitors, not for search engines.
+        response.writeHead(200, { 'content-type': TYPES['.html']!, 'cache-control': 'no-cache', ...(legal.has(path) && { 'x-robots-tag': 'noindex' }) });
+        return void response.end(request.method === 'HEAD' ? undefined : text);
+      }
       file = resolve(join(root, path === '/' ? 'index.html' : path));
       if (!file.startsWith(root + sep) || !statSync(file).isFile()) return fail(404, 'Not found');
     } catch {
@@ -66,6 +76,8 @@ export interface AppOptions {
   readonly inviteOnly?: boolean;
   /** Whether every connection comes through a proxy of our own, which says where it really comes from. */
   readonly behindProxy?: boolean;
+  /** Who runs the server, for its imprint and what it says about data protection. */
+  readonly operator?: Operator | null;
 }
 
 export async function startApp(options: AppOptions): Promise<{ port: number; close: () => Promise<void> }> {
@@ -88,7 +100,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {
-    listener = serveFiles(options.pageDir);
+    listener = serveFiles(options.pageDir, options.operator ?? null);
   } else {
     const { createServer: createVite } = await import('vite');
     const vite = await createVite({ server: { middlewareMode: true, hmr: { server: http } } });

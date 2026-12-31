@@ -3,6 +3,7 @@ import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startApp } from './app.ts';
 import { connect } from './database.ts';
+import { operatorFrom } from './operator.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const development = process.argv.includes('--dev');
@@ -30,6 +31,14 @@ function isOn(name: string): boolean {
   return value === 'yes';
 }
 
+let operator;
+try {
+  operator = operatorFrom(process.env);
+} catch (error) {
+  console.error((error as Error).message);
+  process.exit(1);
+}
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   console.error('Set DATABASE_URL to a PostgreSQL database, for example postgres://race:race@localhost:5432/race.');
@@ -42,9 +51,10 @@ const database = await connect(databaseUrl).catch((error: NodeJS.ErrnoException)
 
 try {
   const inviteOnly = isOn('INVITE_ONLY');
-  const app = await startApp({ port, host, database, dataDir, inviteOnly, behindProxy: isOn('BEHIND_PROXY'), ...(development ? {} : { pageDir }) });
+  const app = await startApp({ port, host, database, dataDir, inviteOnly, behindProxy: isOn('BEHIND_PROXY'), operator, ...(development ? {} : { pageDir }) });
   console.log(`Race n Chase is running.\n  On this machine:  http://localhost:${app.port}`);
   if (inviteOnly) console.log('  Only people with an invite can get in.');
+  else if (isOn('BEHIND_PROXY') && !operator) console.log('  It is open to everyone, but has no imprint. See docs/public.md.');
   // Inside a container these would be the container's own addresses, which nobody else can open.
   if (host === '0.0.0.0' && !existsSync('/.dockerenv')) {
     for (const net of Object.values(networkInterfaces()).flat()) {
