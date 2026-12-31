@@ -3,6 +3,7 @@ import type { AdminNews, AdminRequest } from './protocol/admin.ts';
 import type { ChatNews, ChatRequest } from './protocol/chat.ts';
 import type { FriendRequest } from './protocol/friends.ts';
 import type { GarageRequest } from './protocol/garage.ts';
+import type { GarminNews, GarminRequest } from './protocol/garmin.ts';
 import type { RaceNews, RaceRequest } from './protocol/races.ts';
 import type { ReportNews, ReportRequest } from './protocol/reports.ts';
 import type { RunNews, RunRequest } from './protocol/runs.ts';
@@ -17,6 +18,7 @@ export * from './protocol/admin.ts';
 export * from './protocol/chat.ts';
 export * from './protocol/friends.ts';
 export * from './protocol/garage.ts';
+export * from './protocol/garmin.ts';
 export * from './protocol/races.ts';
 export * from './protocol/reports.ts';
 export * from './protocol/runs.ts';
@@ -31,6 +33,7 @@ export type ClientMessage =
   | ChatRequest
   | FriendRequest
   | GarageRequest
+  | GarminRequest
   | RaceRequest
   | ReportRequest
   | RunRequest
@@ -42,6 +45,7 @@ export type ServerMessage =
   | AccountNews
   | AdminNews
   | ChatNews
+  | GarminNews
   | RaceNews
   | ReportNews
   | RunNews

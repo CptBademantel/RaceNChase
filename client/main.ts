@@ -83,6 +83,9 @@ function receive(message: ServerMessage): void {
     case 'pinChanged':
       account.say('Your PIN is changed.');
       return;
+    case 'garminLinked':
+      account.say('Your watch is connected.');
+      return;
     case 'tracks':
       state.tracks = message.tracks;
       return updateTracks();

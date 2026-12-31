@@ -7,6 +7,7 @@ import { chatMessages } from './chat.ts';
 import { deletionMessages } from './deletion.ts';
 import { friendMessages } from './friends.ts';
 import { buildMessages, garageMessages } from './garage.ts';
+import { garminMessages } from './garmin.ts';
 import type { Client, Handlers, Live } from './live.ts';
 import { raceMessages, raceScreenMessages } from './races.ts';
 import { reportMessages } from './reports.ts';
@@ -43,6 +44,7 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
     ...deletionMessages(live),
     ...friendMessages(live),
     ...garageMessages(live),
+    ...garminMessages(live),
     ...raceMessages(live),
     ...reportMessages(live),
     ...runMessages(live),
