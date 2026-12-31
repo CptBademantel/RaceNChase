@@ -1,6 +1,7 @@
 import { isOnSegment, leavesTrackAt, samePoint, type Point } from './geometry.ts';
 import { speedOf, steer, type Accel } from './steering.ts';
 import { lineCrossing, pastLine, type Track } from './track.ts';
+import { crashPenalty, NO_TRAITS, type Traits } from './traits.ts';
 
 /** For a race with others. Racing against a saved run takes only one. */
 export const MIN_PLAYERS = 2;
@@ -13,9 +14,14 @@ export interface RaceConfig {
   readonly players: number;
   /** The starting point of the first car, counted from 0. Only somebody who drives alone can have another one than 0. */
   readonly firstStart?: number;
+  /** What makes each car drive differently, by player. Missing when they all drive the same. */
+  readonly traits?: readonly Traits[];
 }
 
+export const traitsOf = (config: RaceConfig, player: number): Traits => config.traits?.[player] ?? NO_TRAITS;
+
 export { ACCELS, speedOf, type Accel } from './steering.ts';
+export { crashPenalty, type Traits } from './traits.ts';
 
 export type OptionKind = 'safe' | 'crash' | 'blocked';
 
@@ -64,8 +70,6 @@ export interface RaceState {
   readonly events: readonly RaceEvent[];
 }
 
-export const crashPenalty = (speed: number): number => Math.ceil(speed / 2);
-
 /** Where a move into a wall ends. A car that crashes into others stays where it is. */
 export function hitPoint(track: Track, from: Point, to: Point): Point {
   const at = leavesTrackAt(from, to, track.outer, track.inner) ?? 0;
@@ -99,11 +103,11 @@ export function startRace(config: RaceConfig): RaceState {
 }
 
 /**
- * Every way to go on for a car: nine, or fewer on oil and gravel. This is the one place that knows what a wall
+ * Every way to go on for a car: nine, fewer on oil and gravel, and others for a car with traits. This is the one place that knows what a wall
  * and other cars do to a move. The AI brings its own way to look for walls, since it has already measured them.
  */
-export function waysOn(track: Track, pos: Point, vel: Point, others: readonly Point[], hitsWall: (to: Point, vel: Point) => boolean): MoveOption[] {
-  const options = steer(track, pos, vel).map(({ accel, vel: next }): MoveOption => {
+export function waysOn(track: Track, pos: Point, vel: Point, others: readonly Point[], hitsWall: (to: Point, vel: Point) => boolean, traits?: Traits): MoveOption[] {
+  const options = steer(track, pos, vel, traits).map(({ accel, vel: next }): MoveOption => {
     const to = { x: pos.x + next.x, y: pos.y + next.y };
     return { accel, to, kind: hitsWall(to, next) ? 'crash' : others.some((o) => isOnSegment(o, pos, to)) ? 'blocked' : 'safe' };
   });
@@ -118,7 +122,7 @@ export function moveOptions(state: RaceState, player = state.current): MoveOptio
   const { pos, vel } = state.cars[player]!;
   // A car that has finished has left the track and blocks nobody.
   const others = state.cars.filter((c, i) => i !== player && c.finishedPast === null).map((c) => c.pos);
-  return waysOn(track, pos, vel, others, (to) => leavesTrackAt(pos, to, track.outer, track.inner) !== null);
+  return waysOn(track, pos, vel, others, (to) => leavesTrackAt(pos, to, track.outer, track.inner) !== null, traitsOf(state.config, player));
 }
 
 /** Whether a car that is not up now will get another turn, as far as anyone can tell. */
@@ -154,7 +158,7 @@ export function playMove(state: RaceState, accel: Accel): RaceState {
 
   if (option.kind === 'crash') {
     const speed = speedOf(vel);
-    const missing = crashPenalty(speed);
+    const missing = crashPenalty(speed, traitsOf(state.config, player));
     cars[player] = {
       ...car,
       vel: { x: 0, y: 0 },
