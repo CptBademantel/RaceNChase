@@ -1,3 +1,4 @@
+import type { Build } from '../../shared/garage.ts';
 import type { RaceView } from '../../shared/protocol.ts';
 import { isOver, speedOf, type Car, type RaceState } from '../../shared/rules/race.ts';
 import type { Standings } from '../../shared/rules/standings.ts';
@@ -7,6 +8,7 @@ import { page, state } from '../app.ts';
 import { GHOST_COLOR, penStyle } from '../board.ts';
 import { Clocks, timeName } from '../clock.ts';
 import { el, plural } from '../dom.ts';
+import { buildText } from '../upgrades.ts';
 
 /** The clocks of all cars on the screen. */
 export const clocks = new Clocks();
@@ -22,6 +24,8 @@ export function updateWatchers(code: string, watchers: number): void {
   if (shown) shown.textContent = watcherText(watchers);
 }
 
+const buildLine = (build: Build): HTMLElement => el('span', { className: 'hint later build', textContent: buildText(build), title: buildText(build) });
+
 function ghostCard(view: RaceView, car: Car, place: number, progress: number): HTMLElement {
   const name = `${view.ghost!.name}, best run`;
   const percent = Math.floor(progress * 100);
@@ -32,6 +36,7 @@ function ghostCard(view: RaceView, car: Car, place: number, progress: number): H
       el('span', { className: 'place', textContent: `${place}.` }),
       el('span', { className: 'pen', textContent: '★' }),
       el('strong', { textContent: name, title: name })),
+    view.ghost!.run.build ? buildLine(view.ghost!.run.build) : null,
     el('div', { className: 'car-stats' },
       el('span', { className: 'hint', textContent: status }),
       stat('Speed', speedOf(car.vel), 'stat'), stat('Turns', car.turns), stat('Done', `${percent}%`)),
@@ -54,9 +59,10 @@ export function raceInfo(view: RaceView, state: RaceState, standings: Standings,
       el('div', { className: 'car-name' },
         el('span', { className: 'place', textContent: `${place}.` }),
         el('span', { className: 'pen', textContent: String(player + 1) }),
-        el('strong', { textContent: seat.name, title: seat.name }),
+        el('strong', { textContent: seat.name, title: seat.build ? `${seat.name}, ${buildText(seat.build)}` : seat.name }),
         seat.ai && el('span', { className: 'hint ai-label', title: aiLabel(seat.ai) }, el('span', { className: 'ai-level', textContent: `${seat.ai} ` }), 'AI'),
         clocks.face(view, player, state.current)),
+      seat.build && buildLine(seat.build),
       el('div', { className: 'car-stats' },
         el('span', { className: 'hint', textContent: !seat.connected ? `${status}, disconnected` : seat.outIn !== null ? `${status}, away` : status }),
         stat('Speed', String(speedOf(car.vel))), stat('Turns', String(car.turns), 'stat later'), stat('Done', `${percent}%`, 'stat later'), !view.solo && stat('Wins', String(seat.wins), 'stat later'),

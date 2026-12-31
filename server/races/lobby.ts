@@ -1,4 +1,6 @@
 import type { AiLevel, CarColor, WatchMode } from '../../shared/protocol.ts';
+import type { Build } from '../../shared/garage.ts';
+import type { CarRules } from '../../shared/upgrades.ts';
 import { MAX_LAPS, MIN_PLAYERS } from '../../shared/rules/race.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
 import { withZones, type ZoneKind } from '../../shared/rules/track.ts';
@@ -8,6 +10,7 @@ import type { RaceRecord, Store } from '../store.ts';
 import type { Tracks } from '../tracks.ts';
 import { aiName } from './ai-names.ts';
 import type { RaceBook } from './book.ts';
+import { checkBuild, randomBuild, withBuilds } from './builds.ts';
 import { freshClock } from './clock.ts';
 import { ratingObstacle } from './rating.ts';
 import { colorOf, requireHost, roomFor, seated, seatsFor } from './seats.ts';
@@ -26,14 +29,14 @@ export class Lobby {
     this.#book = book;
   }
 
-  async create(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], names: readonly string[], rated = false): Promise<RaceRecord> {
+  async create(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], names: readonly string[], rated = false, cars: CarRules = 'same'): Promise<RaceRecord> {
     const track = withZones(await this.#tracks.get(trackId), zones);
     if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
     const old = Date.now() - LOBBY_LIFETIME;
     await this.#store.races.deleteLobbiesBefore(old);
     await this.#store.tournaments.deleteLobbiesBefore(old);
     const seats = await seatsFor(this.#store, names, token);
-    const race: RaceRecord = { code: await this.#book.freeCode(), status: 'lobby', track, laps, time, rated: rated && time !== 'none' && accountOf(token) !== null, seats: [], moves: [], updatedAt: 0 };
+    const race: RaceRecord = { code: await this.#book.freeCode(), status: 'lobby', track, laps, ...(cars !== 'same' && { cars }), time, rated: rated && cars === 'same' && time !== 'none' && accountOf(token) !== null, seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
     return this.#book.save({ ...race, seats: seated([], seats) });
   }
@@ -66,7 +69,7 @@ export class Lobby {
     requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (roomFor(race) === 0) throw new UserError('That race is full.');
-    return this.#book.save({ ...race, seats: seated(race.seats, [{ name: aiName(race.seats), owner: null, ai: level }]) });
+    return this.#book.save({ ...race, seats: seated(race.seats, [{ name: aiName(race.seats), owner: null, ai: level, ...(race.cars && { build: randomBuild() }) }]) });
   }
 
   async removeAi(token: string, code: string, seat: number): Promise<RaceRecord> {
@@ -88,6 +91,16 @@ export class Lobby {
     return this.#book.save({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...s, color } : i === holder ? { ...s, color: old } : s)) });
   }
 
+  /** Puts a car together for this race alone, when everyone can take any car. */
+  async setBuild(token: string, code: string, seat: number, build: Build): Promise<RaceRecord> {
+    const race = await this.#book.get(code);
+    if (race.status !== 'lobby') throw new UserError('The race has already started.');
+    if (race.seats[seat]?.owner !== token) throw new UserError('That is not your car.');
+    if (race.cars !== 'all') throw new UserError('In this race everyone drives the car from their garage.');
+    checkBuild(build, null);
+    return this.#book.save({ ...race, seats: race.seats.map((s, i) => (i === seat ? { ...s, build } : s)) });
+  }
+
   async setWatch(token: string, code: string, watch: WatchMode): Promise<RaceRecord> {
     const race = await this.#book.get(code);
     requireHost(race, token);
@@ -100,6 +113,6 @@ export class Lobby {
     requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     if (race.seats.length < MIN_PLAYERS) throw new UserError(`A race needs at least ${MIN_PLAYERS} players.`);
-    return this.#book.save({ ...race, ...freshClock(race), rated: race.rated === true && ratingObstacle(race) === null, status: 'racing' });
+    return this.#book.save({ ...(await withBuilds(this.#store, race)), ...freshClock(race), rated: race.rated === true && ratingObstacle(race) === null, status: 'racing' });
   }
 }

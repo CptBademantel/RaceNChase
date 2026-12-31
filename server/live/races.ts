@@ -87,7 +87,7 @@ export function raceScreens(live: Live): RaceScreens {
 
 /** What works on every page. */
 export const raceMessages = (live: Live): Handlers<'create' | 'join' | 'open' | 'close'> => ({
-  create: async (m, by) => live.showRace(by, await live.races.lobby.create(by.token, m.trackId, m.laps, m.time, m.zones, m.names, m.rated)),
+  create: async (m, by) => live.showRace(by, await live.races.lobby.create(by.token, m.trackId, m.laps, m.time, m.zones, m.names, m.rated, m.cars)),
   join: async (m, by) => {
     if (await live.tournaments.find(m.code)) return live.showTournament(by, await live.tournaments.join(by.token, m.code, m.names));
     return live.showRace(by, await live.races.lobby.join(by.token, m.code, m.names));

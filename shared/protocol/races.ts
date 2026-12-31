@@ -1,9 +1,10 @@
-import type { Look } from '../garage.ts';
-import type { Accel } from '../rules/race.ts';
+import type { Build, Look } from '../garage.ts';
+import type { Accel, Traits } from '../rules/race.ts';
 import type { Rating } from '../rules/rating.ts';
 import type { Run } from '../rules/run.ts';
 import type { TimeMode } from '../rules/time.ts';
 import type { Track, ZoneKind } from '../rules/track.ts';
+import type { CarRules } from '../upgrades.ts';
 import type { WatchMode } from './watching.ts';
 
 export const AI_LEVELS = ['easy', 'medium', 'hard', 'perfect'] as const;
@@ -25,6 +26,10 @@ export interface SeatView {
   readonly color: CarColor;
   /** The car and trail that the player's account has chosen. Everyone else drives the plain ones. */
   readonly look: Look;
+  /** The car and upgrades it drives with, or null in a race where all cars drive the same. Final once the race has started. */
+  readonly build: Build | null;
+  /** How that build drives in this race. Null before the start, and where all cars drive the same. */
+  readonly traits: Traits | null;
   /** Races won since the lobby, this one included once it is over. A draw counts for everyone in it. */
   readonly wins: number;
   /** The move this device has planned for its next turn. Always null for seats of other devices. */
@@ -57,6 +62,7 @@ export interface RaceView {
   readonly status: RaceStatus;
   readonly track: Track;
   readonly laps: number;
+  readonly cars: CarRules;
   readonly time: TimeMode;
   /** Null without a time limit. */
   readonly clock: ClockView | null;
@@ -111,8 +117,8 @@ export interface RaceSummary {
 
 /** Messages from the browser. Many of these also work for a tournament. */
 export type RaceRequest =
-  /** `zones` are the kinds to race with. The others are left off the track. */
-  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly rated?: boolean; readonly names: readonly string[] }
+  /** `zones` are the kinds to race with. The others are left off the track. Without `cars` they all drive the same, as they do in every rated race. */
+  | { readonly type: 'create'; readonly trackId: string; readonly laps: number; readonly time: TimeMode; readonly zones: readonly ZoneKind[]; readonly rated?: boolean; readonly cars?: CarRules; readonly names: readonly string[] }
   /** Opens a race or a tournament. `join`, `leave`, `addAi`, `invite` and `start` also work for both. */
   | { readonly type: 'open'; readonly code: string; readonly visit?: number }
   /** Nothing is on the screen any more. The browser counts how often it goes to another page with `visit`. */

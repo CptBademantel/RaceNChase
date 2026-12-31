@@ -7,6 +7,7 @@ import { Board, penStyle } from '../board.ts';
 import { ageOf, countdown } from '../clock.ts';
 import { el, sureButton } from '../dom.ts';
 import { ghostNow, newBests } from '../ghost.ts';
+import { updateBuild } from '../upgrades.ts';
 import { goHome } from '../navigation.ts';
 import { showWithChat, updateChat } from './chat.ts';
 import { describe, headline } from './headline.ts';
@@ -32,7 +33,8 @@ function carToGiveUp(view: RaceView, state: RaceState): number | null {
 const replay = new RaceReplay();
 
 export function showRace(view: RaceView): void {
-  const { state: played } = replay.of({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart }, view.moves);
+  updateBuild(view);
+  const { state: played } = replay.of({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart, ...(view.cars !== 'same' && { traits: view.seats.map((s) => s.traits ?? {}) }) }, view.moves);
   if (screen.board?.code !== view.code) screen.board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
   const { board, standings } = screen.board;
   const state = { ...played, winners: view.walkover ?? winnersWithout((i) => view.seats[i]!.out, played, () => standings) };
@@ -101,7 +103,7 @@ export function showRace(view: RaceView): void {
       ...newBests(view).map((textContent) => el('p', { textContent })),
       ...state.events.map((e) => el('p', { textContent: describe(view, e) }))),
     el('div', { className: 'buttons' }, ...goOnButtons, !watching && !view.clock && undoButton('Undo last move'), quitter !== null && giveUpButton(), homeButton()),
-    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : 'Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad. Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.' }));
+    el('p', { className: 'hint', textContent: watching ? `You are watching race ${view.code}. Scroll on the board to zoom and drag to move it.` : `Pick a point on the board, use the arrows, or press 1 to 9 as on a number pad.${view.seats.some((s) => s.yours && s.traits?.brakeFrom) ? ' Press 0 to brake by two.' : ''} Arrows change your speed: the dot keeps it as it is. Scroll on the board to zoom, drag to move it, or click the small map to go to your car and back.` }));
 
   page.className = 'page race live';
   const info = raceInfo(view, state, standings, ghost);

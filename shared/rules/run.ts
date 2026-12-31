@@ -1,3 +1,4 @@
+import type { Build } from '../garage.ts';
 import type { Point } from './geometry.ts';
 import { crashPenalty, hitPoint, type Car, type Step } from './race.ts';
 import { speedOf } from './steering.ts';
@@ -11,6 +12,8 @@ export interface Run {
   readonly moves: readonly (readonly number[])[];
   /** What made its car drive differently. Missing when nothing did. */
   readonly traits?: Traits;
+  /** The car and upgrades that these traits come from, to show them. */
+  readonly build?: Build;
 }
 
 /** How good a finished run is. */
@@ -23,8 +26,8 @@ export interface RunResult {
 /** Below zero when the first run is better. */
 export const compareRuns = (a: RunResult, b: RunResult): number => a.turns - b.turns || b.past - a.past;
 
-export function runOf(car: Car, traits?: Traits): Run {
-  return { ...(traits && { traits }), start: car.path[0]!.from, moves: car.path.map(({ kind, to }) => (kind === 'crash' ? [to.x, to.y, 1] : [to.x, to.y])) };
+export function runOf(car: Car, driven: Pick<Run, 'traits' | 'build'> = {}): Run {
+  return { ...driven, start: car.path[0]!.from, moves: car.path.map(({ kind, to }) => (kind === 'crash' ? [to.x, to.y, 1] : [to.x, to.y])) };
 }
 
 /** The car of a saved run as it was after some number of turns. Without a number, at the finish. */

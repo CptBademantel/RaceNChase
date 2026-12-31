@@ -40,7 +40,7 @@ export function accountScreens(live: Live): AccountScreens {
       name: account.name,
       settings: account.settings,
       ratings: own!,
-      garage: { look: (await store.garage.looks([account.id]))[0]!, deeds: await store.garage.deeds(account.id) },
+      garage: { ...(await store.garage.picked([account.id]))[0]!, deeds: await store.garage.deeds(account.id) },
       friends: friends.map((f, i) => ({ name: f.name, online: online.has(ownerKey(f.id)), ...raceOf(ownerKey(f.id)), ratings: others[i]! })),
       asked: asked.map((a) => a.name),
       asking: asking.map((a) => a.name),

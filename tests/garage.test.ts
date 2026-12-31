@@ -122,7 +122,7 @@ describe('the garage of an account', () => {
     expect(view.unlocks).toEqual([{ seat: 0, names: ['Buggy'] }]);
     // A car that only another version of the game knows.
     await database.query("UPDATE looks SET car = 'submarine'");
-    expect(await store.garage.looks([1])).toEqual([PLAIN]);
+    expect(await store.garage.picked([1])).toEqual([{ look: PLAIN, parts: [] }]);
   });
 
   it('counts a tournament for whoever wins it', async () => {

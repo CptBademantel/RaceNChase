@@ -2,6 +2,7 @@ import type { BestRunView, RaceView, Rival } from '../shared/protocol.ts';
 import type { Car, RaceState } from '../shared/rules/race.ts';
 import { compareRuns, ghostCar } from '../shared/rules/run.ts';
 import { el } from './dom.ts';
+import { buildText } from './upgrades.ts';
 
 const turnsText = (n: number): string => `${n} ${n === 1 ? 'turn' : 'turns'}`;
 
@@ -24,7 +25,7 @@ export function bestRunRows(runs: readonly BestRunView[], hasAccount: boolean, r
     return el('div', { className: 'race-row' },
       el('div', {},
         el('strong', { textContent: run.name }),
-        el('span', { className: 'hint', textContent: `${turnsText(run.turns)}${!run.yours ? '' : hasAccount ? ', your best' : ', the best on this device'}` })),
+        el('span', { className: 'hint', textContent: `${turnsText(run.turns)}${!run.yours ? '' : hasAccount ? ', your best' : ', the best on this device'}${run.build ? `, ${buildText(run.build)}` : ''}` })),
       start);
   });
   const alone = el('button', { type: 'button', textContent: 'Drive alone' });

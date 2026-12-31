@@ -14,6 +14,7 @@ export const configOf = (race: RaceRecord): RaceConfig => ({
   laps: race.laps,
   players: race.seats.length,
   firstStart: firstStartOf(race),
+  ...(race.cars && { traits: race.seats.map((s) => s.traits ?? {}) }),
 });
 
 /** Only saves work: what it remembers always follows from the race that is asked about. */

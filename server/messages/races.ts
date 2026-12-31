@@ -1,20 +1,30 @@
 import { AI_LEVELS, CAR_COLORS, type RaceRequest } from '../../shared/protocol.ts';
 import type { Accel } from '../../shared/rules/race.ts';
 import { TIME_MODES } from '../../shared/rules/time.ts';
+import { CAR_RULES } from '../../shared/upgrades.ts';
 import { isObject, isZoneKinds, type Fields, type ParsersOf } from './form.ts';
 
 const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 8 && v.every((n) => typeof n === 'string');
 const isStep = (v: unknown): v is -1 | 0 | 1 => v === -1 || v === 0 || v === 1;
+/** Some cars can brake by two, across or down. The rules know which cars, and when. */
+const isHardBrake = (a: unknown, b: unknown): a is 2 | -2 => (a === 2 || a === -2) && b === 0;
 
-const toAccel = (v: unknown): Accel | null => (isObject(v) && isStep(v.x) && isStep(v.y) ? { x: v.x, y: v.y } : null);
+function toAccel(v: unknown): Accel | null {
+  if (!isObject(v)) return null;
+  const { x, y } = v;
+  if (isStep(x) && isStep(y)) return { x, y };
+  if (isHardBrake(x, y)) return { x, y: 0 };
+  return isHardBrake(y, x) ? { x: 0, y } : null;
+}
 
 const visitOf = (m: Fields): { visit?: number } => (typeof m.visit === 'number' ? { visit: m.visit } : {});
 
 export const racesParsers: ParsersOf<RaceRequest> = {
   create: (m) => {
     const time = TIME_MODES.find((t) => t === m.time);
-    return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && isNames(m.names)
-      ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, rated: m.rated === true, names: m.names }
+    const cars = CAR_RULES.find((c) => c === m.cars);
+    return typeof m.trackId === 'string' && typeof m.laps === 'number' && time && isZoneKinds(m.zones) && isNames(m.names) && (m.cars === undefined || cars)
+      ? { type: 'create', trackId: m.trackId, laps: m.laps, time, zones: m.zones, rated: m.rated === true, ...(cars && { cars }), names: m.names }
       : null;
   },
   open: (m) => typeof m.code === 'string' ? { type: 'open', code: m.code, ...visitOf(m) } : null,

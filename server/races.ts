@@ -5,6 +5,7 @@ import { UserError } from './errors.ts';
 import { countRace } from './garage.ts';
 import { backToLobby, rematchOf } from './races/again.ts';
 import { RaceBook } from './races/book.ts';
+import { withBuilds } from './races/builds.ts';
 import { freshClock, limitOf, TickingClocks } from './races/clock.ts';
 import { RaceInvites } from './races/invites.ts';
 import { Lobby } from './races/lobby.ts';
@@ -235,8 +236,8 @@ export class Races {
     if (race.status !== 'over') throw new UserError('Finish this race first.');
     if (race.tournament) throw new UserError('A race in a tournament has no rematch.');
     // Alone it goes on against the best run so far, unless it was a friend's.
-    const ghost = race.solo && !race.ghost?.friend ? ghostOf(await bestRun(this.#store, token, race.track, race.laps), token) : {};
-    const next = rematchOf(race);
+    const ghost = race.solo && !race.ghost?.friend ? ghostOf(await bestRun(this.#store, token, race.track, race.laps, race.cars !== undefined), token) : {};
+    const next = await withBuilds(this.#store, rematchOf(race));
     return this.#book.save({ ...next, ...ghost, ...freshClock(next), status: 'racing' });
   }
 

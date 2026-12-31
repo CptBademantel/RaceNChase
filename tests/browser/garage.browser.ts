@@ -31,5 +31,34 @@ test('a finished race unlocks a car, which then drives in the next one', async (
   await garage.getByRole('button', { name: 'Close' }).click();
   await result.getByRole('button', { name: 'Main screen' }).click();
   await expect(page.locator('.garage-panel [data-car=buggy]')).toHaveCount(1);
-  await expect(page.locator('.garage-panel')).toContainText('3 of 15');
+  await expect(page.locator('.garage-panel')).toContainText('3 of 19');
+});
+
+test('when the host opens all cars, a guest can put one together and drive it', async ({ browser }) => {
+  const page = await visit(browser);
+  await page.getByRole('radio', { name: 'First Loop' }).check({ force: true });
+  await page.getByRole('radio', { name: 'All cars' }).check({ force: true });
+  await page.getByRole('button', { name: 'Create race' }).click();
+  await page.getByRole('button', { name: 'Add AI opponent' }).click();
+  await expect(page.locator('.seat .build')).toHaveCount(3);
+  await expect(page.locator('.seat .build').first()).toHaveText('Classic');
+
+  await page.getByRole('button', { name: 'Set up car' }).first().click();
+  const window = page.locator('dialog.garage');
+  await window.getByRole('radio', { name: 'Muscle car' }).check({ force: true });
+  await expect(window.getByRole('checkbox', { name: 'Big engine' })).toBeDisabled();
+  await window.getByRole('checkbox', { name: 'Sport brakes' }).check({ force: true });
+  await window.getByRole('checkbox', { name: 'Roll cage' }).check({ force: true });
+  await expect(window.getByRole('checkbox', { name: 'All-terrain tires' })).toBeDisabled();
+  await window.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.seat .build').first()).toHaveText('Muscle car with Sport brakes and Roll cage');
+
+  await page.getByRole('button', { name: 'Start race' }).click();
+  await expect(page.locator('.live > .board [data-car=muscle]').first()).toBeVisible();
+  await expect(page.locator('.car-card .build', { hasText: 'Muscle car with Sport brakes and Roll cage' })).toBeVisible();
+  // It is too slow for that now, but the buttons are there.
+  await expect(page.getByRole('group', { name: 'Brake by two' }).getByRole('button')).toHaveCount(4);
+  await expect(page).toHaveTitle('Your turn: Player 1');
+  await page.keyboard.press('6');
+  await expect(page).toHaveTitle('Your turn: Player 2');
 });

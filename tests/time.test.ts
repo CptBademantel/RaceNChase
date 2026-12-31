@@ -239,7 +239,7 @@ describe('the rules behind it', () => {
     expect(parseMessage(JSON.stringify(create))).toBeNull();
     expect(parseMessage(JSON.stringify({ ...create, time: 'slow' }))).toBeNull();
     for (const time of TIME_MODES) expect(parseMessage(JSON.stringify({ ...create, time }))).toMatchObject({ time });
-    expect(parseMessage('{"type":"premove","step":0,"accel":{"x":2,"y":0}}')).toBeNull();
+    expect(parseMessage('{"type":"premove","step":0,"accel":{"x":3,"y":0}}')).toBeNull();
     expect(parseMessage('{"type":"premove","step":0,"accel":null}')).toEqual({ type: 'premove', step: 0, accel: null });
   });
 });

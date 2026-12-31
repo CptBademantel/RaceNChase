@@ -97,7 +97,7 @@ describe('best runs', () => {
     expect((await play(await solo(ANA), late(3))).bests).toEqual([]);
     expect((await play(await solo(ANA), late(2))).bests).toEqual([]);
     expect((await play(await solo(ANA), quickest)).bests).toEqual([{ seat: 0, turns: quickest.length, before: quickest.length + 2 }]);
-    expect(await list(ANA)).toEqual([{ name: 'Ana', yours: true, turns: quickest.length }]);
+    expect(await list(ANA)).toEqual([{ name: 'Ana', yours: true, turns: quickest.length, build: null }]);
     expect(await list(ANA, [], 2)).toEqual([]);
     expect(await list(BEN)).toEqual([]);
   });
@@ -140,8 +140,8 @@ describe('best runs', () => {
     const ana = await accounts.register(ANA_DEVICE, 'Ana', PIN);
     const ben = await accounts.register(BEN_DEVICE, 'Ben', PIN);
     expect(await list(ANA)).toEqual([]);
-    expect(await list(ownerKey(ana.id))).toEqual([{ name: 'Ana', yours: true, turns: quickest.length }]);
-    expect(await list(ownerKey(ben.id), [ana])).toEqual([{ name: 'Ana', yours: false, turns: quickest.length }]);
+    expect(await list(ownerKey(ana.id))).toEqual([{ name: 'Ana', yours: true, turns: quickest.length, build: null }]);
+    expect(await list(ownerKey(ben.id), [ana])).toEqual([{ name: 'Ana', yours: false, turns: quickest.length, build: null }]);
 
     // As if Ana had set it from the second starting point in a race with others.
     const course = courseKey(firstLoop, 1);
