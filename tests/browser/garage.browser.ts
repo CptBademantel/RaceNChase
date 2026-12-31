@@ -18,6 +18,8 @@ test('a finished race unlocks a car, which then drives in the next one', async (
   await page.getByLabel('PIN, 6 digits').fill('739164');
   await page.getByLabel('Repeat the PIN').fill('739164');
   await page.getByRole('button', { name: 'Create account' }).click();
+  // The start page is drawn again after that, so a click before it can miss.
+  await expect(page.locator('.site-header .account-button')).toHaveText('Greta');
   await page.locator('dialog.account').getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('radio', { name: 'First Loop' }).check({ force: true });
