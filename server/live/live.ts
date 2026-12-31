@@ -99,7 +99,8 @@ export type ScreenHandlers<T extends ClientMessage['type']> = {
   readonly [K in T]: (message: ClientMessageOf<K>, by: Visitor, code: string) => Promise<void> | void;
 };
 
-export function requireAccount({ account }: Guest): number {
-  if (account === null) throw new UserError('Log in first.');
+/** `why` tells a guest what an account is needed for. */
+export function requireAccount({ account }: Guest, why = 'Log in first.'): number {
+  if (account === null) throw new UserError(why);
   return account;
 }

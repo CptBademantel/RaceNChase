@@ -1,6 +1,6 @@
 # Garage
 
-Finished races unlock other cars, trails and upgrades for your account. You pick them under "Garage" on the main screen or with "Change car" in the lobby, and everyone in the race sees them. In most races they only change the look and all cars drive the same. The host can also let [cars drive differently](upgrades.md). The color is still chosen for each race, so that cars stay easy to tell apart. Guests and AI cars drive the classic car, unless cars drive differently.
+Finished races unlock other cars, trails and upgrades for your account. You pick them under "Garage" on the main screen or with "Change car" in the lobby, and everyone in the race sees them. In most races they only change the look and all cars drive the same. The host can also let [cars drive differently](upgrades.md). The color is still chosen for each race, so that cars stay easy to tell apart. Guests drive the classic car and have no garage. AI cars drive it too, unless cars drive differently.
 
 | Car | Unlocked by |
 | --- | --- |

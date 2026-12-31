@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { Delay, visit } from './player.ts';
+import { createAccount, Delay, visit } from './player.ts';
 
 // What happens when the answers of the server take longer than the next click.
 
@@ -55,6 +55,7 @@ test('a message is not sent to another race, and stays for the one it was meant 
   const other = await visit(browser);
   const second = await lobby(other);
   const { page, delay } = await visitSlowly(browser);
+  await createAccount(page, 'Fay');
   const first = await lobby(page);
   const box = page.getByRole('textbox', { name: 'Message' });
   await box.fill('Hello');
@@ -84,6 +85,7 @@ const DRAWING = {
 
 test('changes to a track after a click on "Save" are kept', async ({ browser }) => {
   const { page, delay } = await visitSlowly(browser);
+  await createAccount(page, 'Gil');
   const draw = async (name: string): Promise<void> => {
     await page.evaluate((drawing) => localStorage.setItem('race-n-chase-drawing', JSON.stringify(drawing)), { ...DRAWING, name });
     await page.getByRole('button', { name: 'Draw your own track' }).click();
@@ -92,15 +94,15 @@ test('changes to a track after a click on "Save" are kept', async ({ browser }) 
   await draw('Submitted');
   delay.hold();
   await page.getByRole('button', { name: 'Save track' }).click();
-  await page.getByLabel('Name').fill('Changed');
+  await page.locator('#track-name').fill('Changed');
   await page.waitForTimeout(1000);
   delay.release();
   await expect(page.getByText('saved as it was when you clicked')).toBeVisible();
-  await expect(page.getByLabel('Name')).toHaveValue('Changed');
+  await expect(page.locator('#track-name')).toHaveValue('Changed');
   expect(await draft()).toContain('Changed');
 
   // Whoever has left the editor stays where they are, and the drawing is done.
-  await page.getByLabel('Name').fill('Left');
+  await page.locator('#track-name').fill('Left');
   delay.hold();
   await page.getByRole('button', { name: 'Save track' }).click();
   await page.getByRole('button', { name: 'Back' }).click();

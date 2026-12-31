@@ -2,6 +2,16 @@
 
 "Log in" in the header bar creates an account with a name and a PIN of six digits. It is optional, except on an invite-only server. Seats and tracks of an account can be used on every device that is logged in to it, and guests keep theirs on their device. A new account takes over what its device did as a guest.
 
+| | Guests | With an account |
+| --- | --- | --- |
+| Create, join and watch races, also against AI cars and own best runs | yes | yes |
+| Join a tournament | yes | yes |
+| Host a tournament | no | yes |
+| Garage, cars that drive differently and upgrades | no | yes |
+| Save drawn tracks | no | yes |
+| Write in the chat | no, only read | yes |
+| Friends, invites and ratings | no | yes |
+
 - **PINs** are stored as salted hashes. After five wrong PINs in a row an account takes no login for a minute, and every further wrong one doubles that, up to a day. A device that was logged in to the account before has a count of its own, so strangers cannot lock its owner out. An address can send 20 wrong PINs an hour if the server knows addresses, and the server checks at most 30 PINs a minute from new devices.
 - **Logins** hang on a random secret that every device gets anew when it logs in. The database holds only hashes of these, and guests are saved under a key that their device's secret cannot be found from. So a copy of the database lets nobody in without a PIN.
 - **Admins** find "Invites and players" in the account window. They make and cancel invite links, which work once within 7 days, and block accounts. They can also make somebody else an admin and take that away again. There is always at least one.

@@ -72,7 +72,7 @@ function colorPicker(view: RaceView, seat: number): HTMLElement[] {
     button.setAttribute('aria-pressed', String(c === color));
     button.onclick = () => send({ type: 'setColor', seat, color: c });
     return button;
-  }), view.cars === 'all' ? buildButton(view, seat) : view.seats[seat]!.account && garageButton('Change car'))];
+  }), view.cars === 'all' && account.me ? buildButton(view, seat) : view.seats[seat]!.account && garageButton('Change car'))];
 }
 
 function removeButton(view: RaceView, seat: number): HTMLElement[] {

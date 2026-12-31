@@ -41,6 +41,25 @@ export async function visit(browser: Browser, port = OPEN_PORT, path = '', delay
   return page;
 }
 
+/** Fills in the form for a new account. */
+export async function signUp(page: Page, name: string): Promise<void> {
+  const window = page.locator('dialog.account');
+  await window.getByLabel('Name', { exact: true }).fill(name);
+  await window.getByLabel('PIN, 6 digits').fill('739164');
+  await window.getByLabel('Repeat the PIN').fill('739164');
+  await window.getByRole('button', { name: 'Create account' }).click();
+  // The start page is drawn again after that, so a click before it can miss.
+  await expect(page.locator('.site-header .account-button')).toHaveText(name);
+}
+
+/** The same from any page, and closes the window. */
+export async function createAccount(page: Page, name: string): Promise<void> {
+  await page.locator('.site-header .account-button').click();
+  await page.getByRole('button', { name: 'Create an account instead' }).click();
+  await signUp(page, name);
+  await page.locator('dialog.account').getByRole('button', { name: 'Close' }).click();
+}
+
 /** Drives with the keys 1 to 9, which lie like the points around the car. */
 export async function drive(page: Page, keys: string): Promise<void> {
   for (const key of keys) {

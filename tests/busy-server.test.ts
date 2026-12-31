@@ -5,12 +5,16 @@ import { startApp } from '../server/app.ts';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import type { TrackDraft } from '../shared/rules/draft.ts';
 import { TestDatabase } from './database.ts';
+import { signUp } from './sign-up.ts';
 
 // One busy visitor must not make everybody else wait.
 
 const database = new TestDatabase();
 let app: Awaited<ReturnType<typeof startApp>>;
-beforeAll(async () => void (app = await startApp({ port: 0, host: '127.0.0.1', database })));
+beforeAll(async () => {
+  await signUp(database, 'Ana');
+  app = await startApp({ port: 0, host: '127.0.0.1', database });
+});
 afterAll(async () => {
   await app.close();
   await database.close();

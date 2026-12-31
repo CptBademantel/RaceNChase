@@ -16,7 +16,9 @@ let isLocked = false;
 const list = el('ol', { className: 'chat-lines', role: 'log', ariaLabel: 'Chat', tabIndex: 0 });
 const input = el('input', { type: 'text', maxLength: MAX_CHAT_LENGTH, placeholder: 'Write something', ariaLabel: 'Message', autocomplete: 'off', enterKeyHint: 'send' });
 const form = el('form', {}, input, el('button', { type: 'submit', textContent: 'Send' }));
-const closed = el('p', { className: 'hint', textContent: 'Log in or join the race to write.' });
+const logIn = el('button', { type: 'button', className: 'quiet', textContent: 'Log in to write' });
+logIn.onclick = () => account.open();
+const closed = el('p', {}, logIn);
 const body = el('div', { className: 'chat-body' }, el('h2', { textContent: 'Chat' }), list, form, closed);
 const badge = el('span', { className: 'badge', hidden: true });
 /** Only in a race on a small screen, where the chat covers the board. */
@@ -111,8 +113,8 @@ export function receiveChat(message: Exclude<ChatNews, { type: 'heard' }>): void
 }
 
 /** Lets those write who may. */
-export function updateChat(view: RaceView): void {
-  const mayWrite = account.me !== null || view.seats.some((s) => s.yours);
+export function updateChat(): void {
+  const mayWrite = account.me !== null;
   form.hidden = !mayWrite;
   closed.hidden = mayWrite;
 }
@@ -133,7 +135,7 @@ export function showWithChat(view: RaceView, ...parts: Node[]): void {
     box.classList.remove('open');
     toggle.setAttribute('aria-expanded', 'false');
   }
-  updateChat(view);
+  updateChat();
   if (box.parentNode === page) {
     for (const part of [...page.childNodes]) if (part !== box) part.remove();
     box.before(...parts);
