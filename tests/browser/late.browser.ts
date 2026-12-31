@@ -109,7 +109,7 @@ test('changes to a track after a click on "Save" are kept', async ({ browser }) 
   await page.getByRole('button', { name: 'New tournament' }).click();
   await page.waitForTimeout(1000);
   delay.release();
-  await expect(page.getByText('Your track is saved. Everyone')).toBeVisible();
+  await expect(page.getByText('Your track is saved. You and your friends')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'New tournament' })).toBeVisible();
   expect(await draft()).toBeNull();
 });
