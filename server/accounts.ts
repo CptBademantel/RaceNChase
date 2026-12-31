@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH } from '../shared/protocol.ts';
+import { AddressLimit } from './address-limit.ts';
 import { UserError } from './errors.ts';
 import { guestKey, type Guests } from './guests.ts';
 import { DELETED, type AccountRecord, type Failures, type InviteRecord, type Store } from './store.ts';
@@ -16,7 +17,9 @@ const LONGEST_WAIT = DAY;
 const TRIES_PER_ADDRESS = 20;
 /** How many names without an account and how many addresses are remembered at once. */
 const MAX_REMEMBERED = 10_000;
-const MAX_ACCOUNTS = 2000;
+const MAX_ACCOUNTS = 20_000;
+/** New accounts from one address in an hour. A whole family or a table of friends can still sign up together. */
+const SIGN_UPS_PER_ADDRESS = 8;
 /** Friends and open requests one account can have. */
 const MAX_FRIENDS = 100;
 
@@ -135,8 +138,9 @@ export const newSession = (): string => randomBytes(16).toString('hex');
 export class Accounts {
   readonly #store: Store;
   /** Checking a PIN is slow on purpose, so this also keeps a flood of guesses from holding up the races. */
-  readonly #pinChecks = new Limit(30, MINUTE);
-  readonly #signUps = new Limit(20, 10 * MINUTE);
+  readonly #pinChecks = new Limit(60, MINUTE);
+  readonly #signUps = new Limit(60, 10 * MINUTE);
+  readonly #signUpsFrom = new AddressLimit(SIGN_UPS_PER_ADDRESS, HOUR, 'There have been many new accounts from your network. Try again in an hour.');
   readonly inviteOnly: boolean;
   readonly #guestOwner: (device: string) => string;
   /** Wrong PINs for names without an account, which are treated the same so nobody learns which names exist. */
@@ -175,7 +179,9 @@ export class Accounts {
     requireGoodPin(pin);
     if (await this.#store.accounts.byName(nameKey(name))) throw new UserError('That name is taken.');
     if (await this.#store.accounts.count() >= MAX_ACCOUNTS) throw new UserError('This server has no room for more accounts.');
+    if (!invite) this.#signUpsFrom.check(address);
     this.#signUps.take();
+    if (!invite) this.#signUpsFrom.count(address);
     const hash = await hashPin(pin);
     // What was done on this device as a guest now belongs to the new account.
     return this.#store.together(async (inside) => {
