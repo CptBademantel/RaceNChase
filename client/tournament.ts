@@ -139,6 +139,8 @@ export function tournamentForm({ tracks, player, hasAccount, onCreate, onClose }
 export interface PageOptions {
   readonly send: (message: ClientMessage) => void;
   readonly goHome: () => void;
+  /** The button that tells the admins about a bad name, for those who may. */
+  readonly report?: HTMLElement | false;
   /** The form to join, or nothing for somebody who is in already. */
   readonly joinForm: HTMLElement | null;
   /** Rows of friends to invite, and the control that adds AI cars. */
@@ -245,7 +247,7 @@ function rounds(t: TournamentView, send: (message: ClientMessage) => void): HTML
   }));
 }
 
-export function tournamentPage(t: TournamentView, { send, goHome, joinForm, invites, aiPicker, link }: PageOptions): HTMLElement[] {
+export function tournamentPage(t: TournamentView, { send, goHome, joinForm, invites, aiPicker, link, report = false }: PageOptions): HTMLElement[] {
   const isLobby = t.status === 'lobby';
   const own = t.entrants.findIndex((e) => e.yours && !e.left);
   const isIn = own >= 0;
@@ -265,6 +267,6 @@ export function tournamentPage(t: TournamentView, { send, goHome, joinForm, invi
     isLobby && t.youHost && !isFull && aiPicker(),
     isLobby && t.youHost && start,
     isLobby && isIn && !t.youHost && el('p', { className: 'hint', textContent: `Waiting for ${t.entrants.find((e) => !e.ai)!.name} to start.` }),
-    el('div', { className: 'buttons' }, button('Start page', goHome, 'quiet'), isIn && t.status !== 'over' && !lost && leave));
+    el('div', { className: 'buttons' }, button('Start page', goHome, 'quiet'), isIn && t.status !== 'over' && !lost && leave, report));
   return [main, el('section', { className: 'panel' }, el('h2', { textContent: t.format === 'knockout' ? 'Bracket' : 'Rounds' }), rounds(t, send))];
 }

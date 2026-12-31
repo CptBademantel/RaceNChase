@@ -9,6 +9,7 @@ import { timeDetail, timeName } from '../clock.ts';
 import { el, plural } from '../dom.ts';
 import { carBadge, garageButton } from '../garage.ts';
 import { goHome } from '../navigation.ts';
+import { reportNames } from '../reports.ts';
 import { buildButton, buildText, CAR_RULE_TEXTS, updateBuild } from '../upgrades.ts';
 import { zonesText } from '../zones.ts';
 import { showWithChat } from '../race/chat.ts';
@@ -45,7 +46,7 @@ export function showLobby(view: RaceView): void {
   }
   const back = el('button', { type: 'button', className: 'quiet', textContent: joined ? 'Leave race' : 'Back' });
   back.onclick = () => (joined ? send({ type: 'leave' }) : goHome());
-  actions.push(back);
+  actions.push(back, ...(account.me ? [reportNames(view.code, send)] : []));
 
   page.className = 'page lobby';
   showWithChat(view,

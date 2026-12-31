@@ -63,6 +63,11 @@ export class AccountTable {
     return (await this.#query('SELECT * FROM accounts ORDER BY name_key')).map(toAccount);
   }
 
+  /** Accounts with this somewhere in their name, or any with an empty text. */
+  async search(nameKey: string, limit: number): Promise<AccountRecord[]> {
+    return (await this.#query('SELECT * FROM accounts WHERE strpos(name_key, $1) > 0 OR $1 = $2 ORDER BY name_key LIMIT $3', [nameKey, '', limit])).map(toAccount);
+  }
+
   async setAdmin(id: number, admin: boolean): Promise<void> {
     await this.#query('UPDATE accounts SET admin = $2 WHERE id = $1', [id, admin]);
   }

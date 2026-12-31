@@ -50,7 +50,7 @@ export function accountScreens(live: Live): AccountScreens {
         const invite = lobby?.invites?.find((i) => i.account === f.id);
         return invite ? [{ name: f.name, declined: invite.declined === true }] : [];
       }),
-      admin: account.admin ? await live.viewAdmin(online) : null,
+      admin: account.admin ? await live.viewAdmin(online, client.playerSearch) : null,
     };
   };
 

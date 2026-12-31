@@ -6,9 +6,12 @@ const DAY = 24 * 60 * 60_000;
 const GUEST_RACES_LAST = 30 * DAY;
 const GUEST_RUNS_LAST = 365 * DAY;
 
-/** Clears what guests have left behind, who cannot delete it themselves. What belongs to an account stays. */
+const REPORTS_LAST = 90 * DAY;
+
+/** Clears what guests have left behind, who cannot delete it themselves, and old reports. What belongs to an account stays. */
 export async function cleanUp(store: Store, now = Date.now()): Promise<void> {
   await store.races.deleteGuestsBefore(now - GUEST_RACES_LAST);
+  await store.reports.deleteBefore(now - REPORTS_LAST);
   await store.runs.deleteGuestsBefore(now - GUEST_RUNS_LAST);
 }
 

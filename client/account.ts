@@ -1,7 +1,8 @@
 import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH, PIN_LENGTH, type AdminView, type ClientMessage, type FriendView, type InviteView, type LinkKind, type MeView, type ServerMessage } from '../shared/protocol.ts';
 import { RATED_MODES, SETTLED_AFTER, type Rating } from '../shared/rules/rating.ts';
+import { reportRows } from './reports.ts';
 import { timeName } from './clock.ts';
-import { el, sureButton } from './dom.ts';
+import { el, plural, sureButton } from './dom.ts';
 
 /** A question mark says that the rating is still a first guess, as chess sites do. */
 export const ratingText = ({ value, races }: Rating): string => (races < SETTLED_AFTER ? `${value}?` : String(value));
@@ -62,6 +63,8 @@ export class AccountMenu {
   readonly #lists = el('div', { className: 'account-lists' });
   /** Invites and players, for admins. */
   readonly #adminLists = el('div', { className: 'account-lists' });
+  #adminTimer = 0;
+  readonly #adminTitle = el('summary');
   /** The link that was just made. It cannot be shown again later. */
   readonly #newLink = el('div', { className: 'account-lists' });
   readonly #send: (message: ClientMessage) => boolean;
@@ -110,7 +113,7 @@ export class AccountMenu {
   update(me: MeView | null): void {
     const before = this.#me;
     this.#me = me;
-    const news = me ? me.invites.length + me.asking.length : 0;
+    const news = me ? me.invites.length + me.asking.length + (me.admin?.reports.length ?? 0) : 0;
     this.button.replaceChildren(el('span', { textContent: me?.name ?? 'Log in' }), ...(news > 0 ? [el('b', { className: 'badge', textContent: String(news), ariaLabel: `${news} new` })] : []));
     this.hideInvites(this.#hidden);
     if (me && this.#isOnTheWay) {
@@ -276,17 +279,32 @@ export class AccountMenu {
       event.preventDefault();
       if (this.#send({ type: 'makeLink', note: note.input.value.trim() })) note.input.value = '';
     };
-    return el('details', { className: 'admin' }, el('summary', { textContent: 'Invites and players' }), invite, this.#newLink, this.#adminLists);
+    const search = field('Find a player', { type: 'search', required: false, autocomplete: 'off', maxLength: MAX_NAME_LENGTH });
+    this.#send({ type: 'findPlayers', text: '' });
+    search.input.oninput = () => this.#send({ type: 'findPlayers', text: search.input.value });
+    return el('details', { className: 'admin' }, this.#adminTitle, invite, this.#newLink, search.row, this.#adminLists);
   }
 
-  #fillAdminLists({ links, players }: AdminView): void {
+  /** On a busy server there is news all the time. It waits while a button asks whether the admin is sure. */
+  #refreshAdminLists(): void {
+    clearTimeout(this.#adminTimer);
+    const admin = this.#me?.admin;
+    if (!admin) return;
+    if (this.#adminLists.querySelector('.sure')) this.#adminTimer = window.setTimeout(() => this.#refreshAdminLists(), 500);
+    else this.#fillAdminLists(admin);
+  }
+
+  #fillAdminLists({ links, reports, playerCount, players }: AdminView): void {
+    this.#adminTitle.replaceChildren('Reports, invites and players', ...(reports.length > 0 ? [' ', el('b', { className: 'badge', textContent: String(reports.length), ariaLabel: plural(reports.length, 'report') })] : []));
     this.#adminLists.replaceChildren(
+      ...(reports.length > 0 ? [el('h2', { textContent: 'Reports' })] : []),
+      ...reportRows(reports, this.#me?.name ?? '', this.#send, (code) => this.#open(code)),
       ...(links.length > 0 ? [el('h2', { textContent: 'Open links' })] : []),
       ...links.map((l) => el('div', { className: 'person' },
         el('div', {}, el('strong', { textContent: l.note || 'Somebody' }), ' ',
           el('span', { className: 'hint', textContent: `${l.kind === 'pin' ? 'new PIN' : 'new account'}, until ${dayAndTime.format(l.expiresAt)}` })),
         button('Cancel', () => this.#send({ type: 'cancelLink', id: l.id }), 'quiet'))),
-      el('h2', { textContent: 'Players' }),
+      el('h2', { textContent: `Players, ${playerCount} in all` }),
       ...players.map((p) => el('div', { className: 'person' },
         el('div', { className: p.online ? 'online' : '' }, el('strong', { textContent: p.name }), ' ',
           el('span', { className: 'hint', textContent: p.admin ? 'admin' : p.blocked ? 'blocked' : '' })),
@@ -300,7 +318,7 @@ export class AccountMenu {
   #fillLists(): void {
     const me = this.#me;
     if (!me) return;
-    if (me.admin) this.#fillAdminLists(me.admin);
+    this.#refreshAdminLists();
     const section = (title: string, rows: HTMLElement[]): HTMLElement[] => (rows.length > 0 ? [el('h2', { textContent: title }), ...rows] : []);
     this.#lists.replaceChildren(
       el('div', { className: 'ratings' }, ...RATED_MODES.map((mode) => {

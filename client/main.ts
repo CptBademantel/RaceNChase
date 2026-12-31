@@ -15,7 +15,7 @@ import { updateRaceList, updateTournamentList } from './home/race-lists.ts';
 import { updateTracks } from './home/tracks.ts';
 import { showLobby } from './lobby/lobby.ts';
 import { followAddress, goHome, setPages } from './navigation.ts';
-import { heard, receiveChat, unlockChat } from './race/chat.ts';
+import { heard, receiveChat, unlockChat, unsay } from './race/chat.ts';
 import { updateWatchers } from './race/info.ts';
 import { showRace } from './race/race.ts';
 import { announceResult, hasJustEnded, keepResult } from './race/result.ts';
@@ -35,6 +35,8 @@ function receive(message: ServerMessage): void {
   if (message.type === 'watchers') return updateWatchers(message.code, message.watchers);
   if (message.type === 'chat' || message.type === 'said') return receiveChat(message);
   if (message.type === 'heard') return heard(message.code);
+  if (message.type === 'unsaid') return unsay(message.code, message.line);
+  if (message.type === 'reported') return showNotice('Thank you. The admins will look at it.');
   if (message.type === 'settingsSaved') return settingsSaved();
   // News about friends does not answer a click.
   if (message.type !== 'me' && message.type !== 'bestRuns') state.waiting = false;

@@ -37,6 +37,8 @@ export interface Client {
   code: string | null;
   /** The tournament that `code` is or belongs to, if any. */
   tournament: string | null;
+  /** What an admin looks for in the list of players. */
+  playerSearch: string;
   alive: boolean;
   /** What it was last told about its account, so it only hears about changes. */
   toldMe: string;
