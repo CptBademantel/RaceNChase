@@ -4,6 +4,7 @@ import type { ServerMessage } from '../shared/protocol.ts';
 import type { Accounts } from './accounts.ts';
 import { addressOf } from './address.ts';
 import { AiDriver, type InTurn } from './ai-driver.ts';
+import { keepClean } from './clean-up.ts';
 import { Drawings } from './drawings.ts';
 import { UserError } from './errors.ts';
 import type { Guests } from './guests.ts';
@@ -32,6 +33,8 @@ import type { Tracks } from './tracks.ts';
 const HEARTBEAT = 30_000;
 /** What one address can have open at once. */
 const MAX_CONNECTIONS = 40;
+/** What everyone together can have open. More would slow the game down for those who are playing. */
+const MAX_ALL_CONNECTIONS = 2000;
 
 /** Puts together what the features in live/ do. */
 function connectParts(base: LiveBase): Live {
@@ -88,6 +91,8 @@ export function serveLive(
   const live: Live = connectParts({ clients, send, sendError, isConnected, inTurn, report, ai, races, tournaments, tracks, drawings, accounts, guests, guestIdsAfter, store, comeBackTime });
   const handle = messageHandler(live);
   const limits = new MessageLimits();
+  // At home nobody has to make room for strangers, so everything stays there.
+  const stopCleaning = behindProxy ? keepClean(store, inTurn, report) : () => {};
 
   wss.on('connection', (socket: WebSocket, address: string | null) => {
     const client: Client = { socket, address, device: null, session: null, token: null, code: null, tournament: null, alive: true, toldMe: 'null' };
@@ -134,6 +139,7 @@ export function serveLive(
       return;
     }
     const address = behindProxy ? addressOf(request.headers['x-forwarded-for']) : null;
+    if (clients.size >= MAX_ALL_CONNECTIONS) return void socket.destroy();
     if (address !== null && [...clients].filter((c) => c.address === address).length >= MAX_CONNECTIONS) return void socket.destroy();
     wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, address));
   });
@@ -152,6 +158,7 @@ export function serveLive(
       live.stopChecking();
       live.stopCarryingOver();
       limits.close();
+      stopCleaning();
       const open = [...clients];
       clients.clear();
       for (const client of open) client.socket.terminate();

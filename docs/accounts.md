@@ -22,3 +22,12 @@
 - **Ratings** work like Elo in chess, start at 1200, and are separate for Rapid, Blitz and Bullet. With more than two cars, a race counts as a win against everyone behind and a loss against everyone ahead, divided by the number of opponents. The first 10 races count double.
 - **A race is rated** when it has a time limit, the host ticked "Rated", and every car belongs to an account on its own device. It starts only when everyone has it open. Races without a limit never count, since moves can be undone there and a losing player could simply stop.
 - **The start page** shows which friends are online, their invites and friend requests.
+
+## Limits on a public server
+
+They only count where the server knows addresses, which is behind a proxy with `BEHIND_PROXY=yes`. A home counts as one address.
+
+- **New accounts:** 8 an hour from one address, and 60 in ten minutes from everywhere. Invite links do not count for the first.
+- **New races:** 100 in ten minutes from one address.
+- **Messages and connections:** 1500 messages a minute and 40 open pages from one address, 300 messages a minute from one player, and 2000 open pages in total.
+- **What guests leave behind:** races without anybody who has an account are deleted 30 days after the last move, and best runs of guests after a year.
