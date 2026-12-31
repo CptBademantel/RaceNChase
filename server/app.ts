@@ -24,12 +24,14 @@ const TYPES: Record<string, string> = {
 };
 
 /** Serves the built game page, and who runs the server if that is known. */
-function serveFiles(folder: string, operator: Operator | null): RequestListener {
+function serveFiles(folder: string, operator: Operator | null, inviteOnly: boolean): RequestListener {
   const root = resolve(folder);
   const legal = legalPages(operator);
   /** Read again each time, like any other file. */
   const startPage = (): string => readFileSync(join(root, 'index.html'), 'utf8').replace('</body>', `${LEGAL_LINKS}</body>`);
   return (request, response) => {
+    // There is nothing to find for somebody without an invite.
+    if (inviteOnly) response.setHeader('x-robots-tag', 'noindex');
     const fail = (status: number, text: string): void => void response.writeHead(status, { 'content-type': 'text/plain' }).end(text);
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'Method not allowed');
     let file: string;
@@ -100,7 +102,7 @@ export async function startApp(options: AppOptions): Promise<{ port: number; clo
 
   let closePage = async (): Promise<void> => {};
   if (options.pageDir) {
-    listener = serveFiles(options.pageDir, options.operator ?? null);
+    listener = serveFiles(options.pageDir, options.operator ?? null, options.inviteOnly === true);
   } else {
     const { createServer: createVite } = await import('vite');
     const vite = await createVite({ server: { middlewareMode: true, hmr: { server: http } } });

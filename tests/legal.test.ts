@@ -28,12 +28,14 @@ it('shows who runs the server, with links from the game', async () => {
     expect(text.includes('Example Hosting')).toBe(path === '/privacy');
   }
   expect(await (await get('/')).text()).toMatch(/The game<footer.*\/imprint.*\/privacy.*<\/body>/);
+  expect((await get('/')).headers.get('x-robots-tag')).toBeNull();
   expect(await (await get('/', 'HEAD')).text()).toBe('');
   await app.close();
 });
 
 it('has no such pages where nobody is named', async () => {
-  const app = await startApp({ port: 0, host: '127.0.0.1', database, pageDir: folder });
+  const app = await startApp({ port: 0, host: '127.0.0.1', database, pageDir: folder, inviteOnly: true });
+  expect((await fetch(`http://127.0.0.1:${app.port}/`)).headers.get('x-robots-tag')).toBe('noindex');
   expect((await fetch(`http://127.0.0.1:${app.port}/imprint`)).status).toBe(404);
   expect(await (await fetch(`http://127.0.0.1:${app.port}/`)).text()).toBe('<body>The game</body>');
   await app.close();
