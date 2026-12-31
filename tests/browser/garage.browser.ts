@@ -54,7 +54,8 @@ test('when the host opens all cars, a player can put one together and drive it',
 
   await page.getByRole('button', { name: 'Start race' }).click();
   await expect(page.locator('.live > .board [data-car=muscle]').first()).toBeVisible();
-  await expect(page.locator('.car-card .build', { hasText: 'Muscle car with Sport brakes and Roll cage' })).toBeVisible();
+  // The AI car may have picked the same by chance.
+  await expect(page.locator('.car-card', { hasText: 'Cara' }).locator('.build')).toHaveText('Muscle car with Sport brakes and Roll cage');
   // It is too slow for that now, but the buttons are there.
   await expect(page.getByRole('group', { name: 'Brake by two' }).getByRole('button')).toHaveCount(4);
   await expect(page).toHaveTitle('Your turn: Cara');
