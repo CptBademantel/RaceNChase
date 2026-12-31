@@ -22,6 +22,7 @@ import { announceResult, hasJustEnded, keepResult } from './race/result.ts';
 import { restoreSettings, settingsSaved } from './settings.ts';
 import { listen } from './sound/sound.ts';
 import { showNewTournament, showTournament } from './tournament-page.ts';
+import { updateBuild } from './upgrades.ts';
 import { isPast } from './visits.ts';
 
 // Starts the page and passes each message from the server on to the part that it is about.
@@ -111,6 +112,7 @@ function receive(message: ServerMessage): void {
       return;
     }
     case 'closed':
+      updateBuild(null);
       history.replaceState(null, '', location.pathname + location.search);
       return showHome();
     case 'error':

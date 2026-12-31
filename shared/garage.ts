@@ -1,10 +1,11 @@
 /**
- * What an account can win: other cars and other trails. They only change how a car looks, never how it drives.
+ * What an account can win: other cars, trails and upgrades. In most races they only change how a car looks. What
+ * they do in a race where cars drive differently is in upgrades.ts.
  * What unlocks them follows from the deeds that the server has counted, so nothing else has to be saved, and a
  * new car or a changed goal works for everything that somebody has done before.
  */
 
-/** What counts towards a car or trail. Only cars that reach the finish get any of these, except for a cup. */
+/** What counts towards a car, a trail or an upgrade. Only cars that reach the finish get any of these, except for a cup. */
 export const DEEDS = ['finish', 'win', 'clean', 'strong', 'track', 'record', 'cup'] as const;
 export type Deed = (typeof DEEDS)[number];
 
@@ -47,6 +48,17 @@ export const TRAILS = [
   { id: 'stars', name: 'Stars', goal: { deed: 'track', times: 12 } },
 ] as const satisfies readonly Item[];
 
+/** In the order in which they are put into a car. */
+export const PARTS = [
+  { id: 'engine', name: 'Big engine', goal: { deed: 'win', times: 5 } },
+  { id: 'brakes', name: 'Sport brakes', goal: { deed: 'clean', times: 3 } },
+  { id: 'tires', name: 'All-terrain tires', goal: { deed: 'track', times: 8 } },
+  { id: 'cage', name: 'Roll cage', goal: { deed: 'finish', times: 10 } },
+] as const satisfies readonly Item[];
+
+export const ITEMS: readonly Item[] = [...CARS, ...TRAILS, ...PARTS];
+
+export type PartId = (typeof PARTS)[number]['id'];
 export type CarId = (typeof CARS)[number]['id'];
 export type TrailId = (typeof TRAILS)[number]['id'];
 
@@ -55,6 +67,16 @@ export interface Look {
   readonly car: CarId;
   readonly trail: TrailId;
 }
+
+/** What decides how a car drives in a race where cars drive differently. */
+export interface Build {
+  readonly car: CarId;
+  /** At most `SLOTS` of them. */
+  readonly parts: readonly PartId[];
+}
+
+/** How many upgrades a car carries. */
+export const SLOTS = 2;
 
 export const PLAIN: Look = { car: 'classic', trail: 'line' };
 
@@ -72,6 +94,6 @@ export const goalText = ({ deed, times }: Goal): string => GOALS[deed](times);
 
 export const isUnlocked = ({ goal }: Item, counts: DeedCounts): boolean => goal === null || counts[goal.deed] >= goal.times;
 
-/** The names of the cars and trails that somebody has now and did not have before. */
+/** The names of everything that somebody has now and did not have before. */
 export const newlyUnlocked = (before: DeedCounts, now: DeedCounts): string[] =>
-  [...CARS, ...TRAILS].filter((item) => isUnlocked(item, now) && !isUnlocked(item, before)).map((item) => item.name);
+  ITEMS.filter((item) => isUnlocked(item, now) && !isUnlocked(item, before)).map((item) => item.name);

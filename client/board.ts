@@ -1,6 +1,6 @@
 import type { CarColor } from '../shared/protocol.ts';
 import type { Point } from '../shared/rules/geometry.ts';
-import { isOver, moveOptions, type Accel, type Car, type MoveOption, type RaceState } from '../shared/rules/race.ts';
+import { isOver, moveOptions, type Accel, type Car, type MoveOption, type RaceState, type Traits, traitsOf } from '../shared/rules/race.ts';
 import { steer, zoneAt } from '../shared/rules/steering.ts';
 import type { Track } from '../shared/rules/track.ts';
 import { PLAIN, type Look, type TrailId } from '../shared/garage.ts';
@@ -84,7 +84,7 @@ function around(points: readonly Point[], space: number): Box {
 }
 
 /** Where a car can be after its next move, walls and other cars aside. */
-const reachOf = (track: Track, pos: Point, vel: Point): Point[] => steer(track, pos, vel).map((s) => ({ x: pos.x + s.vel.x, y: pos.y + s.vel.y }));
+const reachOf = (track: Track, pos: Point, vel: Point, traits: Traits): Point[] => steer(track, pos, vel, traits).map((s) => ({ x: pos.x + s.vel.x, y: pos.y + s.vel.y }));
 
 /** Where the fingers or the mouse hold the board: the point between them and how far they are apart. */
 interface Grip extends Point {
@@ -282,7 +282,7 @@ export class Board {
   render(state: RaceState, { colors, looks, mover, planned, onPick, ghost, follow }: BoardMoves): void {
     const before = this.#focus;
     const followed = follow === null ? null : state.cars[follow]!;
-    this.#focus = followed && around([followed.pos, ...reachOf(this.#track, followed.pos, followed.vel)], 0.8);
+    this.#focus = followed && around([followed.pos, ...reachOf(this.#track, followed.pos, followed.vel, traitsOf(state.config, follow!))], 0.8);
     this.#dots.replaceChildren(...state.cars.map((car, i) => svg('circle', { cx: car.pos.x, cy: car.pos.y, r: 1.3, class: 'car-body', style: penStyle(colors[i]!) })));
     if (ghost) this.#dots.prepend(svg('circle', { cx: ghost.pos.x, cy: ghost.pos.y, r: 1.5, class: 'ghost-dot', style: penStyle(GHOST_COLOR) }));
     // While the others move the player can go on looking around, but a new turn never starts with the points out of sight.
@@ -305,7 +305,7 @@ export class Board {
     const options = moveOptions(state, mover);
     const plan = options.find((o) => planned && o.accel.x === planned.x && o.accel.y === planned.y);
     if (plan) this.#layer.append(svg('line', { x1: pos.x, y1: pos.y, x2: plan.to.x, y2: plan.to.y, class: 'planned', style: penStyle(color) }));
-    this.#layer.append(...options.map((option) => this.#option(option, pos, color, onPick, later, option === plan)));
+    this.#layer.append(...options.map((option) => this.#option(option, pos, color, traitsOf(state.config, mover), onPick, later, option === plan)));
   }
 
   /** A ring that stays visible around a car on the same point. */
@@ -340,7 +340,7 @@ export class Board {
     return group;
   }
 
-  #option(option: MoveOption, from: Point, color: CarColor, onPick: (accel: Accel) => void, later: boolean, chosen: boolean): SVGElement {
+  #option(option: MoveOption, from: Point, color: CarColor, traits: Traits, onPick: (accel: Accel) => void, later: boolean, chosen: boolean): SVGElement {
     const { to, kind, accel } = option;
     const zone = kind === 'crash' ? null : zoneAt(this.#track, to);
     const group = svg('g', { transform: `translate(${to.x} ${to.y})`, class: `option ${kind}${zone ? ` on-${zone.kind}` : ''}${later ? ' later' : ''}${chosen ? ' chosen' : ''}`, style: penStyle(color), 'data-accel': `${accel.x},${accel.y}` });
@@ -365,7 +365,7 @@ export class Board {
       );
       // Where the car can go the turn after, which is what decides whether it can still brake in time.
       if (kind !== 'crash') {
-        this.#preview.append(svg('rect', { ...around(reachOf(this.#track, to, vel), 0.3), rx: 0.3, class: 'reach' }));
+        this.#preview.append(svg('rect', { ...around(reachOf(this.#track, to, vel, traits), 0.3), rx: 0.3, class: 'reach' }));
       }
     });
     group.addEventListener('pointerleave', () => this.#preview.replaceChildren());

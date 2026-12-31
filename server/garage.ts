@@ -1,8 +1,10 @@
-import { CARS, isUnlocked, newlyUnlocked, TRAILS, type Look } from '../shared/garage.ts';
+import { isUnlocked, newlyUnlocked, TRAILS, type Build, type Look } from '../shared/garage.ts';
 import type { RaceState } from '../shared/rules/race.ts';
 import { tableOf } from '../shared/rules/tournament.ts';
+import { withCar } from '../shared/upgrades.ts';
 import { accountOf } from './accounts.ts';
 import { UserError } from './errors.ts';
+import { checkBuild } from './races/builds.ts';
 import { stateOf } from './races/state.ts';
 import type { DeedRecord, RaceRecord, Store, TournamentRecord } from './store.ts';
 
@@ -66,11 +68,14 @@ export async function countOldRaces(store: Store): Promise<void> {
   });
 }
 
-/** Takes another car or trail out of the garage. */
-export async function chooseLook(store: Store, account: number, choice: Partial<Look>): Promise<void> {
+/** Takes another car, trail or pair of upgrades out of the garage. */
+export async function chooseLook(store: Store, account: number, choice: Partial<Look> & { readonly parts?: Build['parts'] }): Promise<void> {
   const deeds = await store.garage.deeds(account);
-  const items = [CARS.find((c) => c.id === choice.car), TRAILS.find((t) => t.id === choice.trail)];
-  if (items.some((item) => item && !isUnlocked(item, deeds))) throw new UserError('You have not unlocked that yet.');
-  const [look] = await store.garage.looks([account]);
-  await store.garage.saveLook(account, { ...look!, ...(choice.car && { car: choice.car }), ...(choice.trail && { trail: choice.trail }) });
+  const trail = TRAILS.find((t) => t.id === choice.trail);
+  if (trail && !isUnlocked(trail, deeds)) throw new UserError('You have not unlocked that yet.');
+  const [now] = await store.garage.picked([account]);
+  const car = choice.car ?? now!.look.car;
+  const build = choice.parts ? { car, parts: choice.parts } : withCar({ car, parts: now!.parts }, car);
+  checkBuild(build, deeds);
+  await store.garage.pick(account, { look: { car, trail: choice.trail ?? now!.look.trail }, parts: build.parts });
 }

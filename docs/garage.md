@@ -1,6 +1,6 @@
 # Garage
 
-Finished races unlock other cars and trails for your account. You pick them under "Garage" on the main screen or with "Change car" in the lobby, and everyone in the race sees them. They only change the look: all cars drive the same, and the color is still chosen for each race, so that cars stay easy to tell apart. Guests and AI cars drive the classic car.
+Finished races unlock other cars, trails and upgrades for your account. You pick them under "Garage" on the main screen or with "Change car" in the lobby, and everyone in the race sees them. In most races they only change the look and all cars drive the same. The host can also let [cars drive differently](upgrades.md). The color is still chosen for each race, so that cars stay easy to tell apart. Guests and AI cars drive the classic car, unless cars drive differently.
 
 | Car | Unlocked by |
 | --- | --- |
@@ -22,6 +22,13 @@ Finished races unlock other cars and trails for your account. You pick them unde
 | Lightning | winning 3 races without a crash |
 | Checkered | winning 10 races |
 | Stars | finishing on 12 different tracks |
+
+| Upgrade | Unlocked by |
+| --- | --- |
+| Big engine | winning 5 races |
+| Sport brakes | winning 3 races without a crash |
+| All-terrain tires | finishing on 8 different tracks |
+| Roll cage | finishing 10 races |
 
 - **What counts:** only races that your car drives to the finish, so a win because everyone else gave up does not. Driving alone counts as a finished race but not as a win. A race counts once, also after an undo, and what is unlocked stays unlocked.
 - **From before:** races, wins and tournaments from before there was a garage count too, as far as the server still has them. Of a race that was followed by a rematch only the win is left.

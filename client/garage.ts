@@ -1,13 +1,20 @@
 import type { CarColor, MeView } from '../shared/protocol.ts';
-import { CARS, goalText, isUnlocked, newlyUnlocked, NO_DEEDS, PLAIN, TRAILS, type DeedCounts, type Item, type Look } from '../shared/garage.ts';
+import { CARS, goalText, isUnlocked, ITEMS, newlyUnlocked, NO_DEEDS, PARTS, PLAIN, TRAILS, type Build, type DeedCounts, type Item, type Look, type PartId } from '../shared/garage.ts';
+import { characterOf, withCar } from '../shared/upgrades.ts';
 import { account, send, showNotice, state } from './app.ts';
 import { penStyle } from './board.ts';
 import { drawCar, drawMove } from './cars.ts';
 import { el, svg } from './dom.ts';
+import { garageCard } from './garage-card.ts';
+import { characterLines, partCards } from './upgrades.ts';
 
-// The window where an account picks its car and trail, and sees what unlocks the others.
+// The window where an account picks its car, trail and upgrades, and sees what unlocks the others.
 
-const lookNow = (): Look => account.me?.garage.look ?? PLAIN;
+/** What was picked a moment ago, until the server answers, so that a quick second click adds to the first. */
+let ahead: Build | null = null;
+
+const buildNow = (): Build => ahead ?? { car: account.me?.garage.look.car ?? PLAIN.car, parts: account.me?.garage.parts ?? [] };
+const lookNow = (): Look => ({ ...(account.me?.garage.look ?? PLAIN), car: buildNow().car });
 const deedsNow = (): DeedCounts => account.me?.garage.deeds ?? NO_DEEDS;
 /** The color of the own car in the race on the screen, so that the garage shows what the others see. */
 const colorNow = (): CarColor => state.race?.seats.find((s) => s.yours && s.account)?.color ?? 'blue';
@@ -31,21 +38,39 @@ export function drawLook({ car, trail }: Look, color: CarColor): SVGSVGElement {
 export const carBadge = ({ car }: Look, color: CarColor, number: number): SVGSVGElement =>
   svg('svg', { viewBox: '-0.8 -0.6 1.6 1.2', class: 'car-badge', style: penStyle(color) }, svg('g', { class: 'car' }, drawCar(car, 0), numberOn(number)));
 
-function itemCard(kind: 'car' | 'trail', item: Item, look: Look): HTMLElement {
+/** How to unlock something, and how far that is. */
+function goalLines(item: Item): HTMLElement[] {
   const deeds = deedsNow();
   const { goal } = item;
+  if (!goal) return [];
+  const done = Math.min(deeds[goal.deed], goal.times);
   const isOpen = isUnlocked(item, deeds);
-  const input = el('input', { type: 'radio', name: `garage-${kind}`, value: item.id, checked: lookNow()[kind] === item.id, disabled: !isOpen });
-  input.onchange = () => {
-    // The choice comes back from the server with everything else about the account.
-    if (!send({ type: 'chooseLook', [kind]: item.id })) fill();
-  };
-  const done = goal ? Math.min(deeds[goal.deed], goal.times) : 0;
-  return el('label', { className: isOpen ? 'garage-item' : 'garage-item locked' }, input, drawLook(look, colorNow()),
-    el('span', { className: 'garage-text' },
-      el('strong', { textContent: item.name }),
-      goal && el('span', { className: 'hint', textContent: isOpen || goal.times === 1 ? goalText(goal) : `${goalText(goal)}: ${done} of ${goal.times}` }),
-      !isOpen && goal && goal.times > 1 && el('span', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${(100 * done) / goal.times}%` }))));
+  return [
+    el('span', { className: 'hint', textContent: isOpen || goal.times === 1 ? goalText(goal) : `${goalText(goal)}: ${done} of ${goal.times}` }),
+    ...(!isOpen && goal.times > 1 ? [el('span', { className: 'progress', ariaHidden: 'true' }, el('div', { style: `width:${(100 * done) / goal.times}%` }))] : []),
+  ];
+}
+
+/** Asks for something else. The choice comes back from the server with everything else about the account. */
+function choose(choice: Partial<Look> & { readonly parts?: readonly PartId[] }): void {
+  if (send({ type: 'chooseLook', ...choice })) ahead = { ...withCar(buildNow(), choice.car ?? buildNow().car), ...(choice.parts && { parts: choice.parts }) };
+  fill();
+}
+
+function itemCard(kind: 'car' | 'trail', item: Item, look: Look, details: readonly HTMLElement[] = []): HTMLElement {
+  const isOpen = isUnlocked(item, deedsNow());
+  return garageCard({
+    kind: 'radio', group: `garage-${kind}`, value: item.id, title: item.name, picture: drawLook(look, colorNow()), checked: lookNow()[kind] === item.id, disabled: !isOpen, locked: !isOpen,
+    details: [...goalLines(item), ...details], onPick: () => choose({ [kind]: item.id }),
+  });
+}
+
+function partSection(): HTMLElement {
+  const deeds = deedsNow();
+  return partCards(buildNow(), (parts) => choose({ parts }), (id) => {
+    const part = PARTS.find((p) => p.id === id)!;
+    return isUnlocked(part, deeds) ? [] : goalLines(part);
+  });
 }
 
 const body = el('div', { className: 'garage-body' });
@@ -59,10 +84,11 @@ function fill(): void {
     account.open();
   };
   body.replaceChildren(
-    ...(account.me ? [] : [el('p', { textContent: 'Unlocked cars and trails belong to an account. Log in to win them.' }), logIn]),
-    el('fieldset', {}, el('legend', { textContent: 'Car' }), el('div', { className: 'garage-items' }, ...CARS.map((car) => itemCard('car', car, { ...look, car: car.id })))),
+    ...(account.me ? [] : [el('p', { textContent: 'Unlocked cars, trails and upgrades belong to an account. Log in to win them.' }), logIn]),
+    el('fieldset', {}, el('legend', { textContent: 'Car' }), el('div', { className: 'garage-items' }, ...CARS.map((car) => itemCard('car', car, { ...look, car: car.id }, characterLines(characterOf(car.id)))))),
+    partSection(),
     el('fieldset', {}, el('legend', { textContent: 'Trail' }), el('div', { className: 'garage-items' }, ...TRAILS.map((trail) => itemCard('trail', trail, { ...look, trail: trail.id })))),
-    el('p', { className: 'hint', textContent: 'Only races that you drive to the finish count. All cars drive the same, and you pick the color in the lobby.' }));
+    el('p', { className: 'hint', textContent: 'Only races that you drive to the finish count. Strengths, weaknesses and upgrades matter only in races for own cars, which the host picks for a new race. In all others every car drives the same. You pick the color in the lobby.' }));
   if (focused !== null) body.querySelector<HTMLInputElement>(`input[value=${focused}]`)?.focus();
 }
 
@@ -79,6 +105,7 @@ dialog.onclick = (event) => {
 export function garageButton(text: string): HTMLButtonElement {
   const button = el('button', { type: 'button', textContent: text });
   button.onclick = () => {
+    ahead = null;
     if (!dialog.isConnected) document.body.append(dialog);
     fill();
     dialog.showModal();
@@ -91,10 +118,9 @@ const panel = el('section', { className: 'panel garage-panel' });
 /** The own car on the start page. */
 export function garagePanel(): HTMLElement {
   const deeds = deedsNow();
-  const items = [...CARS, ...TRAILS];
   panel.replaceChildren(
     drawLook(lookNow(), 'blue'),
-    el('div', {}, el('h1', { textContent: 'Garage' }), el('p', { className: 'hint', textContent: `${items.filter((item) => isUnlocked(item, deeds)).length} of ${items.length} cars and trails unlocked` })),
+    el('div', {}, el('h1', { textContent: 'Garage' }), el('p', { className: 'hint', textContent: `${ITEMS.filter((item) => isUnlocked(item, deeds)).length} of ${ITEMS.length} cars, trails and upgrades unlocked` })),
     garageButton('Open'));
   return panel;
 }
@@ -103,6 +129,7 @@ let known: { readonly name: string; readonly deeds: DeedCounts } | null = null;
 
 /** Call when something about the account has changed. */
 export function updateGarage(me: MeView | null): void {
+  ahead = null;
   if (panel.isConnected) garagePanel();
   if (dialog.open) fill();
   // The window at the end of a race tells what that race has unlocked. A tournament has none.

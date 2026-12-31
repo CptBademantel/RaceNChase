@@ -1,3 +1,4 @@
+import type { CarColor } from '../shared/protocol.ts';
 import type { CarId, TrailId } from '../shared/garage.ts';
 import type { Point } from '../shared/rules/geometry.ts';
 import type { Car, Step } from '../shared/rules/race.ts';
@@ -65,6 +66,10 @@ export function headingOf({ path }: Car, forward: Point): number {
 /** A car around 0, 0, without its number. The caller gives it a pen. */
 export const drawCar = (id: CarId, heading: number): SVGElement =>
   svg('g', { transform: `rotate(${heading})`, class: 'car-drawing', 'data-car': id }, ...DRAWINGS[id].map(([kind, d]) => svg('path', { d, class: `car-${kind}` })));
+
+/** Only the car, without its number, as wide as a picture in the garage. */
+export const drawCarAlone = (id: CarId, color: CarColor): SVGSVGElement =>
+  svg('svg', { viewBox: '-2.3 -1 4.6 2', style: `--pen:var(--car-${color})`, 'aria-hidden': 'true' }, svg('g', { class: 'car' }, drawCar(id, 0)));
 
 const STAR = Array.from({ length: 10 }, (_, i) => {
   const angle = (i * Math.PI) / 5;

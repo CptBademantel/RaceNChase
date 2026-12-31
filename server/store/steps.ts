@@ -15,6 +15,8 @@ export const STEPS: readonly string[] = [
   'ALTER TABLE accounts ADD COLUMN theme text, ADD COLUMN zones jsonb',
   // How loud the effects and the music are.
   'ALTER TABLE accounts ADD COLUMN sound jsonb',
+  // The upgrades in the car of an account.
+  "ALTER TABLE looks ADD COLUMN parts text[] NOT NULL DEFAULT '{}'",
 ];
 
 /** Any number, as long as nothing else in the database locks the same one. */

@@ -5,7 +5,7 @@ import { adminMessages } from './admin.ts';
 import { chatMessages } from './chat.ts';
 import { deletionMessages } from './deletion.ts';
 import { friendMessages } from './friends.ts';
-import { garageMessages } from './garage.ts';
+import { buildMessages, garageMessages } from './garage.ts';
 import type { Client, Handlers, Live } from './live.ts';
 import { raceMessages, raceScreenMessages } from './races.ts';
 import { runMessages } from './runs.ts';
@@ -22,6 +22,7 @@ const handlerFor = (handlers: object, { type }: ClientMessage): AnyHandler | und
 export function messageHandler(live: Live): (client: Client, message: ClientMessage) => Promise<void> {
   const withoutLogin = loginMessages(live);
   const atRace = {
+    ...buildMessages(live),
     ...raceScreenMessages(live),
     ...watchScreenMessages(live),
   };

@@ -1,5 +1,5 @@
 import type { RaceView } from '../../shared/protocol.ts';
-import { ACCELS, isOver, moveOptions, movesLater, type Accel, type RaceState } from '../../shared/rules/race.ts';
+import { ACCELS, isOver, moveOptions, movesLater, speedOf, traitsOf, type Accel, type MoveOption, type RaceState } from '../../shared/rules/race.ts';
 import { send, state } from '../app.ts';
 import { el, isForWindow } from '../dom.ts';
 
@@ -39,34 +39,51 @@ export function pick(accel: Accel): void {
 const ARROWS = ['↖', '↑', '↗', '←', '•', '→', '↙', '↓', '↘'];
 const PUSHES = ['up and left', 'up', 'up and right', 'left', 'keep speed', 'right', 'down and left', 'down', 'down and right'];
 
+/** Braking by two, for cars that can. */
+const HARD_BRAKES: readonly { readonly accel: Accel; readonly arrow: string; readonly says: string }[] = [
+  { accel: { x: -2, y: 0 }, arrow: '⇇', says: 'brake by two, to the left' },
+  { accel: { x: 0, y: -2 }, arrow: '⇈', says: 'brake by two, upwards' },
+  { accel: { x: 0, y: 2 }, arrow: '⇊', says: 'brake by two, downwards' },
+  { accel: { x: 2, y: 0 }, arrow: '⇉', says: 'brake by two, to the right' },
+];
+
 /**
- * The choices as buttons, up to nine. The points on the board are too small for
+ * The choices as buttons, up to nine, and more for a car that can brake by two. The points on the board are too small for
  * fingers on a phone, and at high speed they can lie beyond the edge of the paper.
  */
 export function movePad(view: RaceView, state: RaceState, mover: number | null): HTMLElement {
   const options = mover === null ? [] : moveOptions(state, mover);
   const later = mover !== state.current;
   const premove = mover === null ? null : view.seats[mover]!.premove;
-  return el('div', { className: 'pad', role: 'group', ariaLabel: 'Change your speed' }, ...ARROWS.map((arrow, i) => {
-    const option = options.find((o) => ACCELS.indexOf(o.accel) === i);
+  const button = (option: MoveOption | undefined, arrow: string, says: string): HTMLElement => {
     const note = option?.kind === 'crash' ? ', hits a wall' : option?.kind === 'blocked' ? ', blocked by a car' : '';
     const chosen = option !== undefined && premove !== null && premove.x === option.accel.x && premove.y === option.accel.y;
-    const button = el('button', { type: 'button', textContent: arrow, className: `${option?.kind ?? ''}${later ? ' later' : ''}`, disabled: !option || (option.kind === 'blocked' && !later), ariaLabel: PUSHES[i]! + note, title: PUSHES[i]! + note });
-    if (later) button.setAttribute('aria-pressed', String(chosen));
-    if (option) button.onclick = () => pick(option.accel);
-    return button;
-  }));
+    const element = el('button', { type: 'button', textContent: arrow, className: `${option?.kind ?? ''}${later ? ' later' : ''}`, disabled: !option || (option.kind === 'blocked' && !later), ariaLabel: says + note, title: says + note });
+    if (later) element.setAttribute('aria-pressed', String(chosen));
+    if (option) element.onclick = () => pick(option.accel);
+    return element;
+  };
+  const pad = el('div', { className: 'pad', role: 'group', ariaLabel: 'Change your speed' }, ...ARROWS.map((arrow, i) => button(options.find((o) => ACCELS.indexOf(o.accel) === i), arrow, PUSHES[i]!)));
+  if (!view.seats.some((s, i) => s.yours && traitsOf(state.config, i).brakeFrom !== undefined)) return pad;
+  // The row stays there while the car is too slow for it, so that nothing jumps.
+  return el('div', {}, pad, el('div', { className: 'pad hard-brakes', role: 'group', ariaLabel: 'Brake by two' }, ...HARD_BRAKES.map(({ accel, arrow, says }) =>
+    button(options.find((o) => o.accel.x === accel.x && o.accel.y === accel.y), arrow, says))));
 }
 
 window.addEventListener('keydown', (event) => {
   if (isForWindow(event)) return;
   const { race, raceState } = state;
   if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || !raceState || isOver(raceState)) return;
-  if (!race || !/^[1-9]$/.test(event.key)) return;
+  if (!race || !/^[0-9]$/.test(event.key)) return;
   const mover = moverOf(race, raceState);
   if (mover === null) return;
   const key = Number(event.key) - 1;
   const accel = { x: (key % 3) - 1, y: 1 - Math.floor(key / 3) };
-  const option = moveOptions(raceState, mover).find((o) => o.accel.x === accel.x && o.accel.y === accel.y);
-  if (option && (option.kind !== 'blocked' || mover !== raceState.current)) pick(accel);
+  const options = moveOptions(raceState, mover);
+  // 0 brakes by two, in the direction in which the car is faster.
+  const { vel } = raceState.cars[mover]!;
+  const along = ({ accel }: MoveOption): number => Math.abs(accel.x === 0 ? vel.y : vel.x);
+  const hardest = options.filter((o) => speedOf(o.accel) === 2).sort((a, b) => along(b) - along(a))[0];
+  const option = key < 0 ? hardest : options.find((o) => o.accel.x === accel.x && o.accel.y === accel.y);
+  if (option && (option.kind !== 'blocked' || mover !== raceState.current)) pick(option.accel);
 });

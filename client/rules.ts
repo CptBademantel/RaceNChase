@@ -45,6 +45,16 @@ const SECTIONS: readonly { readonly title: string; readonly picture?: () => Elem
     ],
   },
   {
+    title: 'Cars and upgrades',
+    rules: [
+      'In most races all cars drive the same. The host can also let cars drive differently: either everyone uses the car and upgrades from their garage, or everyone can take any.',
+      'Every car has a strength and a weakness, and so does every upgrade. A car carries up to two upgrades. The garage tells what each one does.',
+      'Upgrades are unlocked for good by racing, like cars. You can swap them before every race.',
+      'Some cars can brake by two squares at high speed. The extra points show up on the board, and the key 0 picks the one in the direction in which you are faster.',
+      'Such races are never rated, and have best runs of their own. AI cars get a random car with two upgrades.',
+    ],
+  },
+  {
     title: 'Other cars',
     rules: [
       'You cannot land on a point where another car is, or pass exactly through it. Everywhere else you can pass.',

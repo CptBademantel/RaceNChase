@@ -113,7 +113,7 @@ it('drives each car of a race by its own traits, and its saved run with it', () 
   expect(isOver(state)).toBe(true);
   const crashes = state.cars.flatMap((car, i) => car.path.filter((step) => step.kind === 'crash').map(() => i));
   expect(new Set(crashes).size).toBeGreaterThan(1);
-  for (const [i, car] of state.cars.entries()) if (car.finishedPast !== null) expect(ghostCar(bigOval, runOf(car, traits[i]))).toEqual(car);
+  for (const [i, car] of state.cars.entries()) if (car.finishedPast !== null) expect(ghostCar(bigOval, runOf(car, { traits: traits[i]! }))).toEqual(car);
 }, 60_000);
 
 const alone = (track: Track, traits: Traits, move: (state: RaceState) => Point): RaceState => {

@@ -397,7 +397,7 @@ describe('data from a version that kept it in SQLite', () => {
 
 describe('messages and files', () => {
   it('refuses anything the game does not send', () => {
-    for (const bad of ['', 'null', '{}', '{"type":"hello","token":"x"}', '{"type":"move","turn":0,"accel":{"x":2,"y":0}}', '{"type":"join","code":"ABCD","names":[1]}']) {
+    for (const bad of ['', 'null', '{}', '{"type":"hello","token":"x"}', '{"type":"move","turn":0,"accel":{"x":3,"y":0}}', '{"type":"join","code":"ABCD","names":[1]}']) {
       expect(parseMessage(bad)).toBeNull();
     }
   });

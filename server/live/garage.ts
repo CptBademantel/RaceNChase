@@ -1,10 +1,10 @@
 import { chooseLook } from '../garage.ts';
-import { requireAccount, type Handlers, type Live } from './live.ts';
+import { requireAccount, type Handlers, type Live, type ScreenHandlers } from './live.ts';
 
 export const garageMessages = (live: Live): Handlers<'chooseLook'> => ({
-  chooseLook: async ({ car, trail }, by) => {
+  chooseLook: async ({ car, trail, parts }, by) => {
     const account = requireAccount(by);
-    await chooseLook(live.store, account, { ...(car && { car }), ...(trail && { trail }) });
+    await chooseLook(live.store, account, { ...(car && { car }), ...(trail && { trail }), ...(parts && { parts }) });
     // Everyone who looks at a race of this player sees the new look right away.
     const codes = new Set([...live.clients].flatMap((c) => (c.token === by.token && c.code !== null && c.code !== c.tournament ? [c.code] : [])));
     for (const code of codes) {
@@ -12,4 +12,8 @@ export const garageMessages = (live: Live): Handlers<'chooseLook'> => ({
       if (race?.seats.some((s) => s.account === account)) await live.sendRace(race);
     }
   },
+});
+
+export const buildMessages = (live: Live): ScreenHandlers<'setBuild'> => ({
+  setBuild: async ({ seat, car, parts }, by, code) => live.showRace(by, await live.races.lobby.setBuild(by.token, code, seat, { car, parts })),
 });

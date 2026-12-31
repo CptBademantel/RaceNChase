@@ -7,6 +7,7 @@ import { nameFields, savedNames } from '../names.ts';
 import { chooseZones } from '../settings.ts';
 import { zoneChoices } from '../zones.ts';
 import { askForBestRuns, bestRunSection } from './best-runs.ts';
+import { carSection } from './cars.ts';
 import { choice } from './choice.ts';
 import { trackSection, updateTracks } from './tracks.ts';
 
@@ -29,15 +30,19 @@ function zoneSection(): HTMLElement {
     el('p', { className: 'hint', textContent: 'A zone only counts when your move ends in it. Switch off the ones you do not want.' }));
 }
 
-/** The time mode, and whether the race is rated, which needs a time limit. */
+/** Brings the box for rated races up to date with the other choices. */
+let refreshRated = (): void => {};
+
+/** The time mode, and whether the race is rated, which needs a time limit and cars that all drive the same. */
 function timeSection(): HTMLElement {
   const rated = el('input', { type: 'checkbox', checked: choice.rated });
   rated.onchange = () => (choice.rated = rated.checked);
   const ratedHint = el('p', { className: 'hint' });
-  const refreshRated = (): void => {
-    rated.disabled = choice.time === 'none';
+  refreshRated = () => {
+    rated.disabled = choice.time === 'none' || choice.cars !== 'same';
     ratedHint.textContent = !account.me ? 'Log in to play rated races.'
       : choice.time === 'none' ? 'Only races with a time limit can be rated.'
+      : choice.cars !== 'same' ? 'Only races in which all cars drive the same can be rated.'
       : `Counts for your ${timeName(choice.time)} rating when everyone plays with an account on their own device.`;
   };
   refreshRated();
@@ -60,6 +65,7 @@ export function newRaceForm(): HTMLElement {
     trackSection(),
     lapsSection(),
     zoneSection(),
+    carSection(() => refreshRated()),
     timeSection(),
     el('fieldset', {},
       el('legend', { textContent: 'Players at this screen' }),
@@ -69,7 +75,7 @@ export function newRaceForm(): HTMLElement {
     bestRunSection(() => names.read()[0]!));
   form.onsubmit = (event) => {
     event.preventDefault();
-    send({ type: 'create', trackId: choice.track, laps: choice.laps, time: choice.time, rated: choice.rated, zones: choice.zones, names: names.read() });
+    send({ type: 'create', trackId: choice.track, laps: choice.laps, time: choice.time, rated: choice.rated, zones: choice.zones, cars: choice.cars, names: names.read() });
   };
   return form;
 }

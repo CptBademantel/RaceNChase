@@ -1,5 +1,7 @@
 import type { AiLevel, CarColor, RaceStatus, WatchMode } from '../../shared/protocol.ts';
-import type { Accel } from '../../shared/rules/race.ts';
+import type { Build } from '../../shared/garage.ts';
+import type { CarRules } from '../../shared/upgrades.ts';
+import type { Accel, Traits } from '../../shared/rules/race.ts';
 import type { Rating } from '../../shared/rules/rating.ts';
 import type { Run } from '../../shared/rules/run.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
@@ -29,6 +31,10 @@ export interface Seat {
   readonly missed?: number;
   /** This player gave up, stayed away or dropped out of a tournament, and the car rolls on by itself. */
   readonly out?: boolean;
+  /** The car and upgrades, where cars drive differently. Before the start only what was picked for this race alone. */
+  readonly build?: Build;
+  /** How that build drives, from the start on. A copy, so that other numbers for a car cannot change a race. */
+  readonly traits?: Traits;
 }
 
 export interface Clock {
@@ -46,6 +52,8 @@ export interface RaceRecord {
   /** A copy of the track, so changing a track later cannot break a saved race. */
   readonly track: Track;
   readonly laps: number;
+  /** Missing when all cars drive the same. */
+  readonly cars?: Exclude<CarRules, 'same'>;
   readonly seats: readonly Seat[];
   readonly moves: readonly Accel[];
   /** The version of the rules it is driven with. Missing in races from before these were counted, which are of version 1. */

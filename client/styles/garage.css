@@ -35,3 +35,13 @@
 .garage-panel > div { flex: 1; min-width: 0; display: grid; gap: 0.3rem; }
 .garage-panel svg { flex: none; width: 6rem; border-radius: var(--radius-small); background: var(--track); }
 .car-badge { flex: none; width: 2.4rem; border-radius: var(--radius-small); background: var(--track); }
+
+.garage-item.unfit { cursor: default; opacity: 0.6; }
+.garage-item.unfit:hover { border-color: var(--rule); }
+.part path { fill: none; stroke: var(--wall); stroke-width: 0.12; stroke-linecap: round; stroke-linejoin: round; }
+.trait { display: grid; grid-template-columns: 0.8rem 1fr; gap: 0.2rem; font-size: 0.8rem; line-height: 1.3; }
+.unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.seat .build { flex-basis: 100%; }
+.car-card .build { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hard-brakes { grid-template-columns: repeat(4, 2.35rem); margin-top: 0.35rem; }
+.hard-brakes button { height: 2.35rem; }
