@@ -7,3 +7,7 @@
 .lobby .panel button { justify-self: start; }
 .remove { margin-left: auto; padding-block: 0; }
 .lobby form { display: grid; gap: 0.75rem; }
+/* The server adds these links. A race has no room for them. */
+.legal { display: flex; justify-content: center; gap: 1.25rem; padding: 0.5rem 1.25rem 1.5rem; }
+.legal a { color: var(--muted); font-size: 0.875rem; }
+body:has(.live) .legal { display: none; }

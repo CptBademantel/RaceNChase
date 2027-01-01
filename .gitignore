@@ -2,6 +2,8 @@ node_modules/
 dist/
 data/
 .env
+# Who runs a server, for its imprint.
+operator.env
 test-results/
 # Copies of the database, which hold the data of everyone.
 *.dump

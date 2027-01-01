@@ -37,7 +37,7 @@ Keep it outside of the folder with the code, as here, and to yourself: it holds 
 
 ### On a server on the internet
 
-There the game is invite-only. Without logging in, visitors see a login page and nothing else. `deploy/setup.sh` sets up a server with Ubuntu or Debian: Docker, https with a certificate that renews itself, a firewall, and a backup every night. One core and 2 GB of memory are enough.
+There the game is invite-only until you [open it for everybody](docs/public.md). Without logging in, visitors see a login page and nothing else. `deploy/setup.sh` sets up a server with Ubuntu or Debian: Docker, https with a certificate that renews itself, a firewall, and a backup every night. One core and 2 GB of memory are enough.
 
 1. Get a domain or subdomain and add an A record with the address of the server.
 2. Log in to the server as root and make a key that can only read this repository:
@@ -63,6 +63,7 @@ If the provider has a firewall of its own, open the ports 80 and 443 there too.
 | Update to the newest version, released or not | `deploy/update.sh` |
 | Save the database now | `deploy/backup.sh` |
 | Copy the newest backup to your computer, see [Backups](docs/backups.md) | `deploy/fetch-backup.sh root@SERVER`, on your computer |
+| Open the game for everybody, or close it again, see [Open to everybody](docs/public.md) | `deploy/visitors.sh everyone` or `deploy/visitors.sh invited` |
 | Put a backup back | `deploy/restore.sh FILE` |
 | Get a new admin link | `docker compose exec game node server/admin.ts` |
 | Make an account an admin | `docker compose exec game node server/admin.ts "Name"` |
@@ -90,6 +91,7 @@ These settings are for running it without Docker:
 | `INVITE_ONLY` | `no` | With `yes`, nobody gets in without an account, and a new account needs an invite |
 | `BEHIND_PROXY` | `no` | With `yes`, takes the address of a visitor from `X-Forwarded-For`, to limit wrong PINs per address. Only for a server that cannot be reached except through your proxy. |
 | `PUBLIC_URL` | `http://localhost:3000` | Address for the link that `server/admin.ts` prints |
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_HOSTER` | none | Who runs the server, for the [imprint](docs/public.md) |
 | `DATA_DIR` | `data` | Folder with the SQLite file of an older version, if there is one |
 
 Unless `INVITE_ONLY` is on, nobody needs an account: anyone who can reach the server can create and join races, and watch those that allow it. So before you share a copy on your own computer with others, for example through ngrok, turn it on: with Docker, put `INVITE_ONLY=yes` in `.env` and run `docker compose up -d`. Open the game to the internet only with https, so PINs cannot be read on the way. Behind a reverse proxy, let the proxy pass WebSocket connections for `/ws`.

@@ -90,14 +90,17 @@ check_domain() {
 }
 
 write_settings() {
-  local password list
+  local password list invite_only
   # The web server wants a comma between them.
   list=$(printf ', %s' "${others[@]}")
   password=$(saved DB_PASSWORD)
+  # Whoever has opened the server with deploy/visitors.sh wants it to stay open.
+  invite_only=$(saved INVITE_ONLY)
   (umask 077 && cat > .env <<EOF
 COMPOSE_FILE=compose.yaml:compose.server.yaml
 DOMAIN=$domain
 OTHER_DOMAINS=${list#, }
+INVITE_ONLY=${invite_only:-yes}
 DB_PASSWORD=${password:-$(openssl rand -hex 24)}
 EOF
   )

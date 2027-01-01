@@ -13,8 +13,15 @@ services:
     # Only this machine can open the port, so everyone else has to come through https.
     ports: !override
       - "127.0.0.1:3000:3000"
+    # Who runs the server, for the imprint. deploy/visitors.sh writes it.
+    env_file:
+      - path: operator.env
+        required: false
+        # Exactly as written, since a name or an address can hold any character.
+        format: raw
     environment:
-      INVITE_ONLY: "yes"
+      # Closed unless deploy/visitors.sh has opened it.
+      INVITE_ONLY: "${INVITE_ONLY:-yes}"
       BEHIND_PROXY: "yes"
       PUBLIC_URL: https://${DOMAIN:?Run deploy/setup.sh first}
 
