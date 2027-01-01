@@ -16,10 +16,12 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@markw65/prettier-plugin-monkeyc": "1.0.71",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
+    "prettier": "3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
