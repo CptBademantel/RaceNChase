@@ -41,7 +41,7 @@ export function tournamentScreens(live: Live): TournamentScreens {
     await keepWaiting(t);
     live.ai.prepare(tournaments.aiAhead(t));
     for (const c of clients) if (c.token && c.code === t.code) live.send(c, { type: 'tournament', tournament: tournaments.view(t, c.token, live.isConnected, waitLeft(t.code)) });
-    await live.sendLists();
+    live.refreshLists();
   };
 
   const racesOf = async (t: TournamentRecord): Promise<RaceRecord[]> =>
@@ -115,7 +115,7 @@ export function tournamentScreenMessages(live: Live): ScreenHandlers<'leave' | '
       Object.assign(c, { code: null, tournament: null });
       live.send(c, { type: 'closed' });
     }
-    return change ? live.showChange(change) : live.sendLists();
+    return change ? live.showChange(change) : live.refreshLists();
   };
   return {
     leave: async (_, { token }, code) => withdrawn(code, await live.tournaments.leave(token, code), token),

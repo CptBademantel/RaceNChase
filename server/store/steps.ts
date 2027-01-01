@@ -19,6 +19,8 @@ export const STEPS: readonly string[] = [
   "ALTER TABLE looks ADD COLUMN parts text[] NOT NULL DEFAULT '{}'",
   // When a best run was driven, so that those of guests who never come back can go. The ones from before count from now.
   'ALTER TABLE runs ADD COLUMN saved_at bigint NOT NULL DEFAULT (extract(epoch FROM now()) * 1000)::bigint',
+  // Everybody who comes to the start page looks for races of their own, and with many races that would be slow.
+  "CREATE INDEX races_by_owner ON races USING gin ((data->'seats') jsonb_path_ops)",
 ];
 
 /** Any number, as long as nothing else in the database locks the same one. */

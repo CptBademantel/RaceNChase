@@ -35,7 +35,7 @@ export function presence(live: Live): Presence {
     if (!race) return;
     if (!playsIn(race, token)) return live.sendWatchers(race);
     await live.sendRace(race);
-    await live.sendLists();
+    live.refreshLists();
   };
 
   return { refreshPresence, lookAt, lookedAway };

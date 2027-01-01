@@ -78,7 +78,7 @@ export function reportMessages(live: Live): Handlers<'reportLine' | 'reportNames
         await inside.tournaments.delete(code);
       });
       sendOut(codes);
-      return live.sendLists();
+      return live.refreshLists();
     },
   };
 }

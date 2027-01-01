@@ -5,9 +5,7 @@ import { playsIn } from '../races/seats.ts';
 import { mayWatch } from '../races/watching.ts';
 import type { RaceRecord } from '../store.ts';
 import { requireAccount, type Client, type Guest, type Handlers, type Live } from './live.ts';
-
-/** How long to wait for more news before friends hear of it, in milliseconds. */
-const REFRESH_PAUSE = 50;
+import { refresher } from './refresh.ts';
 
 /** Knows who each browser belongs to, and shows them their account. */
 export interface AccountScreens {
@@ -71,26 +69,8 @@ export function accountScreens(live: Live): AccountScreens {
     }
   };
 
-  let timer: NodeJS.Timeout | null = null;
-  let refreshing: Promise<void> = Promise.resolve();
-
-  /**
-   * Call after anything that friends could see. This looks at everyone who is online, which takes a while on a
-   * full server. So it happens beside the races instead of holding them up, and once for all that comes together.
-   */
-  const refreshMe = (): void => {
-    timer ??= setTimeout(() => {
-      refreshing = refreshing.then(() => {
-        timer = null;
-        return sendMe();
-      }).catch(live.report);
-    }, REFRESH_PAUSE);
-  };
-
-  const stopRefreshing = (): Promise<void> => {
-    clearTimeout(timer ?? undefined);
-    return refreshing;
-  };
+  /** Call after anything that friends could see. */
+  const { refresh: refreshMe, stop: stopRefreshing } = refresher(sendMe, () => clients.size, live.report);
 
   /** Who a browser is: its account, or else a guest, or null when this server wants a login first. */
   const ownerOf = async (device: string, session: string | null): Promise<string | null> => {
@@ -108,7 +88,7 @@ export function accountScreens(live: Live): AccountScreens {
     const me = await viewMe(client, await live.whereabouts());
     client.toldMe = JSON.stringify(me);
     live.send(client, { type: 'welcome', tracks: await live.tracksOf(token), me });
-    await live.sendList(client, token, await races.recent(), await tournaments.recent());
+    await live.sendList(client, token);
   };
 
   /** The first message of every browser: says who it is. */
@@ -147,6 +127,7 @@ export function accountScreens(live: Live): AccountScreens {
       }
       c.token = token;
       live.send(c, { type: 'tracks', tracks: await live.tracksOf(token) });
+      if (!c.code) await live.sendList(c, token);
     }
     // Who plays and who only watches may both have changed.
     const affected = [...clients].filter((c) => c.token && changed.has(c.token));
@@ -156,7 +137,7 @@ export function accountScreens(live: Live): AccountScreens {
     }
     for (const code of new Set(affected.flatMap((c) => c.tournament ?? []))) await live.refreshTournament(code);
     for (const token of changed) await live.refreshPresence(token);
-    await live.sendLists();
+    live.refreshLists();
     refreshMe();
   };
 

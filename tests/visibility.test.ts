@@ -4,6 +4,7 @@ import { startApp } from '../server/app.ts';
 import { Store } from '../server/store.ts';
 import { Tracks } from '../server/tracks.ts';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
+import { RULES_VERSION } from '../shared/rules/version.ts';
 import { firstLoop } from '../shared/tracks/index.ts';
 import { TestDatabase } from './database.ts';
 import { signUp } from './sign-up.ts';
@@ -77,4 +78,24 @@ it('keeps up to 20 drawn tracks for each account', async () => {
   await expect(tracks.idFor('account:1', null)).rejects.toThrow('20 drawn tracks');
   expect(await tracks.idFor('account:1', 't3')).toBe('t3');
   await tracks.idFor('account:2', null);
+});
+
+it('still lists an own race when many others are newer, and sends only lists that have changed', async () => {
+  const store = await Store.open(database);
+  const race = (code: string, owner: string, updatedAt: number, status: 'lobby' | 'over' = 'lobby') => store.races.save({ code, status, track: firstLoop, laps: 1, seats: [{ name: 'X', owner }], moves: [], rules: RULES_VERSION, updatedAt });
+  await race('MINE', 'account:1', 1);
+  await race('DONE', 'account:1', 2, 'over');
+  for (let i = 0; i < 30; i++) await race(`N${i}`, 'guest:x', 10 + i);
+  const [ana, ben] = await start(false);
+  expect(ana!.races()).toHaveLength(31);
+  expect(ana!.races().at(-1)).toBe('MINE');
+  expect(ben!.races()).not.toContain('MINE');
+  // Something that changes nothing on the lists.
+  const before = ana!.last('races');
+  ben!.send({ type: 'open', code: 'N1' });
+  await vi.waitFor(() => expect(ben!.last('race')).toBeDefined());
+  await new Promise((done) => setTimeout(done, 200));
+  expect(ana!.last('races')).toBe(before);
+  ben!.send({ type: 'join', code: 'N1', names: ['Ben'] });
+  await vi.waitFor(() => expect(ana!.last('races')!.races.find((r) => r.code === 'N1')!.players).toEqual(['X', 'Ben']));
 });

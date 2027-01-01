@@ -36,7 +36,7 @@ export function friendScreens(live: Live): FriendScreens {
       await live.sendAway(race);
       live.sendWatchers(race);
     }
-    await live.sendLists();
+    live.refreshLists();
   };
 
   /** Everyone who is online, with the race they have on screen and play in, for their friends to see. */
