@@ -5,7 +5,7 @@ import type { Accel, Traits } from '../../shared/rules/race.ts';
 import type { Rating } from '../../shared/rules/rating.ts';
 import type { Run } from '../../shared/rules/run.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
-import type { Track } from '../../shared/rules/track.ts';
+import type { Track, ZoneKind } from '../../shared/rules/track.ts';
 import { RULES_VERSION } from '../../shared/rules/version.ts';
 import type { Query } from '../database.ts';
 
@@ -51,6 +51,8 @@ export interface RaceRecord {
   readonly status: RaceStatus;
   /** A copy of the track, so changing a track later cannot break a saved race. */
   readonly track: Track;
+  /** The kinds of zones that the host chose, also those that the track does not have. Missing in races that have no lobby, and in older ones. */
+  readonly zones?: readonly ZoneKind[];
   readonly laps: number;
   /** Missing when all cars drive the same. */
   readonly cars?: Exclude<CarRules, 'same'>;

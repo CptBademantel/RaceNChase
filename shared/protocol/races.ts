@@ -61,6 +61,8 @@ export interface RaceView {
   readonly code: string;
   readonly status: RaceStatus;
   readonly track: Track;
+  /** The kinds of zones to race with, also those that this track does not have. */
+  readonly zones: readonly ZoneKind[];
   readonly laps: number;
   readonly cars: CarRules;
   readonly time: TimeMode;

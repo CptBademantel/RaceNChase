@@ -1,7 +1,7 @@
-import type { AiLevel, CarColor, WatchMode } from '../../shared/protocol.ts';
+import type { AiLevel, CarColor, RaceSetup, WatchMode } from '../../shared/protocol.ts';
 import type { Build } from '../../shared/garage.ts';
 import type { CarRules } from '../../shared/upgrades.ts';
-import { MAX_LAPS, MIN_PLAYERS } from '../../shared/rules/race.ts';
+import { MIN_PLAYERS } from '../../shared/rules/race.ts';
 import type { TimeMode } from '../../shared/rules/time.ts';
 import { withZones, type ZoneKind } from '../../shared/rules/track.ts';
 import { accountOf } from '../accounts.ts';
@@ -14,6 +14,7 @@ import { checkBuild, randomBuild, withBuilds } from './builds.ts';
 import { freshClock } from './clock.ts';
 import { ratingObstacle } from './rating.ts';
 import { colorOf, requireHost, roomFor, seated, seatsFor } from './seats.ts';
+import { canBeRated, checkLaps, setUp } from './setup.ts';
 
 const LOBBY_LIFETIME = 24 * 60 * 60 * 1000;
 
@@ -31,12 +32,12 @@ export class Lobby {
 
   async create(token: string, trackId: string, laps: number, time: TimeMode, zones: readonly ZoneKind[], names: readonly string[], rated = false, cars: CarRules = 'same'): Promise<RaceRecord> {
     const track = withZones(await this.#tracks.get(trackId), zones);
-    if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) throw new UserError(`Choose 1 to ${MAX_LAPS} laps.`);
+    checkLaps(laps);
     const old = Date.now() - LOBBY_LIFETIME;
     await this.#store.races.deleteLobbiesBefore(old);
     await this.#store.tournaments.deleteLobbiesBefore(old);
     const seats = await seatsFor(this.#store, names, token);
-    const race: RaceRecord = { code: await this.#book.freeCode(), status: 'lobby', track, laps, ...(cars !== 'same' && { cars }), time, rated: rated && cars === 'same' && time !== 'none' && accountOf(token) !== null, seats: [], moves: [], updatedAt: 0 };
+    const race: RaceRecord = { code: await this.#book.freeCode(), status: 'lobby', track, zones, laps, ...(cars !== 'same' && { cars }), time, rated: rated && canBeRated(token, time, cars), seats: [], moves: [], updatedAt: 0 };
     if (seats.length > roomFor(race)) throw new UserError('That is too many players for this track.');
     return this.#book.save({ ...race, seats: seated([], seats) });
   }
@@ -106,6 +107,10 @@ export class Lobby {
     requireHost(race, token);
     if (race.status !== 'lobby') throw new UserError('The race has already started.');
     return this.#book.save({ ...race, watch });
+  }
+
+  setUp(token: string, code: string, setup: RaceSetup): Promise<RaceRecord> {
+    return setUp(this.#book, this.#tracks, token, code, setup);
   }
 
   async start(token: string, code: string): Promise<RaceRecord> {

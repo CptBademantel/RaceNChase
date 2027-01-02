@@ -6,6 +6,7 @@ import { friendsParsers } from './messages/friends.ts';
 import { garageParsers } from './messages/garage.ts';
 import { garminParsers } from './messages/garmin.ts';
 import { isObject, type Fields, type ParsersOf } from './messages/form.ts';
+import { raceSetupParsers } from './messages/race-setup.ts';
 import { racesParsers } from './messages/races.ts';
 import { reportsParsers } from './messages/reports.ts';
 import { runsParsers } from './messages/runs.ts';
@@ -21,6 +22,7 @@ const PARSERS: ParsersOf<ClientMessage> = {
   ...friendsParsers,
   ...garageParsers,
   ...garminParsers,
+  ...raceSetupParsers,
   ...racesParsers,
   ...reportsParsers,
   ...runsParsers,

@@ -152,7 +152,7 @@ describe('a server for invited people', () => {
       { type: 'deleteTrack', id: 'first-loop' }, { type: 'addFriend', name: 'Felix' }, { type: 'logout' }, { type: 'changePin', old: PIN, pin: PIN },
       { type: 'makeLink', note: '' }, { type: 'makePinLink', name: 'Felix' }, { type: 'cancelLink', id: 1 }, { type: 'block', name: 'Felix', blocked: true },
       { type: 'setAdmin', name: 'Felix', admin: false }, { type: 'deleteAccount', pin: PIN },
-      { type: 'setWatch', watch: 'everyone' }, { type: 'bestRuns', trackId: 'first-loop', laps: 1, zones: [] },
+      { type: 'setWatch', watch: 'everyone' }, { type: 'setUpRace', setup: { laps: 2 } }, { type: 'bestRuns', trackId: 'first-loop', laps: 1, zones: [] },
       { type: 'solo', trackId: 'first-loop', laps: 1, time: 'none', zones: [], name: 'X', against: { friend: 'Felix' } },
       { type: 'start' }, { type: 'move', turn: 0, accel: { x: 0, y: 0 } }, { type: 'leave' }, { type: 'invite', name: 'Felix' },
     ];

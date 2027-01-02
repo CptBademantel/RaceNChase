@@ -9,6 +9,7 @@ import { el, sureButton } from '../dom.ts';
 import { ghostNow, newBests } from '../ghost.ts';
 import { reportNames } from '../reports.ts';
 import { updateBuild } from '../upgrades.ts';
+import { updateSetup } from '../lobby/setup.ts';
 import { goHome } from '../navigation.ts';
 import { showWithChat, updateChat } from './chat.ts';
 import { describe, headline } from './headline.ts';
@@ -35,8 +36,11 @@ const replay = new RaceReplay();
 
 export function showRace(view: RaceView): void {
   updateBuild(view);
+  updateSetup(view);
   const { state: played } = replay.of({ track: view.track, laps: view.laps, players: view.seats.length, firstStart: view.firstStart, ...(view.cars !== 'same' && { traits: view.seats.map((s) => s.traits ?? {}) }) }, view.moves);
-  if (screen.board?.code !== view.code) screen.board = { code: view.code, board: new Board(view.track), standings: new Standings(view.track) };
+  // The track can change in the lobby between two races with the same code, while this screen still shows the result of the first.
+  const course = JSON.stringify([view.code, view.track]);
+  if (screen.board?.course !== course) screen.board = { course, board: new Board(view.track), standings: new Standings(view.track) };
   const { board, standings } = screen.board;
   const state = { ...played, winners: view.walkover ?? winnersWithout((i) => view.seats[i]!.out, played, () => standings) };
   const ghost = ghostNow(view, state);

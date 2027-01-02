@@ -9,6 +9,7 @@ import { friendMessages } from './friends.ts';
 import { buildMessages, garageMessages } from './garage.ts';
 import { garminMessages } from './garmin.ts';
 import type { Client, Handlers, Live } from './live.ts';
+import { raceSetupMessages } from './race-setup.ts';
 import { raceMessages, raceScreenMessages } from './races.ts';
 import { reportMessages } from './reports.ts';
 import { runMessages } from './runs.ts';
@@ -31,6 +32,7 @@ export function messageHandler(live: Live): (client: Client, message: ClientMess
   const atRace = {
     ...buildMessages(live),
     ...raceScreenMessages(live),
+    ...raceSetupMessages(live),
     ...watchScreenMessages(live),
   };
   const newRaces = new AddressLimit(MAX_NEW_RACES, 10 * 60_000, 'There have been very many new races from your network. Try again in a few minutes.');

@@ -15,6 +15,7 @@ import { zonesText } from '../zones.ts';
 import { showWithChat } from '../race/chat.ts';
 import { currentJoinForm, dropJoinForm, keepJoinForm } from './join-form.ts';
 import { aiPicker, inviteFriends, linkToJoin } from './parts.ts';
+import { setupButton, updateSetup } from './setup.ts';
 
 const WATCH_NAMES: Record<WatchMode, string> = { everyone: 'Everyone on this server', friends: 'Friends of the players', nobody: 'Only the players' };
 
@@ -57,11 +58,13 @@ export function showLobby(view: RaceView): void {
       el('p', { textContent: zonesText(zoneKindsOf([view.track])) }),
       view.cars !== 'same' && el('p', { textContent: CAR_RULE_TEXTS[view.cars] }),
       view.time !== 'none' && el('p', { textContent: view.rated ? `Rated: the result changes your ${timeName(view.time)} rating.` : (view.unratedReason ?? 'Not rated') }),
+      view.youHost && setupButton(view),
       el('div', { className: 'seats' }, ...view.seats.map((s, i) => seatLabel(view, i, s.rating && el('span', { className: 'stat' }, el('b', { textContent: ratingText(s.rating) })), el('span', { className: 'hint', textContent: s.ai ? aiLabel(s.ai) : s.yours ? 'this screen' : s.connected ? 'ready' : 'disconnected' }), ...removeButton(view, i), s.build && el('span', { className: 'hint build', textContent: buildText(s.build) }), ...colorPicker(view, i)))),
       ...linkToJoin(),
       ...actions),
     drawTrack(view.track));
   updateBuild(view);
+  updateSetup(view);
 }
 
 function colorPicker(view: RaceView, seat: number): HTMLElement[] {

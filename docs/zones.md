@@ -10,4 +10,4 @@ A zone counts when a move ends in it, edge included. Driving through one has no 
 
 Oil and gravel only take choices away, so they never make a lap quicker. A slide into another car is a crash, just like being boxed in.
 
-Each kind can be switched off when you create a race. All built-in tracks have all three. The rules are in `shared/rules/steering.ts`, and the server, the browser and the AI all use them from there.
+Each kind can be switched off when you create a race, and in the lobby. All built-in tracks have all three. The rules are in `shared/rules/steering.ts`, and the server, the browser and the AI all use them from there.

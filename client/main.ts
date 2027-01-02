@@ -14,6 +14,7 @@ import { showHome } from './home/home.ts';
 import { updateRaceList, updateTournamentList } from './home/race-lists.ts';
 import { updateTracks } from './home/tracks.ts';
 import { showLobby } from './lobby/lobby.ts';
+import { updateSetup } from './lobby/setup.ts';
 import { followAddress, goHome, setPages } from './navigation.ts';
 import { heard, receiveChat, unlockChat, unsay } from './race/chat.ts';
 import { updateWatchers } from './race/info.ts';
@@ -88,6 +89,7 @@ function receive(message: ServerMessage): void {
       return;
     case 'tracks':
       state.tracks = message.tracks;
+      updateSetup(state.race);
       return updateTracks();
     case 'trackSaved':
       choice.track = message.id;
@@ -118,10 +120,12 @@ function receive(message: ServerMessage): void {
     }
     case 'closed':
       updateBuild(null);
+      updateSetup(null);
       history.replaceState(null, '', location.pathname + location.search);
       return showHome();
     case 'error':
       unlockChat();
+      updateSetup(state.race, true);
       if (state.raceState && state.race && state.race.status !== 'lobby') showRace(state.race);
       if (!account.say(message.message)) showNotice(message.message);
       return;
