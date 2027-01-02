@@ -15,7 +15,8 @@ interface State {
   raceState: RaceState | null;
   /** The lobby that another player has opened while the result of the race before is still on this screen. */
   nextLobby: RaceView | null;
-  board: { readonly code: string; readonly board: Board; readonly standings: Standings } | null;
+  /** `course` stands for the race and its track. */
+  board: { readonly course: string; readonly board: Board; readonly standings: Standings } | null;
   tournament: TournamentView | null;
   /** True between a click and the server's answer, so a second click does nothing. */
   waiting: boolean;

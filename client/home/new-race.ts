@@ -1,9 +1,10 @@
-import { MAX_LAPS, MAX_PLAYERS } from '../../shared/rules/race.ts';
+import { MAX_PLAYERS } from '../../shared/rules/race.ts';
 import { TIME_MODES } from '../../shared/rules/time.ts';
 import { account, send } from '../app.ts';
-import { timeChoices, timeName } from '../clock.ts';
+import { timeChoices } from '../clock.ts';
 import { el } from '../dom.ts';
 import { nameFields, savedNames } from '../names.ts';
+import { canBeRated, lapsChoice, ratedText } from '../race-choices.ts';
 import { chooseZones } from '../settings.ts';
 import { zoneChoices } from '../zones.ts';
 import { askForBestRuns, bestRunSection } from './best-runs.ts';
@@ -12,12 +13,10 @@ import { choice } from './choice.ts';
 import { trackSection, updateTracks } from './tracks.ts';
 
 function lapsSection(): HTMLElement {
-  const laps = el('select', { id: 'laps' }, ...Array.from({ length: MAX_LAPS }, (_, i) => el('option', { value: String(i + 1), textContent: String(i + 1), selected: i + 1 === choice.laps })));
-  laps.onchange = () => {
-    choice.laps = Number(laps.value);
+  return lapsChoice(choice.laps, (laps) => {
+    choice.laps = laps;
     askForBestRuns();
-  };
-  return el('div', { className: 'field' }, el('label', { htmlFor: 'laps', textContent: 'Laps' }), laps);
+  });
 }
 
 function zoneSection(): HTMLElement {
@@ -39,11 +38,8 @@ function timeSection(): HTMLElement {
   rated.onchange = () => (choice.rated = rated.checked);
   const ratedHint = el('p', { className: 'hint' });
   refreshRated = () => {
-    rated.disabled = choice.time === 'none' || choice.cars !== 'same';
-    ratedHint.textContent = !account.me ? 'Log in to play rated races.'
-      : choice.time === 'none' ? 'Only races with a time limit can be rated.'
-      : choice.cars !== 'same' ? 'Only races in which all cars drive the same can be rated.'
-      : `Counts for your ${timeName(choice.time)} rating when everyone plays with an account on their own device.`;
+    rated.disabled = !canBeRated(choice.time, choice.cars);
+    ratedHint.textContent = ratedText(choice.time, choice.cars);
   };
   refreshRated();
   return el('fieldset', {},

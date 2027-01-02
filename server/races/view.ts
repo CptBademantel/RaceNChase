@@ -7,6 +7,7 @@ import type { TickingClocks } from './clock.ts';
 import { ratingObstacle } from './rating.ts';
 import { colorOf, hostOf, playsIn, roomFor } from './seats.ts';
 import { buildsOf } from './builds.ts';
+import { zonesOf } from './setup.ts';
 import { firstStartOf, lastHumanMove, stateOf } from './state.ts';
 import { mayWatch, maySee } from './watching.ts';
 
@@ -26,6 +27,7 @@ export async function viewRace(store: Store, clocks: TickingClocks, race: RaceRe
     code: race.code,
     status: race.status,
     track: race.track,
+    zones: zonesOf(race),
     laps: race.laps,
     cars: race.cars ?? 'same',
     time: mode,

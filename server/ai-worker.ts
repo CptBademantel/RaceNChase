@@ -7,7 +7,7 @@ import { chooseMove, prepare } from './ai.ts';
 /** Asks for a move, or without an id only to get ready for a race that has this level in it. */
 export interface AiTask {
   readonly id: number | null;
-  /** The code of the race. Empty when there is no move to make. */
+  /** The code of the race. Empty when getting ready for a race that has none yet. */
   readonly race: string;
   readonly config: RaceConfig;
   readonly moves: readonly Accel[];
@@ -57,8 +57,16 @@ function next(): void {
   setImmediate(next);
 }
 
+/** A host who tries one track after the other would otherwise leave behind more work than there is memory to finish it in. */
+function dropOldSetup({ race, config }: AiTask): void {
+  const now = JSON.stringify(config);
+  const kept = ahead.filter((old) => old.race !== race || JSON.stringify(old.config) === now);
+  ahead.splice(0, ahead.length, ...kept);
+}
+
 /** Runs the search on its own thread, so it never holds up the live connections. */
 parentPort!.on('message', (task: AiTask) => {
+  if (task.id === null && task.race) dropOldSetup(task);
   (task.id === null ? ahead : moves).push(task);
   if (!busy) {
     busy = true;

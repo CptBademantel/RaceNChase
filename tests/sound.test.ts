@@ -18,7 +18,7 @@ const road = (zones: readonly Zone[] = []): Track => ({
 
 const [KEEP, RIGHT, UP] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }] as const;
 
-const race = (moves: readonly Accel[], { zones, mine = 0, ...rest }: Partial<RaceView> & { zones?: readonly Zone[]; mine?: number } = {}): { view: RaceView; state: RaceState } => {
+const race = (moves: readonly Accel[], { zones, mine = 0, ...rest }: Partial<Omit<RaceView, 'zones'>> & { zones?: readonly Zone[]; mine?: number } = {}): { view: RaceView; state: RaceState } => {
   const config: RaceConfig = { track: road(zones), laps: 1, players: 2 };
   const seats = [0, 1].map((i) => ({ yours: i === mine }));
   const state = replay(config, moves);

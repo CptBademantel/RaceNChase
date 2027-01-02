@@ -37,7 +37,7 @@ export class AiDriver {
     if (!turn || !position) {
       this.#thinking.delete(race.code);
       // Starting in the lobby hides how long a big track takes.
-      this.prepare(aiAhead(race));
+      this.prepare(aiAhead(race), race.code);
       return;
     }
     if (this.#thinking.get(race.code) === position) return;
@@ -45,9 +45,9 @@ export class AiDriver {
     void this.#play(race.code, turn, position);
   }
 
-  /** Gets ready for races that may come up soon. Costs next to nothing when that has already been done. */
-  prepare(races: readonly AiAhead[]): void {
-    for (const ahead of races) this.#send({ id: null, race: '', moves: [], ...ahead });
+  /** Gets ready for races that may come up soon. Costs next to nothing when that has already been done. With a `code` it is for that race, and what is left to do for its settings before is dropped. */
+  prepare(races: readonly AiAhead[], code = ''): void {
+    for (const ahead of races) this.#send({ id: null, race: code, moves: [], ...ahead });
   }
 
   async close(): Promise<void> {
